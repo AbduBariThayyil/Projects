@@ -40,8 +40,10 @@ typedef struct {
     gboolean is_terminal;
     GAppInfo *info;
     GtkWidget *row_widget;
+    GtkWidget *icon_img;
     GtkWidget *badge_label;
     GtkWidget *subtitle_label;
+    gboolean icon_loaded;
 } AppItem;
 
 typedef struct {
@@ -60,6 +62,8 @@ typedef struct {
     guint grab_retry_count;
     guint grab_timer_id;
     guint anim_timer_id;
+    guint icon_idle_id;
+    guint icon_next_idx;
     gint64 anim_start_us;
     gboolean anim_closing;
     double anim_ease;
@@ -113,6 +117,10 @@ static void release_seat_grab(void) {
 static void safe_quit(void) {
     if (is_quitting) return;
     is_quitting = TRUE;
+    if (app_state.icon_idle_id != 0) {
+        g_source_remove(app_state.icon_idle_id);
+        app_state.icon_idle_id = 0;
+    }
     if (app_state.anim_timer_id != 0) {
         g_source_remove(app_state.anim_timer_id);
         app_state.anim_timer_id = 0;
@@ -121,6 +129,34 @@ static void safe_quit(void) {
     if (gtk_main_level() > 0) {
         gtk_main_quit();
     }
+}
+
+/* Defer SVG icon rasterization until after Frame 1 paints so launcher never maps invisible */
+static gboolean lazy_load_icons_cb(gpointer user_data) {
+    (void)user_data;
+    if (is_quitting || !app_state.apps) {
+        app_state.icon_idle_id = 0;
+        return G_SOURCE_REMOVE;
+    }
+
+    guint loaded = 0;
+    while (app_state.icon_next_idx < app_state.apps->len && loaded < 6) {
+        AppItem *app = g_ptr_array_index(app_state.apps, app_state.icon_next_idx++);
+        if (!app || app->icon_loaded || !app->icon_img) continue;
+        app->icon_loaded = TRUE;
+        if (app->icon) {
+            gtk_image_set_from_gicon(GTK_IMAGE(app->icon_img), app->icon, GTK_ICON_SIZE_DND);
+        } else {
+            gtk_image_set_from_icon_name(GTK_IMAGE(app->icon_img), "application-x-executable", GTK_ICON_SIZE_DND);
+        }
+        loaded++;
+    }
+
+    if (app_state.icon_next_idx >= app_state.apps->len) {
+        app_state.icon_idle_id = 0;
+        return G_SOURCE_REMOVE;
+    }
+    return G_SOURCE_CONTINUE;
 }
 
 static void start_open_animation(void) {
@@ -1387,14 +1423,12 @@ static void populate_apps(void) {
         GtkWidget *tile = gtk_flow_box_child_new();
         GtkWidget *hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
 
-        /* Icon (32x32) */
-        GtkWidget *icon_img;
-        if (app->icon) {
-            icon_img = gtk_image_new_from_gicon(app->icon, GTK_ICON_SIZE_DND);
-        } else {
-            icon_img = gtk_image_new_from_icon_name("application-x-executable", GTK_ICON_SIZE_DND);
-        }
+        /* Icon (32x32 placeholder on frame 1; real icon rasterized lazily in idle) */
+        GtkWidget *icon_img = gtk_image_new();
+        gtk_widget_set_size_request(icon_img, 32, 32);
         gtk_image_set_pixel_size(GTK_IMAGE(icon_img), 32);
+        app->icon_img = icon_img;
+        app->icon_loaded = FALSE;
         gtk_box_pack_start(GTK_BOX(hbox), icon_img, FALSE, FALSE, 0);
 
         /* Text Box */
@@ -1515,9 +1549,9 @@ static gboolean retry_seat_grab_cb(gpointer user_data) {
 }
 
 static gboolean on_window_map(GtkWidget *widget, GdkEvent *event, gpointer user_data) {
+    (void)widget;
     (void)event;
     (void)user_data;
-    position_window_on_active_monitor(GTK_WINDOW(widget), LAUNCHER_WIDTH, LAUNCHER_HEIGHT);
     start_open_animation();
     if (!try_acquire_seat_grab() && app_state.grab_timer_id == 0) {
         app_state.grab_retry_count = 0;
@@ -1643,12 +1677,17 @@ static void build_ui(void) {
     gtk_widget_add_events(app_state.window, GDK_BUTTON_PRESS_MASK);
     g_signal_connect(app_state.window, "button-press-event", G_CALLBACK(on_window_button_press), NULL);
 
+    gtk_widget_realize(app_state.window);
     position_window_on_active_monitor(GTK_WINDOW(app_state.window), LAUNCHER_WIDTH, LAUNCHER_HEIGHT);
     gtk_widget_show_all(app_state.window);
-    position_window_on_active_monitor(GTK_WINDOW(app_state.window), LAUNCHER_WIDTH, LAUNCHER_HEIGHT);
 
     gtk_widget_grab_focus(app_state.entry);
     select_first_visible_row(GTK_FLOW_BOX(app_state.flowbox));
+
+    app_state.icon_next_idx = 0;
+    if (app_state.icon_idle_id == 0 && app_state.apps && app_state.apps->len > 0) {
+        app_state.icon_idle_id = g_idle_add_full(G_PRIORITY_LOW, lazy_load_icons_cb, NULL, NULL);
+    }
 }
 
 /* -------------------------------------------------------------------------
