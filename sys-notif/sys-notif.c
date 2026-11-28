@@ -4073,8 +4073,15 @@ int main(int argc, char *argv[]) {
         FILE *f = fopen(path, "r");
         int count = 0;
         if (f) {
-            char buf[512];
-            while (fgets(buf, sizeof(buf), f)) count++;
+            char buf[2048];
+            while (fgets(buf, sizeof(buf), f)) {
+                size_t len = strlen(buf);
+                if (len > 0 && buf[len - 1] != '\n') {
+                    int ch;
+                    while ((ch = fgetc(f)) != '\n' && ch != EOF) {}
+                }
+                if (buf[0] != '\n' && buf[0] != '\0') count++;
+            }
             fclose(f);
         }
         if (dnd) {

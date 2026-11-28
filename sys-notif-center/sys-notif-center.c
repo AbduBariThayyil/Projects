@@ -78,6 +78,9 @@ static GList *group_list = NULL;
 static GtkWidget *main_window = NULL;
 static GtkWidget *cards_box = NULL;
 static GtkWidget *unread_badge = NULL;
+static guint grab_retry_count = 0;
+static guint grab_timer_id = 0;
+static gboolean is_quitting = FALSE;
 
 static void free_message_item(gpointer data) {
     MessageItem *m = (MessageItem *)data;
@@ -107,7 +110,24 @@ static void free_conversation_groups(void) {
     }
 }
 
+static void release_seat_grab(void) {
+    if (grab_timer_id != 0) {
+        g_source_remove(grab_timer_id);
+        grab_timer_id = 0;
+    }
+    GdkDisplay *disp = gdk_display_get_default();
+    if (disp) {
+        GdkSeat *seat = gdk_display_get_default_seat(disp);
+        if (seat) {
+            gdk_seat_ungrab(seat);
+        }
+    }
+}
+
 static void safe_gtk_main_quit(void) {
+    if (is_quitting) return;
+    is_quitting = TRUE;
+    release_seat_grab();
     if (gtk_main_level() > 0) {
         gtk_main_quit();
     }
@@ -119,12 +139,60 @@ static gboolean on_signal_quit(gpointer user_data) {
     return G_SOURCE_REMOVE;
 }
 
-static gboolean on_focus_out(GtkWidget *widget, GdkEventFocus *event, gpointer user_data) {
+static gboolean try_acquire_seat_grab(void) {
+    if (!main_window || is_quitting) return TRUE;
+    GdkWindow *gdk_win = gtk_widget_get_window(main_window);
+    if (!gdk_win) return FALSE;
+    GdkDisplay *disp = gdk_display_get_default();
+    if (!disp) return FALSE;
+    GdkSeat *seat = gdk_display_get_default_seat(disp);
+    if (!seat) return FALSE;
+
+    GdkGrabStatus st = gdk_seat_grab(
+        seat, gdk_win,
+        GDK_SEAT_CAPABILITY_ALL,
+        TRUE, NULL, NULL, NULL, NULL
+    );
+    return (st == GDK_GRAB_SUCCESS);
+}
+
+static gboolean retry_seat_grab_cb(gpointer user_data) {
+    (void)user_data;
+    if (is_quitting || try_acquire_seat_grab() || ++grab_retry_count >= 15) {
+        grab_timer_id = 0;
+        return G_SOURCE_REMOVE;
+    }
+    return G_SOURCE_CONTINUE;
+}
+
+static gboolean on_window_map(GtkWidget *widget, GdkEvent *event, gpointer user_data) {
     (void)widget;
     (void)event;
     (void)user_data;
-    safe_gtk_main_quit();
-    return FALSE;
+    if (!try_acquire_seat_grab() && grab_timer_id == 0) {
+        grab_retry_count = 0;
+        grab_timer_id = g_timeout_add(15, retry_seat_grab_cb, NULL);
+    }
+    return GDK_EVENT_PROPAGATE;
+}
+
+static gboolean on_window_button_press(GtkWidget *widget, GdkEventButton *event, gpointer user_data) {
+    (void)user_data;
+    if (event->type == GDK_BUTTON_PRESS) {
+        GdkWindow *gdk_win = gtk_widget_get_window(widget);
+        if (gdk_win) {
+            int wx = 0, wy = 0;
+            GtkAllocation alloc;
+            gdk_window_get_origin(gdk_win, &wx, &wy);
+            gtk_widget_get_allocation(widget, &alloc);
+            if (event->x_root < wx || event->x_root >= wx + alloc.width ||
+                event->y_root < wy || event->y_root >= wy + alloc.height) {
+                safe_gtk_main_quit();
+                return GDK_EVENT_STOP;
+            }
+        }
+    }
+    return GDK_EVENT_PROPAGATE;
 }
 
 /* --------------------------------------------------------------------------
@@ -788,10 +856,18 @@ static GdkPixbuf *load_avatar_or_icon(const char *app, const char *group, const 
     return create_fallback_badge(app, group, size);
 }
 
+static void update_polybar_notif_badge(void) {
+    if (fork() == 0) {
+        setsid();
+        execlp("polybar-msg", "polybar-msg", "action", "#notif.hook.0", NULL);
+        _exit(0);
+    }
+}
+
 /* --------------------------------------------------------------------------
  * History File Management
  * -------------------------------------------------------------------------- */
-static void remove_group_from_history(const char *target_app, const char *target_group) {
+static void remove_group_from_history(const char *target_app, const char *target_group, gboolean last_for_app) {
     if (access(HISTORY_FILE, F_OK) != 0) return;
 
     FILE *f = fopen(HISTORY_FILE, "r");
@@ -821,8 +897,13 @@ static void remove_group_from_history(const char *target_app, const char *target
             char *grp = NULL, *snd = NULL, *bod = NULL;
             extract_conversation_key(norm_app, p_sum, p_bod, &grp, &snd, &bod);
 
-            if (g_ascii_strcasecmp(norm_app, target_app) == 0 &&
-                g_ascii_strcasecmp(grp, target_group) == 0) {
+            gboolean is_dm_fallback = (g_ascii_strcasecmp(grp, norm_app) == 0);
+            gboolean match_app = (g_ascii_strcasecmp(norm_app, target_app) == 0);
+            gboolean match_grp = (g_ascii_strcasecmp(grp, target_group) == 0) ||
+                                 (is_dm_fallback && g_ascii_strcasecmp(target_group, "Direct Message") == 0) ||
+                                 (is_dm_fallback && last_for_app);
+
+            if (match_app && match_grp) {
                 free(line);
                 free(p);
                 free(norm_app);
@@ -838,14 +919,33 @@ static void remove_group_from_history(const char *target_app, const char *target
     }
     fclose(f);
 
-    f = fopen(HISTORY_FILE, "w");
-    if (f) {
-        for (int i = 0; i < count; i++) {
-            fputs(lines[i], f);
-            free(lines[i]);
+    if (count == 0) {
+        unlink(HISTORY_FILE);
+    } else {
+        f = fopen(HISTORY_FILE, "w");
+        if (f) {
+            for (int i = 0; i < count; i++) {
+                fputs(lines[i], f);
+                free(lines[i]);
+            }
+            fclose(f);
         }
-        fclose(f);
     }
+
+    update_polybar_notif_badge();
+}
+
+static gboolean is_last_group_for_app(const char *app, const ConversationGroup *exclude_cg, const GList *exclude_msgs) {
+    for (GList *l = group_list; l != NULL; l = l->next) {
+        ConversationGroup *other = (ConversationGroup *)l->data;
+        if (!other) continue;
+        if (exclude_cg && other == exclude_cg) continue;
+        if (exclude_msgs && other->messages == exclude_msgs) continue;
+        if (g_ascii_strcasecmp(other->app, app) == 0) {
+            return FALSE;
+        }
+    }
+    return TRUE;
 }
 
 static void activate_conversation(const char *app, const char *group, GList *messages) {
@@ -863,6 +963,8 @@ static void activate_conversation(const char *app, const char *group, GList *mes
     GtkClipboard *cb = gtk_clipboard_get(GDK_SELECTION_CLIPBOARD);
     gtk_clipboard_set_text(cb, text->str, -1);
     g_string_free(text, TRUE);
+
+    release_seat_grab();
 
     /* Open links if found in latest message */
     if (messages) {
@@ -895,7 +997,7 @@ static void activate_conversation(const char *app, const char *group, GList *mes
         _exit(1);
     }
 
-    remove_group_from_history(app, group);
+    remove_group_from_history(app, group, is_last_group_for_app(app, NULL, messages));
     safe_gtk_main_quit();
 }
 
@@ -903,7 +1005,7 @@ static void activate_conversation(const char *app, const char *group, GList *mes
  * Card Dismiss Callback
  * -------------------------------------------------------------------------- */
 static void dismiss_card(ConversationGroup *cg) {
-    remove_group_from_history(cg->app, cg->base_name);
+    remove_group_from_history(cg->app, cg->base_name, is_last_group_for_app(cg->app, cg, NULL));
     group_list = g_list_remove(group_list, cg);
 
     if (cg->card_widget) {
@@ -1357,9 +1459,10 @@ int main(int argc, char *argv[]) {
     gtk_window_set_skip_pager_hint(GTK_WINDOW(main_window), TRUE);
     gtk_window_set_keep_above(GTK_WINDOW(main_window), TRUE);
 
-    /* Focus-Out Auto-Dismiss */
-    gtk_widget_add_events(main_window, GDK_FOCUS_CHANGE_MASK);
-    g_signal_connect(main_window, "focus-out-event", G_CALLBACK(on_focus_out), NULL);
+    /* Click-outside auto-dismiss (hover-safe with focus_follows_pointer) */
+    gtk_widget_add_events(main_window, GDK_BUTTON_PRESS_MASK);
+    g_signal_connect(main_window, "button-press-event", G_CALLBACK(on_window_button_press), NULL);
+    g_signal_connect(main_window, "map-event", G_CALLBACK(on_window_map), NULL);
 
     GtkStyleContext *win_ctx = gtk_widget_get_style_context(main_window);
     gtk_style_context_add_class(win_ctx, "center-modal");
