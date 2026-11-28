@@ -1,6 +1,6 @@
 CC ?= gcc
-CFLAGS ?= -O2 -Wall -Wextra -Wpedantic `pkg-config --cflags x11`
-LDFLAGS ?= `pkg-config --libs x11`
+CFLAGS ?= -O2 -Wall -Wextra -Wpedantic `pkg-config --cflags x11 xrandr`
+LDFLAGS ?= `pkg-config --libs x11 xrandr`
 TARGET = sys-input
 TEST_BIN = test_sys_input
 PREFIX ?= $(HOME)/.local
