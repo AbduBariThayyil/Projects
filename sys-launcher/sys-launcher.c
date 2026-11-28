@@ -47,6 +47,7 @@ typedef struct {
 typedef struct {
     gboolean is_toggle_mode;
     GtkWidget *window;
+    GtkWidget *main_box;
     GtkWidget *entry;
     GtkWidget *flowbox;
     GtkWidget *scrolled_window;
@@ -58,6 +59,10 @@ typedef struct {
     char *current_query;
     guint grab_retry_count;
     guint grab_timer_id;
+    guint anim_timer_id;
+    gint64 anim_start_us;
+    gboolean anim_closing;
+    double anim_ease;
 } LauncherState;
 
 static LauncherState app_state = {0};
@@ -108,10 +113,98 @@ static void release_seat_grab(void) {
 static void safe_quit(void) {
     if (is_quitting) return;
     is_quitting = TRUE;
+    if (app_state.anim_timer_id != 0) {
+        g_source_remove(app_state.anim_timer_id);
+        app_state.anim_timer_id = 0;
+    }
     release_seat_grab();
     if (gtk_main_level() > 0) {
         gtk_main_quit();
     }
+}
+
+static gboolean anim_tick_cb(gpointer user_data) {
+    (void)user_data;
+    if (!app_state.window) {
+        app_state.anim_timer_id = 0;
+        return G_SOURCE_REMOVE;
+    }
+
+    gint64 now = g_get_monotonic_time();
+    double duration_us = app_state.anim_closing ? 90000.0 : 140000.0;
+    double t = (double)(now - app_state.anim_start_us) / duration_us;
+    if (t < 0.0) t = 0.0;
+    if (t > 1.0) t = 1.0;
+
+    if (app_state.anim_closing) {
+        double ease = 1.0 - (t * t);
+        app_state.anim_ease = ease;
+        gtk_widget_set_opacity(app_state.window, ease);
+        if (app_state.main_box) {
+            gtk_widget_set_opacity(app_state.main_box, ease);
+        }
+        gtk_widget_queue_draw(app_state.window);
+        if (t >= 1.0) {
+            app_state.anim_timer_id = 0;
+            if (gtk_main_level() > 0) {
+                gtk_main_quit();
+            }
+            return G_SOURCE_REMOVE;
+        }
+    } else {
+        double u = 1.0 - t;
+        double ease = 1.0 - (u * u * u);
+        app_state.anim_ease = ease;
+        gtk_widget_set_opacity(app_state.window, ease);
+        if (app_state.main_box) {
+            double content_alpha = (ease <= 0.25) ? 0.0 : (ease - 0.25) / 0.75;
+            if (content_alpha > 1.0) content_alpha = 1.0;
+            gtk_widget_set_opacity(app_state.main_box, content_alpha);
+        }
+        gtk_widget_queue_draw(app_state.window);
+        if (t >= 1.0) {
+            app_state.anim_ease = 1.0;
+            gtk_widget_set_opacity(app_state.window, 1.0);
+            if (app_state.main_box) {
+                gtk_widget_set_opacity(app_state.main_box, 1.0);
+            }
+            app_state.anim_timer_id = 0;
+            return G_SOURCE_REMOVE;
+        }
+    }
+    return G_SOURCE_CONTINUE;
+}
+
+static void start_open_animation(void) {
+    if (!app_state.window) return;
+    if (app_state.anim_timer_id != 0) {
+        g_source_remove(app_state.anim_timer_id);
+        app_state.anim_timer_id = 0;
+    }
+    app_state.anim_closing = FALSE;
+    app_state.anim_ease = 0.0;
+    app_state.anim_start_us = g_get_monotonic_time();
+    gtk_widget_set_opacity(app_state.window, 0.0);
+    if (app_state.main_box) {
+        gtk_widget_set_opacity(app_state.main_box, 0.0);
+    }
+    app_state.anim_timer_id = g_timeout_add(16, anim_tick_cb, NULL);
+}
+
+static void start_close_animation(void) {
+    if (is_quitting) return;
+    is_quitting = TRUE;
+    release_seat_grab();
+    if (!app_state.window || gtk_main_level() <= 0) {
+        return;
+    }
+    if (app_state.anim_timer_id != 0) {
+        g_source_remove(app_state.anim_timer_id);
+        app_state.anim_timer_id = 0;
+    }
+    app_state.anim_closing = TRUE;
+    app_state.anim_start_us = g_get_monotonic_time();
+    app_state.anim_timer_id = g_timeout_add(16, anim_tick_cb, NULL);
 }
 
 /* -------------------------------------------------------------------------
@@ -479,12 +572,11 @@ static gint compare_app_items(gconstpointer a, gconstpointer b) {
             return (gint)app_b->launch_count - (gint)app_a->launch_count;
         }
     } else {
-        /* Empty query: sort by frecency (most used applications first), with alphabetical tie-breaking! */
-        if (!app_state.is_toggle_mode) {
-            if (app_a->launch_count != app_b->launch_count) {
-                return (gint)app_b->launch_count - (gint)app_a->launch_count;
-            }
-        }
+        /* Empty query: strictly alphabetical order */
+        const char *na = app_a->lower_name ? app_a->lower_name : (app_a->name ? app_a->name : app_a->id);
+        const char *nb = app_b->lower_name ? app_b->lower_name : (app_b->name ? app_b->name : app_b->id);
+        gint cmp = g_utf8_collate(na, nb);
+        if (cmp != 0) return cmp;
     }
     return g_utf8_collate(app_a->name ? app_a->name : app_a->id,
                           app_b->name ? app_b->name : app_b->id);
@@ -532,12 +624,11 @@ static gint sort_func(GtkFlowBoxChild *child1, GtkFlowBoxChild *child2, gpointer
             return (gint)b->launch_count - (gint)a->launch_count;
         }
     } else {
-        /* Empty query: sort by frecency (most used applications first), with alphabetical tie-breaking! */
-        if (!app_state.is_toggle_mode) {
-            if (a->launch_count != b->launch_count) {
-                return (gint)b->launch_count - (gint)a->launch_count;
-            }
-        }
+        /* Empty query: strictly alphabetical order */
+        const char *na = a->lower_name ? a->lower_name : (a->name ? a->name : a->id);
+        const char *nb = b->lower_name ? b->lower_name : (b->name ? b->name : b->id);
+        gint cmp = g_utf8_collate(na, nb);
+        if (cmp != 0) return cmp;
     }
 
     return g_utf8_collate(a->name ? a->name : a->id, b->name ? b->name : b->id);
@@ -1005,7 +1096,7 @@ static gboolean on_window_button_press(GtkWidget *widget, GdkEventButton *event,
             gtk_widget_get_allocation(widget, &alloc);
             if (event->x_root < wx || event->x_root >= wx + alloc.width ||
                 event->y_root < wy || event->y_root >= wy + alloc.height) {
-                safe_quit();
+                start_close_animation();
                 return GDK_EVENT_STOP;
             }
         }
@@ -1020,7 +1111,7 @@ static gboolean on_window_key_press(GtkWidget *widget, GdkEventKey *event, gpoin
     guint state = event->state & (GDK_CONTROL_MASK | GDK_SHIFT_MASK | GDK_MOD1_MASK);
 
     if (keyval == GDK_KEY_Escape) {
-        safe_quit();
+        start_close_animation();
         return GDK_EVENT_STOP;
     }
 
@@ -1427,15 +1518,27 @@ static gboolean on_window_draw(GtkWidget *widget, cairo_t *cr, gpointer user_dat
     cairo_paint(cr);
     cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
 
-    /* Draw rounded rectangle with dark Catppuccin Mocha base */
-    double radius = 12.0;
+    /* Center-origin scale transform (0.78 -> 1.0 on open, 1.0 -> 0.86 on close) */
+    double min_scale = app_state.anim_closing ? 0.86 : 0.78;
+    double ease = app_state.anim_ease;
+    if (ease <= 0.0 && app_state.anim_timer_id == 0) ease = 1.0;
+    double s = min_scale + (1.0 - min_scale) * ease;
+    double cw = width * s;
+    double ch = height * s;
+    double x0 = (width - cw) / 2.0;
+    double y0 = (height - ch) / 2.0;
+    double x1 = x0 + cw;
+    double y1 = y0 + ch;
+
+    /* Draw rounded rectangle with Dusk Horizon base */
+    double radius = 12.0 * s;
     double degrees = G_PI / 180.0;
 
     cairo_new_sub_path(cr);
-    cairo_arc(cr, width - radius, radius, radius, -90 * degrees, 0 * degrees);
-    cairo_arc(cr, width - radius, height - radius, radius, 0 * degrees, 90 * degrees);
-    cairo_arc(cr, radius, height - radius, radius, 90 * degrees, 180 * degrees);
-    cairo_arc(cr, radius, radius, radius, 180 * degrees, 270 * degrees);
+    cairo_arc(cr, x1 - radius, y0 + radius, radius, -90 * degrees, 0 * degrees);
+    cairo_arc(cr, x1 - radius, y1 - radius, radius, 0 * degrees, 90 * degrees);
+    cairo_arc(cr, x0 + radius, y1 - radius, radius, 90 * degrees, 180 * degrees);
+    cairo_arc(cr, x0 + radius, y0 + radius, radius, 180 * degrees, 270 * degrees);
     cairo_close_path(cr);
 
     /* Fill with Dusk Horizon base (#181a2c at 0.95 opacity) */
@@ -1480,6 +1583,7 @@ static gboolean on_window_map(GtkWidget *widget, GdkEvent *event, gpointer user_
     (void)event;
     (void)user_data;
     position_window_on_active_monitor(GTK_WINDOW(widget), LAUNCHER_WIDTH, LAUNCHER_HEIGHT);
+    start_open_animation();
     if (!try_acquire_seat_grab() && app_state.grab_timer_id == 0) {
         app_state.grab_retry_count = 0;
         app_state.grab_timer_id = g_timeout_add(15, retry_seat_grab_cb, NULL);
@@ -1513,6 +1617,7 @@ static void build_ui(void) {
 
     GtkWidget *main_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
     gtk_widget_set_name(main_box, "main-box");
+    app_state.main_box = main_box;
     gtk_container_add(GTK_CONTAINER(app_state.window), main_box);
 
     /* Search entry */

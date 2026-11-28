@@ -131,21 +131,15 @@ static void test_sorting_empty_query(void) {
     app_state.current_query = NULL;
     app_state.is_toggle_mode = FALSE;
 
-    /* Between app2 and app3 (both count 20): alphabetical tie-break puts Alacritty before Brave */
+    /* Strict alphabetical ordering regardless of launch_count */
+    AppItem *p1 = &app1;
     AppItem *p2 = &app2;
     AppItem *p3 = &app3;
-    assert(compare_app_items(&p2, &p3) < 0);
-    assert(compare_app_items(&p3, &p2) > 0);
-
-    /* Between app1 (count 5) and app2 (count 20): Alacritty before Zen */
-    AppItem *p1 = &app1;
-    assert(compare_app_items(&p2, &p1) < 0);
-    assert(compare_app_items(&p1, &p2) > 0);
-
-    /* Between app1 (count 5) and app4 (count 0): Zen before Calculator */
     AppItem *p4 = &app4;
-    assert(compare_app_items(&p1, &p4) < 0);
-    assert(compare_app_items(&p4, &p1) > 0);
+    assert(compare_app_items(&p2, &p3) < 0); /* Alacritty < Brave Browser */
+    assert(compare_app_items(&p3, &p4) < 0); /* Brave Browser < Calculator */
+    assert(compare_app_items(&p4, &p1) < 0); /* Calculator < Zen Browser */
+    assert(compare_app_items(&p1, &p2) > 0); /* Zen Browser > Alacritty */
 
     printf("[TEST] test_sorting_empty_query PASSED.\n");
 }
