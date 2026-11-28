@@ -123,88 +123,23 @@ static void safe_quit(void) {
     }
 }
 
-static gboolean anim_tick_cb(gpointer user_data) {
-    (void)user_data;
-    if (!app_state.window) {
-        app_state.anim_timer_id = 0;
-        return G_SOURCE_REMOVE;
-    }
-
-    gint64 now = g_get_monotonic_time();
-    double duration_us = app_state.anim_closing ? 90000.0 : 140000.0;
-    double t = (double)(now - app_state.anim_start_us) / duration_us;
-    if (t < 0.0) t = 0.0;
-    if (t > 1.0) t = 1.0;
-
-    if (app_state.anim_closing) {
-        double ease = 1.0 - (t * t);
-        app_state.anim_ease = ease;
-        gtk_widget_set_opacity(app_state.window, ease);
-        if (app_state.main_box) {
-            gtk_widget_set_opacity(app_state.main_box, ease);
-        }
-        gtk_widget_queue_draw(app_state.window);
-        if (t >= 1.0) {
-            app_state.anim_timer_id = 0;
-            if (gtk_main_level() > 0) {
-                gtk_main_quit();
-            }
-            return G_SOURCE_REMOVE;
-        }
-    } else {
-        double u = 1.0 - t;
-        double ease = 1.0 - (u * u * u);
-        app_state.anim_ease = ease;
-        gtk_widget_set_opacity(app_state.window, ease);
-        if (app_state.main_box) {
-            double content_alpha = (ease <= 0.25) ? 0.0 : (ease - 0.25) / 0.75;
-            if (content_alpha > 1.0) content_alpha = 1.0;
-            gtk_widget_set_opacity(app_state.main_box, content_alpha);
-        }
-        gtk_widget_queue_draw(app_state.window);
-        if (t >= 1.0) {
-            app_state.anim_ease = 1.0;
-            gtk_widget_set_opacity(app_state.window, 1.0);
-            if (app_state.main_box) {
-                gtk_widget_set_opacity(app_state.main_box, 1.0);
-            }
-            app_state.anim_timer_id = 0;
-            return G_SOURCE_REMOVE;
-        }
-    }
-    return G_SOURCE_CONTINUE;
-}
-
 static void start_open_animation(void) {
     if (!app_state.window) return;
     if (app_state.anim_timer_id != 0) {
         g_source_remove(app_state.anim_timer_id);
         app_state.anim_timer_id = 0;
     }
+    /* Picom drives the center-origin grow/shrink transform smoothly across the whole window */
     app_state.anim_closing = FALSE;
-    app_state.anim_ease = 0.0;
-    app_state.anim_start_us = g_get_monotonic_time();
-    gtk_widget_set_opacity(app_state.window, 0.0);
+    app_state.anim_ease = 1.0;
+    gtk_widget_set_opacity(app_state.window, 1.0);
     if (app_state.main_box) {
-        gtk_widget_set_opacity(app_state.main_box, 0.0);
+        gtk_widget_set_opacity(app_state.main_box, 1.0);
     }
-    app_state.anim_timer_id = g_timeout_add(16, anim_tick_cb, NULL);
 }
 
 static void start_close_animation(void) {
-    if (is_quitting) return;
-    is_quitting = TRUE;
-    release_seat_grab();
-    if (!app_state.window || gtk_main_level() <= 0) {
-        return;
-    }
-    if (app_state.anim_timer_id != 0) {
-        g_source_remove(app_state.anim_timer_id);
-        app_state.anim_timer_id = 0;
-    }
-    app_state.anim_closing = TRUE;
-    app_state.anim_start_us = g_get_monotonic_time();
-    app_state.anim_timer_id = g_timeout_add(16, anim_tick_cb, NULL);
+    safe_quit();
 }
 
 /* -------------------------------------------------------------------------
