@@ -58,7 +58,7 @@ static void *pam_worker_thread(void *arg) {
         if (ret == PAM_SUCCESS && pamh) {
             ret = pam_authenticate(pamh, 0);
             if (ret == PAM_SUCCESS) {
-                ret = pam_acct_mgmt(pamh, 0);
+                pam_setcred(pamh, PAM_REFRESH_CRED);
             }
             pam_end(pamh, ret);
             pamh = NULL;
