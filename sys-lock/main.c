@@ -44,6 +44,7 @@ static void print_usage(const char *prog) {
     printf("  --rice             Use current bspwm rice wallpaper\n");
     printf("  --wallpaper <path> Use custom image wallpaper\n");
     printf("  --dark             Solid Catppuccin Mocha (#1e1e2e) background\n");
+    printf("  --fprint           Enable concurrent biometric fingerprint verification\n");
     printf("  --test             Dry-run integration test (creates, renders, verifies, exits)\n");
     printf("  --version          Display version information\n");
     printf("  --help             Display this help message\n");
@@ -53,6 +54,7 @@ int main(int argc, char **argv) {
     LockMode mode = MODE_BLUR;
     const char *custom_wallpaper = NULL;
     bool test_mode = false;
+    bool enable_fprint = false;
 
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--blur") == 0) {
@@ -69,6 +71,8 @@ int main(int argc, char **argv) {
             }
         } else if (strcmp(argv[i], "--dark") == 0) {
             mode = MODE_DARK;
+        } else if (strcmp(argv[i], "--fprint") == 0) {
+            enable_fprint = true;
         } else if (strcmp(argv[i], "--test") == 0) {
             test_mode = true;
         } else if (strcmp(argv[i], "--version") == 0 || strcmp(argv[i], "-v") == 0) {
@@ -182,11 +186,14 @@ int main(int argc, char **argv) {
     UiContext ui;
     ui_init(&ui, &geom, false);
 
-    /* Initialize Concurrent Biometric Fingerprint (fprintd D-Bus) */
-    FprintContext *fprint_ctx = auth_fprint_init(username, pipe_fds[1]);
-    if (fprint_ctx) {
-        ui.fprint_available = true;
-        ui_set_state(&ui, UI_STATE_IDLE, NULL);
+    /* Initialize Concurrent Biometric Fingerprint (fprintd D-Bus) if requested */
+    FprintContext *fprint_ctx = NULL;
+    if (enable_fprint) {
+        fprint_ctx = auth_fprint_init(username, pipe_fds[1]);
+        if (fprint_ctx) {
+            ui.fprint_available = true;
+            ui_set_state(&ui, UI_STATE_IDLE, NULL);
+        }
     }
 
     /* If --test mode, verify drawing once and exit cleanly */
