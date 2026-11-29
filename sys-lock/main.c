@@ -26,6 +26,17 @@ static double get_time_sec(void) {
     return ts.tv_sec + (ts.tv_nsec / 1e9);
 }
 
+static void present_frame(UiContext *ui, cairo_t *back_cr, cairo_surface_t *bg_surface,
+                          cairo_t *x11_cr, cairo_surface_t *x11_surface,
+                          cairo_surface_t *back_buffer, Display *dpy,
+                          int width, int height, double now) {
+    ui_render(ui, back_cr, bg_surface, width, height, now);
+    cairo_set_source_surface(x11_cr, back_buffer, 0, 0);
+    cairo_paint(x11_cr);
+    cairo_surface_flush(x11_surface);
+    XFlush(dpy);
+}
+
 static void spawn_async(const char *cmd) {
     if (!cmd) return;
     pid_t pid = fork();
@@ -199,10 +210,8 @@ int main(int argc, char **argv) {
     /* If --test mode, verify drawing once and exit cleanly */
     if (test_mode) {
         double now = get_time_sec();
-        ui_render(&ui, back_cr, bg_surface, geom.width, geom.height, now);
-        cairo_set_source_surface(x11_cr, back_buffer, 0, 0);
-        cairo_paint(x11_cr);
-        XFlush(dpy);
+        present_frame(&ui, back_cr, bg_surface, x11_cr, x11_surface, back_buffer, dpy,
+                      geom.width, geom.height, now);
 
         /* Cleanup and exit */
         if (fprint_ctx) auth_fprint_cleanup(fprint_ctx);
@@ -220,10 +229,8 @@ int main(int argc, char **argv) {
 
     /* Initial Render */
     double now = get_time_sec();
-    ui_render(&ui, back_cr, bg_surface, geom.width, geom.height, now);
-    cairo_set_source_surface(x11_cr, back_buffer, 0, 0);
-    cairo_paint(x11_cr);
-    XFlush(dpy);
+    present_frame(&ui, back_cr, bg_surface, x11_cr, x11_surface, back_buffer, dpy,
+                  geom.width, geom.height, now);
 
     /* State variables */
     char password_buffer[MAX_PASSWORD_LEN] = {0};
@@ -258,10 +265,8 @@ int main(int argc, char **argv) {
             while (read(pipe_fds[0], &msg, sizeof(msg)) > 0) {
                 if (msg.code == MSG_PAM_SUCCESS || msg.code == MSG_FPRINT_SUCCESS) {
                     ui_set_state(&ui, UI_STATE_FPRINT_MATCH, "Unlocked");
-                    ui_render(&ui, back_cr, bg_surface, geom.width, geom.height, now);
-                    cairo_set_source_surface(x11_cr, back_buffer, 0, 0);
-                    cairo_paint(x11_cr);
-                    XFlush(dpy);
+                    present_frame(&ui, back_cr, bg_surface, x11_cr, x11_surface, back_buffer, dpy,
+                                  geom.width, geom.height, now);
                     g_running = 0;
                     break;
                 } else if (msg.code == MSG_PAM_FAILURE) {
@@ -352,9 +357,15 @@ int main(int argc, char **argv) {
                     }
                 } else if (ksym == XK_Return || ksym == XK_KP_Enter) {
                     if (pw_length > 0) {
-                        is_verifying = true;
-                        ui_set_state(&ui, UI_STATE_VERIFYING, NULL);
-                        auth_pam_verify_async(username, password_buffer, pipe_fds[1]);
+                        if (auth_pam_verify_async(username, password_buffer, pipe_fds[1]) == 0) {
+                            is_verifying = true;
+                            ui_set_state(&ui, UI_STATE_VERIFYING, NULL);
+                        } else {
+                            is_verifying = false;
+                            ui_trigger_shake(&ui);
+                            ui_set_state(&ui, UI_STATE_AUTH_FAILED, "󰅙 Authentication Error");
+                            reset_status_time = now + 2.5;
+                        }
                         explicit_bzero(password_buffer, sizeof(password_buffer));
                         pw_length = 0;
                         ui_set_pw_length(&ui, 0);
@@ -397,10 +408,8 @@ int main(int argc, char **argv) {
 
         /* Render Frame */
         if (need_redraw) {
-            ui_render(&ui, back_cr, bg_surface, geom.width, geom.height, now);
-            cairo_set_source_surface(x11_cr, back_buffer, 0, 0);
-            cairo_paint(x11_cr);
-            XFlush(dpy);
+            present_frame(&ui, back_cr, bg_surface, x11_cr, x11_surface, back_buffer, dpy,
+                          geom.width, geom.height, now);
         }
     }
 

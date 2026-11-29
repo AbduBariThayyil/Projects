@@ -263,11 +263,13 @@ void ui_render(UiContext *ui, cairo_t *cr, cairo_surface_t *bg_surface,
 
             /* Outer glow / soft ring in Lavender */
             cairo_set_source_rgba(cr, COLOR_LAVENDER_R, COLOR_LAVENDER_G, COLOR_LAVENDER_B, 0.35);
+            cairo_new_sub_path(cr);
             cairo_arc(cr, dot_x, indicator_y, dot_radius + 2.5, 0, 2 * M_PI);
             cairo_fill(cr);
 
             /* Inner dot in Mauve */
             cairo_set_source_rgb(cr, COLOR_MAUVE_R, COLOR_MAUVE_G, COLOR_MAUVE_B);
+            cairo_new_sub_path(cr);
             cairo_arc(cr, dot_x, indicator_y, dot_radius, 0, 2 * M_PI);
             cairo_fill(cr);
         }
@@ -275,6 +277,7 @@ void ui_render(UiContext *ui, cairo_t *cr, cairo_surface_t *bg_surface,
         /* Elegant subtle ring when empty */
         cairo_set_source_rgba(cr, COLOR_MAUVE_R, COLOR_MAUVE_G, COLOR_MAUVE_B, 0.50);
         cairo_set_line_width(cr, 2.0);
+        cairo_new_sub_path(cr);
         cairo_arc(cr, cx, indicator_y, 8.0, 0, 2 * M_PI);
         cairo_stroke(cr);
     }
