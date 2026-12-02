@@ -1185,7 +1185,7 @@ int main(int argc, char **argv) {
     } else if (strcmp(arg, "--RofiLauncher") == 0) {
         spawn_async("/home/vibecoder/.config/bspwm/bin/OpenApps --RofiLauncher");
     } else if (strcmp(arg, "--powermenu") == 0 || strcmp(arg, "powermenu") == 0) {
-        spawn_async("/home/vibecoder/.config/bspwm/bin/OpenApps --powermenu");
+        spawn_async("/home/vibecoder/.local/bin/sys-power");
     } else if (strcmp(arg, "--riceselector") == 0) {
         spawn_async("/home/vibecoder/.config/bspwm/bin/OpenApps --riceselector");
     } else if (strcmp(arg, "--keybinds") == 0) {

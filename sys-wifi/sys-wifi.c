@@ -80,6 +80,7 @@ typedef struct {
 
     GCancellable *cancellable;
     guint refresh_generation;
+    guint radio_generation;
 
     guint grab_retry_count;
     guint grab_timer_id;
@@ -618,9 +619,43 @@ static void refresh_wifi_state(gboolean rescan) {
  * ------------------------------------------------------------------------- */
 typedef struct {
     char *ssid;
-    char *action_verb;
+    char *success_verb;
+    char *fail_verb;
     gboolean was_password_attempt;
+    guint radio_gen;
 } ActionCtx;
+
+static char *format_nmcli_error_summary(const char *raw_err) {
+    if (!raw_err || *raw_err == '\0') {
+        return g_strdup("Operation failed");
+    }
+
+    char *copy = g_strdup(raw_err);
+    char *hint = strstr(copy, "\nHint:");
+    if (!hint) hint = strstr(copy, "Hint: use 'journalctl");
+    if (hint) *hint = '\0';
+
+    g_strstrip(copy);
+    char *msg_ptr = copy;
+    if (g_str_has_prefix(msg_ptr, "Error: ")) {
+        msg_ptr += strlen("Error: ");
+    }
+    char *res = g_strdup((*msg_ptr != '\0') ? msg_ptr : "Operation failed");
+    g_free(copy);
+    return res;
+}
+
+static gboolean is_aborted_by_radio_off(const ActionCtx *ctx, const char *raw_err) {
+    if (!ctx) return FALSE;
+    if (ctx->radio_gen != app_state.radio_generation || !app_state.radio_enabled) {
+        return TRUE;
+    }
+    if (raw_err && strstr(raw_err, "base network connection was interrupted") != NULL &&
+        !app_state.radio_enabled) {
+        return TRUE;
+    }
+    return FALSE;
+}
 
 static void on_wifi_action_done(gboolean success, const char *stdout_str,
                                 const char *stderr_str, gpointer user_data) {
@@ -632,38 +667,46 @@ static void on_wifi_action_done(gboolean success, const char *stdout_str,
             g_free(app_state.expanded_ssid);
             app_state.expanded_ssid = NULL;
 
-            char *msg = g_strdup_printf("%s: %s", ctx->action_verb, ctx->ssid);
+            char *msg = g_strdup_printf("%s: %s", ctx->success_verb, ctx->ssid);
             set_feedback(msg, "feedback-ok");
             send_desktop_notif("Wi-Fi", msg, "normal");
             g_free(msg);
             refresh_wifi_state(FALSE);
         } else {
             const char *detail = (stderr_str && *stderr_str) ? stderr_str : stdout_str;
-            char *clean_err = g_strdup((detail && *detail) ? detail : "Operation failed");
-            g_strstrip(clean_err);
-            char *msg = g_strdup_printf("%s failed: %s", ctx->action_verb, clean_err);
-            set_feedback(msg, "feedback-err");
-            send_desktop_notif("Wi-Fi Error", msg, "critical");
+            if (is_aborted_by_radio_off(ctx, detail)) {
+                set_feedback("Wi-Fi disabled", "feedback-busy");
+                refresh_wifi_state(FALSE);
+            } else {
+                char *clean_err = format_nmcli_error_summary(detail);
+                char *msg = g_strdup_printf("%s failed: %s", ctx->fail_verb, clean_err);
+                set_feedback(msg, "feedback-err");
+                send_desktop_notif("Wi-Fi Error", msg, "critical");
 
-            if (ctx->was_password_attempt) {
-                g_free(app_state.pending_pw_ssid);
-                app_state.pending_pw_ssid = g_strdup(ctx->ssid);
+                if (ctx->was_password_attempt) {
+                    g_free(app_state.pending_pw_ssid);
+                    app_state.pending_pw_ssid = g_strdup(ctx->ssid);
+                }
+                g_free(clean_err);
+                g_free(msg);
+                refresh_wifi_state(FALSE);
             }
-            g_free(clean_err);
-            g_free(msg);
-            refresh_wifi_state(FALSE);
         }
     }
     g_free(ctx->ssid);
-    g_free(ctx->action_verb);
+    g_free(ctx->success_verb);
+    g_free(ctx->fail_verb);
     g_free(ctx);
 }
 
-static ActionCtx *action_ctx_new(const char *ssid, const char *verb, gboolean pw_attempt) {
+static ActionCtx *action_ctx_new(const char *ssid, const char *success_verb,
+                                 const char *fail_verb, gboolean pw_attempt) {
     ActionCtx *ctx = g_new0(ActionCtx, 1);
     ctx->ssid = g_strdup(ssid ? ssid : "");
-    ctx->action_verb = g_strdup(verb ? verb : "Action");
+    ctx->success_verb = g_strdup(success_verb ? success_verb : "Done");
+    ctx->fail_verb = g_strdup(fail_verb ? fail_verb : "Action");
     ctx->was_password_attempt = pw_attempt;
+    ctx->radio_gen = app_state.radio_generation;
     return ctx;
 }
 
@@ -672,7 +715,8 @@ static void action_connect_saved(const char *ssid) {
     set_feedback(msg, "feedback-busy");
     g_free(msg);
     const char *argv[] = {"nmcli", "con", "up", "id", ssid, NULL};
-    run_nmcli_async(argv, on_wifi_action_done, action_ctx_new(ssid, "Connected", FALSE));
+    run_nmcli_async(argv, on_wifi_action_done,
+                    action_ctx_new(ssid, "Connected", "Connect", FALSE));
 }
 
 static void action_connect_open(const char *ssid) {
@@ -680,7 +724,8 @@ static void action_connect_open(const char *ssid) {
     set_feedback(msg, "feedback-busy");
     g_free(msg);
     const char *argv[] = {"nmcli", "dev", "wifi", "connect", ssid, NULL};
-    run_nmcli_async(argv, on_wifi_action_done, action_ctx_new(ssid, "Connected", FALSE));
+    run_nmcli_async(argv, on_wifi_action_done,
+                    action_ctx_new(ssid, "Connected", "Connect", FALSE));
 }
 
 static void action_connect_with_password(const char *ssid, const char *password) {
@@ -692,7 +737,8 @@ static void action_connect_with_password(const char *ssid, const char *password)
     set_feedback(msg, "feedback-busy");
     g_free(msg);
     const char *argv[] = {"nmcli", "dev", "wifi", "connect", ssid, "password", password, NULL};
-    run_nmcli_async(argv, on_wifi_action_done, action_ctx_new(ssid, "Connected", TRUE));
+    run_nmcli_async(argv, on_wifi_action_done,
+                    action_ctx_new(ssid, "Connected", "Connect", TRUE));
 }
 
 static void action_disconnect(const char *ssid) {
@@ -702,7 +748,8 @@ static void action_disconnect(const char *ssid) {
     set_feedback(msg, "feedback-busy");
     g_free(msg);
     const char *argv[] = {"nmcli", "dev", "disconnect", dev, NULL};
-    run_nmcli_async(argv, on_wifi_action_done, action_ctx_new(ssid, "Disconnected", FALSE));
+    run_nmcli_async(argv, on_wifi_action_done,
+                    action_ctx_new(ssid, "Disconnected", "Disconnect", FALSE));
 }
 
 static void action_forget(const char *ssid) {
@@ -710,7 +757,8 @@ static void action_forget(const char *ssid) {
     set_feedback(msg, "feedback-busy");
     g_free(msg);
     const char *argv[] = {"nmcli", "con", "delete", "id", ssid, NULL};
-    run_nmcli_async(argv, on_wifi_action_done, action_ctx_new(ssid, "Forgot", FALSE));
+    run_nmcli_async(argv, on_wifi_action_done,
+                    action_ctx_new(ssid, "Forgot", "Forget", FALSE));
 }
 
 static void on_radio_toggle_done(gboolean success, const char *stdout_str,
@@ -720,10 +768,13 @@ static void on_radio_toggle_done(gboolean success, const char *stdout_str,
     if (is_quitting) return;
 
     if (!success) {
-        const char *err_txt = (stderr_str && *stderr_str) ? stderr_str : "Failed to toggle Wi-Fi radio";
+        char *err_txt = format_nmcli_error_summary(
+            (stderr_str && *stderr_str) ? stderr_str : "Failed to toggle Wi-Fi radio");
         set_feedback(err_txt, "feedback-err");
         send_desktop_notif("Wi-Fi Error", err_txt, "critical");
+        g_free(err_txt);
     } else {
+        app_state.radio_enabled = target_on;
         set_feedback(target_on ? "Wi-Fi enabled" : "Wi-Fi disabled",
                      target_on ? "feedback-ok" : "feedback-busy");
     }
@@ -735,6 +786,8 @@ static gboolean on_power_switch_state_set(GtkSwitch *sw, gboolean state, gpointe
     (void)user_data;
     if (app_state.ignore_switch_signal) return FALSE;
 
+    app_state.radio_generation++;
+    app_state.radio_enabled = state;
     set_feedback(state ? "Enabling Wi-Fi..." : "Disabling Wi-Fi...", "feedback-busy");
     const char *argv[] = {"nmcli", "radio", "wifi", state ? "on" : "off", NULL};
     run_nmcli_async(argv, on_radio_toggle_done, GINT_TO_POINTER(state ? 1 : 0));

@@ -263,6 +263,31 @@ static gboolean headless_ui_verify_tick(gpointer user_data) {
     return G_SOURCE_REMOVE;
 }
 
+static void test_error_formatting_and_radio_abort(void) {
+    printf("[TEST] test_error_formatting_and_radio_abort...\n");
+    const char *raw = "Error: Connection activation failed: The base network connection was interrupted\n"
+                      "Hint: use 'journalctl -xe NM_CONNECTION=abc + NM_DEVICE=wlp2s0' to get more details.\n";
+    char *summary = format_nmcli_error_summary(raw);
+    assert(strcmp(summary, "Connection activation failed: The base network connection was interrupted") == 0);
+    g_free(summary);
+
+    app_state.radio_generation = 2;
+    app_state.radio_enabled = TRUE;
+    ActionCtx *ctx = action_ctx_new("MyNet", "Connected", "Connect", FALSE);
+    assert(is_aborted_by_radio_off(ctx, raw) == FALSE);
+
+    /* Simulating radio toggled OFF while activation was in flight */
+    app_state.radio_generation = 3;
+    app_state.radio_enabled = FALSE;
+    assert(is_aborted_by_radio_off(ctx, raw) == TRUE);
+
+    g_free(ctx->ssid);
+    g_free(ctx->success_verb);
+    g_free(ctx->fail_verb);
+    g_free(ctx);
+    printf("[TEST] test_error_formatting_and_radio_abort PASSED.\n");
+}
+
 static void test_headless_gtk_ui(void) {
     printf("[TEST] test_headless_gtk_ui...\n");
     build_ui(FALSE);
@@ -292,10 +317,11 @@ int main(int argc, char **argv) {
     test_sort_wifi_networks_tiebreak();
     test_parse_dev_show_and_radio();
     test_pid_file_path();
+    test_error_formatting_and_radio_abort();
     test_headless_gtk_ui();
 
     printf("=========================================\n");
-    printf(" ALL TESTS PASSED SUCCESSFULLY! (7/7)\n");
+    printf(" ALL TESTS PASSED SUCCESSFULLY! (8/8)\n");
     printf("=========================================\n");
     return 0;
 }

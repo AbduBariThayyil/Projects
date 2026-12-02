@@ -204,6 +204,17 @@
       ],
       "description": "Fast native Dusk Horizon GTK3 Wi-Fi manager popup powered by non-blocking nmcli IPC."
     },
+    "sys-power": {
+      "path": "sys-power",
+      "context": "sys-power/context.md",
+      "type": "desktop-gui",
+      "stack": [
+        "C",
+        "GTK3",
+        "Cairo"
+      ],
+      "description": "Fast native Dusk Horizon GTK3 Power Menu popup with 2-step destructive action confirmation."
+    },
     "gba-crossplay": {
       "path": "gba-crossplay",
       "context": "gba-crossplay/context.md",
