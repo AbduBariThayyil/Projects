@@ -216,8 +216,8 @@ int cmd_status(gboolean json_mode) {
 }
 
 static void get_rice_colors(char **power_on_col, char **power_off_col) {
-    *power_on_col = g_strdup("#bd93f9");  /* default purple/blue */
-    *power_off_col = g_strdup("#4c566a"); /* default muted grey */
+    *power_on_col = g_strdup("#7b9be0");  /* Dusk Horizon blue */
+    *power_off_col = g_strdup("#7c6d8a"); /* visible muted foreground */
 
     const char *home = g_get_home_dir();
     if (!home) return;
@@ -240,7 +240,8 @@ static void get_rice_colors(char **power_on_col, char **power_off_col) {
                         g_free(*power_on_col);
                         *power_on_col = g_strdup(g_strstrip(val + 1));
                     }
-                } else if (g_str_has_prefix(line, "grey =")) {
+                } else if (g_str_has_prefix(line, "blue-gray =") ||
+                           g_str_has_prefix(line, "comment =")) {
                     char *val = strchr(line, '=');
                     if (val) {
                         g_free(*power_off_col);

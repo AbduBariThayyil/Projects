@@ -26,6 +26,7 @@
 #define BLUEZ_IFACE_PROPERTIES   "org.freedesktop.DBus.Properties"
 #define BLUEZ_IFACE_ADAPTER      "org.bluez.Adapter1"
 #define BLUEZ_IFACE_DEVICE       "org.bluez.Device1"
+#define BLUEZ_IFACE_BATTERY      "org.bluez.Battery1"
 
 typedef struct {
     char *path;       /* e.g. "/org/bluez/hci0/dev_41_42_AC_2D_BA_0A" */
@@ -36,6 +37,10 @@ typedef struct {
     gboolean paired;
     gboolean connected;
     gboolean trusted;
+    gboolean has_battery;
+    guint8 battery_percentage;
+    gboolean has_rssi;
+    gint16 rssi;
 } BtDevice;
 
 typedef struct {
@@ -78,6 +83,7 @@ gboolean bt_adapter_start_discovery(GDBusConnection *conn, const char *adapter_p
 gboolean bt_adapter_stop_discovery(GDBusConnection *conn, const char *adapter_path);
 gboolean bt_device_connect(GDBusConnection *conn, const char *device_path, char **error_msg);
 gboolean bt_device_disconnect(GDBusConnection *conn, const char *device_path, char **error_msg);
+gboolean bt_adapter_remove_device(GDBusConnection *conn, const char *adapter_path, const char *device_path, char **error_msg);
 
 /* Runtime State File */
 char *bt_get_state_file_path(void);
@@ -93,5 +99,18 @@ int cmd_toggle(void);
 int cmd_status(gboolean json_mode);
 int cmd_menu(void);
 int cmd_polybar(void);
+int cmd_gui(int argc, char *argv[]);
+
+/* GUI Helpers & Testable Lifecycle */
+typedef struct BtGuiApp BtGuiApp;
+const char *bt_gui_device_icon_glyph(const char *bluez_icon);
+int bt_gui_compare_devices(const BtDevice *a, const BtDevice *b);
+char *bt_gui_get_pid_file_path(void);
+BtGuiApp *bt_gui_app_new(GDBusConnection *conn, gboolean show_window);
+void bt_gui_app_set_state_for_test(BtGuiApp *app, BtSystemState *state);
+void bt_gui_app_refresh_ui(BtGuiApp *app);
+int bt_gui_app_get_row_count(BtGuiApp *app);
+void bt_gui_app_get_window_size(BtGuiApp *app, int *width, int *height);
+void bt_gui_app_destroy(BtGuiApp *app);
 
 #endif /* SYS_BT_H */

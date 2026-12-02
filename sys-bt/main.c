@@ -13,6 +13,7 @@ static void print_usage(const char *progname) {
     g_print("  off                            Power off Bluetooth adapter and block rfkill\n");
     g_print("  toggle                         Toggle Bluetooth power state\n");
     g_print("  status [-j, --json]            Display Bluetooth adapter, connection & daemon status\n");
+    g_print("  gui                            Open native GTK3/Cairo Bluetooth control panel (alias: sys-bt-ui)\n");
     g_print("  menu                           Open interactive Rofi Bluetooth connection menu\n");
     g_print("  polybar                        Output ultra-fast formatted status string for Polybar\n");
     g_print("  -h, --help                     Show this help message\n");
@@ -20,6 +21,19 @@ static void print_usage(const char *progname) {
 }
 
 int main(int argc, char *argv[]) {
+    /* Support direct GUI invocation when binary is invoked via sys-bt-ui symlink */
+    if (argc > 0 && argv[0] && g_str_has_suffix(argv[0], "sys-bt-ui")) {
+        if (argc >= 2 && (g_strcmp0(argv[1], "-h") == 0 || g_strcmp0(argv[1], "--help") == 0)) {
+            print_usage(argv[0]);
+            return 0;
+        }
+        if (argc >= 2 && (g_strcmp0(argv[1], "-v") == 0 || g_strcmp0(argv[1], "--version") == 0)) {
+            g_print("sys-bt version %s\n", SYS_BT_VERSION);
+            return 0;
+        }
+        return cmd_gui(argc, argv);
+    }
+
     if (argc < 2) {
         print_usage(argv[0]);
         return 1;
@@ -51,6 +65,8 @@ int main(int argc, char *argv[]) {
             }
         }
         return cmd_status(json_mode);
+    } else if (g_strcmp0(cmd, "gui") == 0) {
+        return cmd_gui(argc, argv);
     } else if (g_strcmp0(cmd, "menu") == 0) {
         return cmd_menu();
     } else if (g_strcmp0(cmd, "polybar") == 0) {

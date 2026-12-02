@@ -131,6 +131,76 @@ static void safe_quit(void) {
     }
 }
 
+static GdkPixbuf *load_icon_from_theme_dirs(const char *icon_name, int size) {
+    if (!icon_name || icon_name[0] == '\0') return NULL;
+    if (icon_name[0] == '/' && access(icon_name, R_OK) == 0) {
+        return gdk_pixbuf_new_from_file_at_scale(icon_name, size, size, TRUE, NULL);
+    }
+    static const char *dirs[] = {
+        "/home/vibecoder/.local/share/icons",
+        "/home/vibecoder/.local/share/icons/hicolor/48x48/apps",
+        "/home/vibecoder/.local/share/icons/hicolor/scalable/apps",
+        "/usr/share/icons/Catppuccin-Mocha/apps/64",
+        "/usr/share/icons/Catppuccin-Mocha/apps/48",
+        "/usr/share/icons/Papirus/48x48/apps",
+        "/usr/share/icons/Papirus/48x48/categories",
+        "/usr/share/icons/TokyoNight-SE/48x48/apps",
+        "/usr/share/icons/Candy/apps/scalable",
+        "/usr/share/icons/hicolor/48x48/apps",
+        "/usr/share/icons/hicolor/scalable/apps",
+        "/usr/share/pixmaps",
+        NULL
+    };
+    static const char *exts[] = { ".svg", ".png", "", NULL };
+    char path[512];
+    for (int d = 0; dirs[d]; d++) {
+        for (int e = 0; exts[e]; e++) {
+            snprintf(path, sizeof(path), "%s/%s%s", dirs[d], icon_name, exts[e]);
+            if (access(path, R_OK) == 0) {
+                GdkPixbuf *pb = gdk_pixbuf_new_from_file_at_scale(path, size, size, TRUE, NULL);
+                if (pb) return pb;
+            }
+        }
+    }
+    return NULL;
+}
+
+static void set_app_icon_with_fallback(GtkImage *img, GIcon *gicon) {
+    GtkIconTheme *def_theme = gtk_icon_theme_get_default();
+    if (gicon && def_theme) {
+        GtkIconInfo *info = gtk_icon_theme_lookup_by_gicon(def_theme, gicon, 32, GTK_ICON_LOOKUP_FORCE_SIZE);
+        if (info) {
+            g_object_unref(info);
+            gtk_image_set_from_gicon(img, gicon, GTK_ICON_SIZE_DND);
+            return;
+        }
+        if (G_IS_THEMED_ICON(gicon)) {
+            const char * const *names = g_themed_icon_get_names(G_THEMED_ICON(gicon));
+            for (int i = 0; names && names[i]; i++) {
+                GdkPixbuf *pb = load_icon_from_theme_dirs(names[i], 32);
+                if (pb) {
+                    gtk_image_set_from_pixbuf(img, pb);
+                    g_object_unref(pb);
+                    return;
+                }
+            }
+        } else if (G_IS_FILE_ICON(gicon)) {
+            GFile *f = g_file_icon_get_file(G_FILE_ICON(gicon));
+            char *fpath = f ? g_file_get_path(f) : NULL;
+            if (fpath) {
+                GdkPixbuf *pb = gdk_pixbuf_new_from_file_at_scale(fpath, 32, 32, TRUE, NULL);
+                g_free(fpath);
+                if (pb) {
+                    gtk_image_set_from_pixbuf(img, pb);
+                    g_object_unref(pb);
+                    return;
+                }
+            }
+        }
+    }
+    gtk_image_set_from_icon_name(img, "application-x-executable", GTK_ICON_SIZE_DND);
+}
+
 /* Defer SVG icon rasterization until after Frame 1 paints so launcher never maps invisible */
 static gboolean lazy_load_icons_cb(gpointer user_data) {
     (void)user_data;
@@ -144,11 +214,7 @@ static gboolean lazy_load_icons_cb(gpointer user_data) {
         AppItem *app = g_ptr_array_index(app_state.apps, app_state.icon_next_idx++);
         if (!app || app->icon_loaded || !app->icon_img) continue;
         app->icon_loaded = TRUE;
-        if (app->icon) {
-            gtk_image_set_from_gicon(GTK_IMAGE(app->icon_img), app->icon, GTK_ICON_SIZE_DND);
-        } else {
-            gtk_image_set_from_icon_name(GTK_IMAGE(app->icon_img), "application-x-executable", GTK_ICON_SIZE_DND);
-        }
+        set_app_icon_with_fallback(GTK_IMAGE(app->icon_img), app->icon);
         loaded++;
     }
 
@@ -159,23 +225,94 @@ static gboolean lazy_load_icons_cb(gpointer user_data) {
     return G_SOURCE_CONTINUE;
 }
 
+static gboolean anim_tick_cb(gpointer user_data) {
+    (void)user_data;
+    if (!app_state.window) {
+        app_state.anim_timer_id = 0;
+        return G_SOURCE_REMOVE;
+    }
+
+    gint64 now = g_get_monotonic_time();
+    double duration_us = app_state.anim_closing ? 80000.0 : 110000.0;
+    double t = (double)(now - app_state.anim_start_us) / duration_us;
+    if (t < 0.0) t = 0.0;
+    if (t > 1.0) t = 1.0;
+
+    if (app_state.anim_closing) {
+        double ease = 1.0 - (t * t);
+        app_state.anim_ease = ease;
+        gtk_widget_set_opacity(app_state.window, ease);
+        if (app_state.main_box) {
+            gtk_widget_set_opacity(app_state.main_box, ease);
+        }
+        gtk_widget_queue_draw(app_state.window);
+        if (t >= 1.0) {
+            app_state.anim_timer_id = 0;
+            if (gtk_main_level() > 0) {
+                gtk_main_quit();
+            }
+            return G_SOURCE_REMOVE;
+        }
+    } else {
+        double u = 1.0 - t;
+        double ease = 1.0 - (u * u * u);
+        app_state.anim_ease = ease;
+        gtk_widget_set_opacity(app_state.window, 0.35 + 0.65 * ease);
+        if (app_state.main_box) {
+            gtk_widget_set_opacity(app_state.main_box, 0.45 + 0.55 * ease);
+        }
+        gtk_widget_queue_draw(app_state.window);
+        if (t >= 1.0) {
+            app_state.anim_ease = 1.0;
+            gtk_widget_set_opacity(app_state.window, 1.0);
+            if (app_state.main_box) {
+                gtk_widget_set_opacity(app_state.main_box, 1.0);
+            }
+            app_state.anim_timer_id = 0;
+            return G_SOURCE_REMOVE;
+        }
+    }
+    return G_SOURCE_CONTINUE;
+}
+
 static void start_open_animation(void) {
     if (!app_state.window) return;
     if (app_state.anim_timer_id != 0) {
         g_source_remove(app_state.anim_timer_id);
         app_state.anim_timer_id = 0;
     }
-    /* Picom drives the center-origin grow/shrink transform smoothly across the whole window */
     app_state.anim_closing = FALSE;
-    app_state.anim_ease = 1.0;
-    gtk_widget_set_opacity(app_state.window, 1.0);
+    app_state.anim_ease = 0.0;
+    app_state.anim_start_us = g_get_monotonic_time();
+    /* Never start at 0.0 opacity so Frame 1 is immediately visible */
+    gtk_widget_set_opacity(app_state.window, 0.35);
     if (app_state.main_box) {
-        gtk_widget_set_opacity(app_state.main_box, 1.0);
+        gtk_widget_set_opacity(app_state.main_box, 0.45);
     }
+    app_state.anim_timer_id = g_timeout_add(16, anim_tick_cb, NULL);
 }
 
 static void start_close_animation(void) {
-    safe_quit();
+    if (is_quitting) return;
+    is_quitting = TRUE;
+    if (app_state.icon_idle_id != 0) {
+        g_source_remove(app_state.icon_idle_id);
+        app_state.icon_idle_id = 0;
+    }
+    release_seat_grab();
+    if (!app_state.window || !gtk_widget_get_mapped(app_state.window) || gtk_main_level() <= 0) {
+        if (gtk_main_level() > 0) {
+            gtk_main_quit();
+        }
+        return;
+    }
+    if (app_state.anim_timer_id != 0) {
+        g_source_remove(app_state.anim_timer_id);
+        app_state.anim_timer_id = 0;
+    }
+    app_state.anim_closing = TRUE;
+    app_state.anim_start_us = g_get_monotonic_time();
+    app_state.anim_timer_id = g_timeout_add(16, anim_tick_cb, NULL);
 }
 
 /* -------------------------------------------------------------------------
@@ -1487,8 +1624,8 @@ static gboolean on_window_draw(GtkWidget *widget, cairo_t *cr, gpointer user_dat
     cairo_paint(cr);
     cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
 
-    /* Center-origin scale transform (0.78 -> 1.0 on open, 1.0 -> 0.86 on close) */
-    double min_scale = app_state.anim_closing ? 0.86 : 0.78;
+    /* Center-origin scale transform (0.84 -> 1.0 on open, 1.0 -> 0.88 on close) */
+    double min_scale = app_state.anim_closing ? 0.88 : 0.84;
     double ease = app_state.anim_ease;
     if (ease <= 0.0 && app_state.anim_timer_id == 0) ease = 1.0;
     double s = min_scale + (1.0 - min_scale) * ease;
@@ -1510,12 +1647,13 @@ static gboolean on_window_draw(GtkWidget *widget, cairo_t *cr, gpointer user_dat
     cairo_arc(cr, x0 + radius, y0 + radius, radius, 180 * degrees, 270 * degrees);
     cairo_close_path(cr);
 
+    double alpha_mod = app_state.anim_closing ? ease : (0.55 + 0.45 * ease);
     /* Fill with Dusk Horizon base (#181a2c at 0.95 opacity) */
-    cairo_set_source_rgba(cr, 24.0/255.0, 26.0/255.0, 44.0/255.0, 0.95);
+    cairo_set_source_rgba(cr, 24.0/255.0, 26.0/255.0, 44.0/255.0, 0.95 * alpha_mod);
     cairo_fill_preserve(cr);
 
     /* Stroke sunset horizon border (#f7b277) */
-    cairo_set_source_rgba(cr, 247.0/255.0, 178.0/255.0, 119.0/255.0, 0.85);
+    cairo_set_source_rgba(cr, 247.0/255.0, 178.0/255.0, 119.0/255.0, 0.85 * alpha_mod);
     cairo_set_line_width(cr, 1.5);
     cairo_stroke(cr);
 

@@ -1118,11 +1118,11 @@ int main(int argc, char **argv) {
         spawn_async("/home/vibecoder/.config/bspwm/bin/Bspwm-ScratchPad");
     } else if (strcmp(arg, "--bluetooth") == 0) {
         if (argc >= 3 && strcmp(argv[2], "toggle") == 0) {
-            spawn_async("sys-bt toggle");
-        } else if (argc >= 3 && (strcmp(argv[2], "gui") == 0 || strcmp(argv[2], "blueman") == 0)) {
+            spawn_async("/home/vibecoder/.local/bin/sys-bt toggle");
+        } else if (argc >= 3 && strcmp(argv[2], "blueman") == 0) {
             spawn_async("/home/vibecoder/.config/bspwm/bin/Scratchpad center blueman-manager");
         } else {
-            spawn_async("sys-bt menu");
+            spawn_async("/home/vibecoder/.local/bin/sys-bt-ui");
         }
     } else if (strcmp(arg, "--blueman") == 0) {
         spawn_async("/home/vibecoder/.config/bspwm/bin/Scratchpad center blueman-manager");
@@ -1177,7 +1177,7 @@ int main(int argc, char **argv) {
     } else if (strcmp(arg, "--pass") == 0) {
         spawn_async("RofiPass");
     } else if (strcmp(arg, "--netmanager") == 0) {
-        spawn_async("/home/vibecoder/.config/bspwm/bin/NetManagerDM");
+        spawn_async("/home/vibecoder/.local/bin/sys-wifi");
     }
     /* Rofi Menus & OpenApps */
     else if (strcmp(arg, "--menu") == 0) {

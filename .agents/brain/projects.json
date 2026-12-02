@@ -192,6 +192,18 @@
       ],
       "description": "Ultra-lightweight native Polkit authentication agent (<2MB RSS) with Catppuccin dialog"
     },
+    "sys-wifi": {
+      "path": "sys-wifi",
+      "context": "sys-wifi/context.md",
+      "type": "desktop-gui",
+      "stack": [
+        "C",
+        "GTK3",
+        "Cairo",
+        "NetworkManager"
+      ],
+      "description": "Fast native Dusk Horizon GTK3 Wi-Fi manager popup powered by non-blocking nmcli IPC."
+    },
     "gba-crossplay": {
       "path": "gba-crossplay",
       "context": "gba-crossplay/context.md",

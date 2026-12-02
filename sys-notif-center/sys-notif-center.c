@@ -12,6 +12,7 @@
 #include <regex.h>
 #include <math.h>
 #include <signal.h>
+#include <malloc.h>
 
 static char *g_history_file = NULL;
 static char *g_avatar_dir = NULL;
@@ -76,10 +77,15 @@ typedef struct {
 
 static GList *group_list = NULL;
 static GtkWidget *main_window = NULL;
+static GtkWidget *root_box = NULL;
 static GtkWidget *cards_box = NULL;
 static GtkWidget *unread_badge = NULL;
 static guint grab_retry_count = 0;
 static guint grab_timer_id = 0;
+static guint anim_timer_id = 0;
+static gint64 anim_start_us = 0;
+static gboolean anim_closing = FALSE;
+static double anim_ease = 1.0;
 static gboolean is_quitting = FALSE;
 
 static void free_message_item(gpointer data) {
@@ -124,18 +130,109 @@ static void release_seat_grab(void) {
     }
 }
 
+static gboolean anim_tick_cb(gpointer user_data) {
+    (void)user_data;
+    if (!main_window) {
+        anim_timer_id = 0;
+        return G_SOURCE_REMOVE;
+    }
+
+    gint64 now = g_get_monotonic_time();
+    double duration_us = anim_closing ? 85000.0 : 120000.0;
+    double t = (double)(now - anim_start_us) / duration_us;
+    if (t < 0.0) t = 0.0;
+    if (t > 1.0) t = 1.0;
+
+    if (anim_closing) {
+        double ease = 1.0 - (t * t);
+        anim_ease = ease;
+        gtk_widget_set_opacity(main_window, ease);
+        if (root_box) {
+            gtk_widget_set_opacity(root_box, ease);
+        }
+        gtk_widget_queue_draw(main_window);
+        if (t >= 1.0) {
+            anim_timer_id = 0;
+            if (gtk_main_level() > 0) {
+                gtk_main_quit();
+            }
+            return G_SOURCE_REMOVE;
+        }
+    } else {
+        double u = 1.0 - t;
+        double ease = 1.0 - (u * u * u);
+        anim_ease = ease;
+        gtk_widget_set_opacity(main_window, 0.35 + 0.65 * ease);
+        if (root_box) {
+            gtk_widget_set_opacity(root_box, 0.45 + 0.55 * ease);
+        }
+        gtk_widget_queue_draw(main_window);
+        if (t >= 1.0) {
+            anim_ease = 1.0;
+            gtk_widget_set_opacity(main_window, 1.0);
+            if (root_box) {
+                gtk_widget_set_opacity(root_box, 1.0);
+            }
+            anim_timer_id = 0;
+            return G_SOURCE_REMOVE;
+        }
+    }
+    return G_SOURCE_CONTINUE;
+}
+
+static void start_open_animation(void) {
+    if (!main_window) return;
+    if (anim_timer_id != 0) {
+        g_source_remove(anim_timer_id);
+        anim_timer_id = 0;
+    }
+    anim_closing = FALSE;
+    anim_ease = 0.0;
+    anim_start_us = g_get_monotonic_time();
+    gtk_widget_set_opacity(main_window, 0.35);
+    if (root_box) {
+        gtk_widget_set_opacity(root_box, 0.45);
+    }
+    anim_timer_id = g_timeout_add(16, anim_tick_cb, NULL);
+}
+
 static void safe_gtk_main_quit(void) {
     if (is_quitting) return;
     is_quitting = TRUE;
+    if (anim_timer_id != 0) {
+        g_source_remove(anim_timer_id);
+        anim_timer_id = 0;
+    }
     release_seat_grab();
+    cleanup_lock_file();
     if (gtk_main_level() > 0) {
         gtk_main_quit();
     }
 }
 
+static void start_close_animation(void) {
+    if (is_quitting) return;
+    is_quitting = TRUE;
+    release_seat_grab();
+    cleanup_lock_file();
+    if (!main_window || !gtk_widget_get_mapped(main_window) || gtk_main_level() <= 0) {
+        if (gtk_main_level() > 0) {
+            gtk_main_quit();
+        }
+        return;
+    }
+    if (anim_timer_id != 0) {
+        g_source_remove(anim_timer_id);
+        anim_timer_id = 0;
+    }
+    anim_closing = TRUE;
+    anim_start_us = g_get_monotonic_time();
+    anim_timer_id = g_timeout_add(16, anim_tick_cb, NULL);
+}
+
 static gboolean on_signal_quit(gpointer user_data) {
     (void)user_data;
-    safe_gtk_main_quit();
+    start_close_animation();
     return G_SOURCE_REMOVE;
 }
 
@@ -169,6 +266,7 @@ static gboolean on_window_map(GtkWidget *widget, GdkEvent *event, gpointer user_
     (void)widget;
     (void)event;
     (void)user_data;
+    start_open_animation();
     if (!try_acquire_seat_grab() && grab_timer_id == 0) {
         grab_retry_count = 0;
         grab_timer_id = g_timeout_add(15, retry_seat_grab_cb, NULL);
@@ -187,7 +285,7 @@ static gboolean on_window_button_press(GtkWidget *widget, GdkEventButton *event,
             gtk_widget_get_allocation(widget, &alloc);
             if (event->x_root < wx || event->x_root >= wx + alloc.width ||
                 event->y_root < wy || event->y_root >= wy + alloc.height) {
-                safe_gtk_main_quit();
+                start_close_animation();
                 return GDK_EVENT_STOP;
             }
         }
@@ -195,14 +293,55 @@ static gboolean on_window_button_press(GtkWidget *widget, GdkEventButton *event,
     return GDK_EVENT_PROPAGATE;
 }
 
+static gboolean on_window_draw(GtkWidget *widget, cairo_t *cr, gpointer user_data) {
+    (void)user_data;
+    int width = gtk_widget_get_allocated_width(widget);
+    int height = gtk_widget_get_allocated_height(widget);
+
+    cairo_set_operator(cr, CAIRO_OPERATOR_CLEAR);
+    cairo_paint(cr);
+    cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
+
+    double min_scale = anim_closing ? 0.90 : 0.88;
+    double ease = anim_ease;
+    if (ease <= 0.0 && anim_timer_id == 0) ease = 1.0;
+    double s = min_scale + (1.0 - min_scale) * ease;
+    double cw = width * s;
+    double ch = height * s;
+    double x0 = (width - cw) / 2.0;
+    double y0 = (height - ch) / 2.0;
+    double x1 = x0 + cw;
+    double y1 = y0 + ch;
+
+    double radius = 16.0 * s;
+    double degrees = G_PI / 180.0;
+
+    cairo_new_sub_path(cr);
+    cairo_arc(cr, x1 - radius, y0 + radius, radius, -90 * degrees, 0 * degrees);
+    cairo_arc(cr, x1 - radius, y1 - radius, radius, 0 * degrees, 90 * degrees);
+    cairo_arc(cr, x0 + radius, y1 - radius, radius, 90 * degrees, 180 * degrees);
+    cairo_arc(cr, x0 + radius, y0 + radius, radius, 180 * degrees, 270 * degrees);
+    cairo_close_path(cr);
+
+    /* Dusk Horizon base (#181a2c at 0.95 opacity) */
+    cairo_set_source_rgba(cr, 24.0 / 255.0, 26.0 / 255.0, 44.0 / 255.0, 0.95);
+    cairo_fill_preserve(cr);
+
+    /* Sunset horizon border (#f7b277) */
+    cairo_set_source_rgba(cr, 247.0 / 255.0, 178.0 / 255.0, 119.0 / 255.0, 0.65);
+    cairo_set_line_width(cr, 1.5);
+    cairo_stroke(cr);
+
+    return FALSE;
+}
+
 /* --------------------------------------------------------------------------
  * CSS Styling (Dusk Horizon — matched to wallpaper2.jpg)
  * -------------------------------------------------------------------------- */
 static const char *STYLE_CSS =
 "window.center-modal {\n"
-"    background-color: rgba(24, 26, 44, 0.95);\n"
-"    border: 1.5px solid rgba(247, 178, 119, 0.65);\n"
-"    border-radius: 16px;\n"
+"    background-color: transparent;\n"
+"    border: none;\n"
 "}\n"
 "\n"
 ".header-bar {\n"
@@ -438,13 +577,47 @@ static void extract_conversation_key(const char *norm_app, const char *sum_str, 
         return;
     }
 
+    /* Pattern: "Group (Sender)" in summary */
+    size_t slen = strlen(sum);
+    if (slen >= 6 && sum[slen - 1] == ')') {
+        const char *open = strrchr(sum, '(');
+        if (open && open > sum && *(open - 1) == ' ') {
+            int gl = (int)((open - 1) - sum);
+            int sl = (int)((sum + slen - 1) - (open + 1));
+            if (gl >= 1 && sl >= 2 && sl <= 60) {
+                char *grp = g_strndup(sum, gl);
+                char *snd = g_strndup(open + 1, sl);
+                g_strstrip(grp);
+                g_strstrip(snd);
+                if (grp[0] != '\0' && snd[0] != '\0' &&
+                    g_ascii_strcasecmp(snd, norm_app) != 0 &&
+                    g_ascii_strcasecmp(snd, "Twitter") != 0 &&
+                    !strcasestr(snd, "message") && !strcasestr(snd, "unread") &&
+                    !strchr(snd, '%')) {
+                    *out_group = grp;
+                    *out_sender = snd;
+                    char pfx[128];
+                    snprintf(pfx, sizeof(pfx), "%s: ", snd);
+                    if (g_str_has_prefix(bod, pfx)) {
+                        *out_body = strdup(bod + strlen(pfx));
+                    } else {
+                        *out_body = strdup(bod);
+                    }
+                    return;
+                }
+                g_free(grp);
+                g_free(snd);
+            }
+        }
+    }
+
     /* Pattern: "<Sender> to <Group>: <Message>" in bod */
     const char *to_in_bod = strcasestr(bod, " to ");
-    if (to_in_bod && (to_in_bod - bod) >= 2) {
+    if (to_in_bod && (to_in_bod - bod) >= 2 && (to_in_bod - bod) <= 48) {
         const char *grp_start = to_in_bod + 4;
         while (*grp_start == ' ') grp_start++;
-        const char *col = strchr(grp_start, ':');
-        if (col && (col - grp_start) >= 2) {
+        const char *col = strstr(grp_start, ": ");
+        if (col && (col - grp_start) >= 2 && (col - grp_start) <= 48) {
             char *snd = g_strndup(bod, (int)(to_in_bod - bod));
             g_strstrip(snd);
             char *grp = g_strndup(grp_start, (int)(col - grp_start));
@@ -453,12 +626,19 @@ static void extract_conversation_key(const char *norm_app, const char *sum_str, 
             while (glen > 0 && (grp[glen-1] == '.' || grp[glen-1] == ':' || grp[glen-1] == ',')) {
                 grp[--glen] = '\0';
             }
-            const char *msg = col + 1;
-            while (*msg == ' ') msg++;
-            *out_group = grp;
-            *out_sender = snd;
-            *out_body = strdup(msg);
-            return;
+            if (!strstr(grp, "://") &&
+                strcasecmp(grp, "your group") != 0 &&
+                strcasecmp(grp, "the group") != 0 &&
+                strcasecmp(grp, "your message") != 0) {
+                const char *msg = col + 2;
+                while (*msg == ' ') msg++;
+                *out_group = grp;
+                *out_sender = snd;
+                *out_body = strdup(msg);
+                return;
+            }
+            g_free(snd);
+            g_free(grp);
         }
     }
 
@@ -738,6 +918,83 @@ static gboolean group_avatar_matches_individual_contact(const char *cache_dir, c
     return matches;
 }
 
+static GdkPixbuf *load_themed_icon_with_fallbacks(const char *app, int size) {
+    const char *candidates[6] = {0};
+    int ccount = 0;
+
+    char *low = g_ascii_strdown(app ? app : "", -1);
+    if (strstr(low, "whatsapp")) {
+        candidates[ccount++] = "whatsapp-desktop";
+        candidates[ccount++] = "whatsapp";
+        candidates[ccount++] = "whatsapp-for-linux";
+    } else if (strstr(low, "instagram")) {
+        candidates[ccount++] = "instagram";
+    } else if (strstr(low, "discord") || strstr(low, "vesktop")) {
+        candidates[ccount++] = "discord";
+        candidates[ccount++] = "com.discordapp.Discord";
+    } else if (strstr(low, "telegram")) {
+        candidates[ccount++] = "telegram";
+        candidates[ccount++] = "telegram-desktop";
+    } else if (strstr(low, "spotify")) {
+        candidates[ccount++] = "spotify";
+        candidates[ccount++] = "spotify-client";
+    } else if (strstr(low, "youtube")) {
+        candidates[ccount++] = "youtube";
+    } else if (strstr(low, "power") || strstr(low, "battery")) {
+        candidates[ccount++] = "battery-charging";
+        candidates[ccount++] = "battery-good";
+    } else if (strstr(low, "alarm")) {
+        candidates[ccount++] = "alarm-clock";
+    }
+    candidates[ccount++] = "preferences-desktop-notification-bell";
+    g_free(low);
+
+    GtkIconTheme *def_theme = gtk_icon_theme_get_default();
+    if (def_theme) {
+        for (int c = 0; c < ccount; c++) {
+            if (gtk_icon_theme_has_icon(def_theme, candidates[c])) {
+                GdkPixbuf *raw = gtk_icon_theme_load_icon(def_theme, candidates[c], size, GTK_ICON_LOOKUP_FORCE_SIZE, NULL);
+                if (raw) {
+                    GdkPixbuf *res = pixbuf_round_crop(raw, size);
+                    g_object_unref(raw);
+                    return res;
+                }
+            }
+        }
+    }
+
+    static const char *dirs[] = {
+        "/usr/share/icons/Catppuccin-Mocha/apps/64",
+        "/usr/share/icons/Catppuccin-Mocha/apps/48",
+        "/usr/share/icons/Catppuccin-Mocha/status/48",
+        "/usr/share/icons/Papirus/48x48/apps",
+        "/usr/share/icons/Papirus/48x48/status",
+        "/usr/share/icons/TokyoNight-SE/48x48/apps",
+        "/usr/share/icons/Candy/apps/scalable",
+        "/usr/share/icons/hicolor/48x48/apps",
+        "/usr/share/icons/hicolor/scalable/apps",
+        NULL
+    };
+    static const char *exts[] = { ".svg", ".png", NULL };
+    char path[512];
+    for (int c = 0; c < ccount; c++) {
+        for (int d = 0; dirs[d]; d++) {
+            for (int e = 0; exts[e]; e++) {
+                snprintf(path, sizeof(path), "%s/%s%s", dirs[d], candidates[c], exts[e]);
+                if (access(path, R_OK) == 0) {
+                    GdkPixbuf *raw = gdk_pixbuf_new_from_file_at_scale(path, size, size, TRUE, NULL);
+                    if (raw) {
+                        GdkPixbuf *res = pixbuf_round_crop(raw, size);
+                        g_object_unref(raw);
+                        return res;
+                    }
+                }
+            }
+        }
+    }
+    return NULL;
+}
+
 static GdkPixbuf *load_avatar_or_icon(const char *app, const char *group, const char *sender, const char *icon_hint, int size) {
     const char *a = app ? app : "app";
     char avatar_path[512];
@@ -777,29 +1034,15 @@ static GdkPixbuf *load_avatar_or_icon(const char *app, const char *group, const 
         }
 
         /* Group icon not found: fallback cleanly to app icon or initial badge, never sender's photo */
-        GtkIconTheme *theme = gtk_icon_theme_get_default();
-        const char *icon_name = "preferences-desktop-notification-bell";
-        char *low = g_ascii_strdown(app ? app : "", -1);
-        if (strstr(low, "whatsapp")) icon_name = "whatsapp-desktop";
-        else if (strstr(low, "instagram")) icon_name = "instagram";
-        else if (strstr(low, "discord")) icon_name = "discord";
-        else if (strstr(low, "power") || strstr(low, "battery")) icon_name = "battery-charging";
-        g_free(low);
-
-        if (gtk_icon_theme_has_icon(theme, icon_name)) {
-            GdkPixbuf *raw = gtk_icon_theme_load_icon(theme, icon_name, size, GTK_ICON_LOOKUP_FORCE_SIZE, NULL);
-            if (raw) {
-                GdkPixbuf *res = pixbuf_round_crop(raw, size);
-                g_object_unref(raw);
-                return res;
-            }
-        }
+        GdkPixbuf *themed = load_themed_icon_with_fallbacks(app, size);
+        if (themed) return themed;
         return create_fallback_badge(app, group, size);
     }
 
     /* 2. For Direct Messages / 1-on-1 contact, check contact avatar */
     const char *target = (sender && strlen(sender) > 0) ? sender : group;
-    if (target && strlen(target) > 0 && !is_group_indicator_string(target)) {
+    if (target && strlen(target) > 0 && !is_group_indicator_string(target) &&
+        g_ascii_strcasecmp(target, a) != 0 && g_ascii_strcasecmp(target, "Direct Message") != 0) {
         char clean_name[128] = {0};
         int pos = 0;
         for (int i = 0; a[i] && pos < 15; i++) {
@@ -833,24 +1076,9 @@ static GdkPixbuf *load_avatar_or_icon(const char *app, const char *group, const 
         }
     }
 
-    /* Fallback: load standard system icon */
-    GtkIconTheme *theme = gtk_icon_theme_get_default();
-    const char *icon_name = "preferences-desktop-notification-bell";
-    char *low = g_ascii_strdown(app ? app : "", -1);
-    if (strstr(low, "whatsapp")) icon_name = "whatsapp-desktop";
-    else if (strstr(low, "instagram")) icon_name = "instagram";
-    else if (strstr(low, "discord")) icon_name = "discord";
-    else if (strstr(low, "power") || strstr(low, "battery")) icon_name = "battery-charging";
-    g_free(low);
-
-    if (gtk_icon_theme_has_icon(theme, icon_name)) {
-        GdkPixbuf *raw = gtk_icon_theme_load_icon(theme, icon_name, size, GTK_ICON_LOOKUP_FORCE_SIZE, NULL);
-        if (raw) {
-            GdkPixbuf *res = pixbuf_round_crop(raw, size);
-            g_object_unref(raw);
-            return res;
-        }
-    }
+    /* Fallback: load standard system icon across themes */
+    GdkPixbuf *themed = load_themed_icon_with_fallbacks(app, size);
+    if (themed) return themed;
 
     /* Last resort fallback: elegant circular badge with initial */
     return create_fallback_badge(app, group, size);
@@ -1014,6 +1242,7 @@ static void dismiss_card(ConversationGroup *cg) {
     }
 
     free_conversation_group(cg);
+    malloc_trim(0);
 
     /* Update unread badge */
     int total_unread = g_list_length(group_list);
@@ -1097,13 +1326,13 @@ static void on_clear_all_clicked(GtkButton *btn, gpointer data) {
         g_free(sys_ntf);
         _exit(1);
     }
-    safe_gtk_main_quit();
+    start_close_animation();
 }
 
 static gboolean on_key_press(GtkWidget *widget, GdkEventKey *event, gpointer user_data) {
     (void)widget; (void)user_data;
     if (event->keyval == GDK_KEY_Escape) {
-        safe_gtk_main_quit();
+        start_close_animation();
         return TRUE;
     }
     return FALSE;
@@ -1148,23 +1377,42 @@ static void load_history_groups(void) {
         const char *bod_str  = (idx > 3) ? parts[3] : "";
         const char *icon_str = (idx > 4) ? parts[4] : "";
 
-        /* Drop internal confirmation spam */
+        /* Drop internal confirmation and transient system status daemon spam */
+        char *low_app = g_ascii_strdown(app_str, -1);
         char *low_sum = g_ascii_strdown(sum_str, -1);
         char *low_bod = g_ascii_strdown(bod_str, -1);
+        gboolean drop_entry = FALSE;
+        if (strstr(low_app, "sys-alarm")) {
+            if (!strstr(low_sum, "alarm ringing") && !strstr(low_sum, "wake")) {
+                drop_entry = TRUE;
+            }
+        } else if (g_str_has_prefix(low_app, "sys-") ||
+                   strstr(low_app, "power") || strstr(low_app, "battery") ||
+                   strstr(low_app, "bluetooth") || strstr(low_app, "network") ||
+                   strstr(low_app, "compositor") || strstr(low_app, "picom") ||
+                   strstr(low_app, "sxhkd")) {
+            drop_entry = TRUE;
+        }
         if (strstr(low_sum, "history cleared") || strstr(low_sum, "notification dismissed") ||
             strstr(low_sum, "no missed notifications") || strstr(low_sum, "screenshot captured") ||
-            strstr(low_sum, "touchpad")) {
-            g_free(low_sum); g_free(low_bod); g_free(line);
-            continue;
+            strstr(low_sum, "touchpad") || strstr(low_sum, "task complete") ||
+            strstr(low_sum, "r700 optimized") || strstr(low_sum, "script fixed")) {
+            drop_entry = TRUE;
         }
 
-        /* Drop Instagram unread/unseen notifications spam */
+        /* Drop Instagram unread/unseen notifications and anonymous generic reel/reaction spam */
         if (strstr(low_sum, "unread message") || strstr(low_bod, "unread message") ||
-            strstr(low_sum, "unseen notification") || strstr(low_bod, "unseen notification")) {
-            g_free(low_sum); g_free(low_bod); g_free(line);
+            strstr(low_sum, "unseen notification") || strstr(low_bod, "unseen notification") ||
+            (g_ascii_strcasecmp(app_str, sum_str) == 0 &&
+             (g_str_has_prefix(low_bod, "sent a reel") || g_str_has_prefix(low_bod, "sent you a reel") ||
+              g_str_has_prefix(low_bod, "liked your") || g_str_has_prefix(low_bod, "reacted ")))) {
+            drop_entry = TRUE;
+        }
+        g_free(low_app); g_free(low_sum); g_free(low_bod);
+        if (drop_entry) {
+            g_free(line);
             continue;
         }
-        g_free(low_sum); g_free(low_bod);
 
         char *norm_app = normalize_app_name(app_str);
         char *grp = NULL, *snd = NULL, *bod = NULL;
@@ -1432,6 +1680,12 @@ int main(int argc, char *argv[]) {
 
     gtk_init(&argc, &argv);
 
+    /* Ensure GtkRevealer slide/crossfade transitions are enabled */
+    GtkSettings *gtk_settings = gtk_settings_get_default();
+    if (gtk_settings) {
+        g_object_set(gtk_settings, "gtk-enable-animations", TRUE, NULL);
+    }
+
     /* Signal handlers for clean termination */
     g_unix_signal_add(SIGINT, on_signal_quit, NULL);
     g_unix_signal_add(SIGTERM, on_signal_quit, NULL);
@@ -1446,7 +1700,7 @@ int main(int argc, char *argv[]) {
     );
     g_object_unref(provider);
 
-    /* Create Centered Modal Window */
+    /* Create Centered Modal Window with RGBA visual for crisp rounded Dusk Horizon corners */
     main_window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
     gtk_window_set_title(GTK_WINDOW(main_window), "Notification Center");
     g_set_prgname("sys-notif-center");
@@ -1459,15 +1713,23 @@ int main(int argc, char *argv[]) {
     gtk_window_set_skip_pager_hint(GTK_WINDOW(main_window), TRUE);
     gtk_window_set_keep_above(GTK_WINDOW(main_window), TRUE);
 
+    GdkScreen *screen = gtk_widget_get_screen(main_window);
+    GdkVisual *visual = gdk_screen_get_rgba_visual(screen);
+    if (visual && gdk_screen_is_composited(screen)) {
+        gtk_widget_set_visual(main_window, visual);
+    }
+    gtk_widget_set_app_paintable(main_window, TRUE);
+
     /* Click-outside auto-dismiss (hover-safe with focus_follows_pointer) */
     gtk_widget_add_events(main_window, GDK_BUTTON_PRESS_MASK);
+    g_signal_connect(main_window, "draw", G_CALLBACK(on_window_draw), NULL);
     g_signal_connect(main_window, "button-press-event", G_CALLBACK(on_window_button_press), NULL);
     g_signal_connect(main_window, "map-event", G_CALLBACK(on_window_map), NULL);
 
     GtkStyleContext *win_ctx = gtk_widget_get_style_context(main_window);
     gtk_style_context_add_class(win_ctx, "center-modal");
 
-    GtkWidget *root_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+    root_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     gtk_container_add(GTK_CONTAINER(main_window), root_box);
 
     /* 1. Header Bar */
@@ -1491,7 +1753,7 @@ int main(int argc, char *argv[]) {
     /* Close button ✕ */
     GtkWidget *btn_close = gtk_button_new_with_label("✕");
     gtk_style_context_add_class(gtk_widget_get_style_context(btn_close), "btn-close");
-    g_signal_connect_swapped(btn_close, "clicked", G_CALLBACK(safe_gtk_main_quit), NULL);
+    g_signal_connect_swapped(btn_close, "clicked", G_CALLBACK(start_close_animation), NULL);
     gtk_box_pack_end(GTK_BOX(header_bar), btn_close, FALSE, FALSE, 4);
 
     gtk_box_pack_start(GTK_BOX(root_box), header_bar, FALSE, FALSE, 0);
@@ -1552,6 +1814,7 @@ int main(int argc, char *argv[]) {
     g_signal_connect(main_window, "destroy", G_CALLBACK(safe_gtk_main_quit), NULL);
 
     gtk_widget_show_all(main_window);
+    malloc_trim(0);
     gtk_main();
 
     if (main_window && GTK_IS_WIDGET(main_window)) {

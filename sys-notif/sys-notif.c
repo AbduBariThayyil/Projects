@@ -258,6 +258,12 @@ typedef struct NotificationItem {
     gboolean is_battery_critical; /* <= 10% */
     gboolean is_battery_emergency;/* <= 5% */
     int battery_pct;              /* e.g. 5, 10, or -1 if unknown */
+    gboolean enter_done;
+    gboolean is_closing;
+    gint64 close_start_us;
+    int slide_offset_x;
+    int slide_offset_y;
+    double fade_alpha;
     struct NotificationItem *next;
 } NotificationItem;
 
@@ -604,40 +610,111 @@ static cairo_surface_t *pixbuf_to_surface(GdkPixbuf *pb) {
 /* -------------------------------------------------------------
  * App Icon Loader (Freedesktop lookup + Pixbuf)
  * ------------------------------------------------------------- */
-static GdkPixbuf *load_app_icon(const char *name, const char *app_name, int target_size) {
-    const char *candidates[4] = { name, app_name, NULL, NULL };
-    char lower_app[64] = {0};
-    if (app_name) {
-        for (int i = 0; app_name[i] && i < 63; i++) {
-            lower_app[i] = (char)g_ascii_tolower(app_name[i]);
-        }
-        candidates[2] = lower_app;
+static void add_icon_candidate(const char **candidates, int *count, int max_count, const char *cand) {
+    if (!cand || cand[0] == '\0' || *count >= max_count) return;
+    for (int i = 0; i < *count; i++) {
+        if (strcmp(candidates[i], cand) == 0) return;
     }
+    candidates[(*count)++] = cand;
+}
+
+static GdkPixbuf *load_app_icon(const char *name, const char *app_name, int target_size) {
+    const char *candidates[24] = {0};
+    int cand_count = 0;
+    char lower_app[64] = {0};
+    char slug_app[64] = {0};
+
+    add_icon_candidate(candidates, &cand_count, 20, name);
+    add_icon_candidate(candidates, &cand_count, 20, app_name);
+
+    if (app_name && app_name[0] != '\0') {
+        int i = 0;
+        for (; app_name[i] && i < 63; i++) {
+            char ch = (char)g_ascii_tolower(app_name[i]);
+            lower_app[i] = ch;
+            slug_app[i] = (ch == ' ' || ch == '_') ? '-' : ch;
+        }
+        lower_app[i] = '\0';
+        slug_app[i] = '\0';
+        add_icon_candidate(candidates, &cand_count, 20, lower_app);
+        add_icon_candidate(candidates, &cand_count, 20, slug_app);
+
+        if (strstr(lower_app, "whatsapp")) {
+            add_icon_candidate(candidates, &cand_count, 20, "whatsapp-desktop");
+            add_icon_candidate(candidates, &cand_count, 20, "whatsapp");
+            add_icon_candidate(candidates, &cand_count, 20, "whatsapp-for-linux");
+            add_icon_candidate(candidates, &cand_count, 20, "com.github.eneshecan.WhatsAppForLinux");
+        } else if (strstr(lower_app, "instagram")) {
+            add_icon_candidate(candidates, &cand_count, 20, "instagram");
+        } else if (strstr(lower_app, "discord") || strstr(lower_app, "vesktop")) {
+            add_icon_candidate(candidates, &cand_count, 20, "discord");
+            add_icon_candidate(candidates, &cand_count, 20, "com.discordapp.Discord");
+        } else if (strstr(lower_app, "telegram")) {
+            add_icon_candidate(candidates, &cand_count, 20, "telegram");
+            add_icon_candidate(candidates, &cand_count, 20, "telegram-desktop");
+            add_icon_candidate(candidates, &cand_count, 20, "org.telegram.desktop");
+        } else if (strstr(lower_app, "spotify")) {
+            add_icon_candidate(candidates, &cand_count, 20, "spotify");
+            add_icon_candidate(candidates, &cand_count, 20, "spotify-client");
+            add_icon_candidate(candidates, &cand_count, 20, "com.spotify.Client");
+        } else if (strstr(lower_app, "youtube")) {
+            add_icon_candidate(candidates, &cand_count, 20, "youtube");
+            add_icon_candidate(candidates, &cand_count, 20, "youtube-music");
+        } else if (strstr(lower_app, "power") || strstr(lower_app, "battery")) {
+            add_icon_candidate(candidates, &cand_count, 20, "battery-charging");
+            add_icon_candidate(candidates, &cand_count, 20, "battery-full-charged");
+            add_icon_candidate(candidates, &cand_count, 20, "battery-good");
+            add_icon_candidate(candidates, &cand_count, 20, "battery");
+        } else if (strstr(lower_app, "bluetooth") || strcmp(lower_app, "sys-bt") == 0) {
+            add_icon_candidate(candidates, &cand_count, 20, "bluetooth");
+            add_icon_candidate(candidates, &cand_count, 20, "bluetooth-active");
+            add_icon_candidate(candidates, &cand_count, 20, "blueman");
+        } else if (strstr(lower_app, "network") || strstr(lower_app, "wifi") || strstr(lower_app, "wi-fi")) {
+            add_icon_candidate(candidates, &cand_count, 20, "network-wireless");
+            add_icon_candidate(candidates, &cand_count, 20, "networkmanager");
+        } else if (strstr(lower_app, "alarm")) {
+            add_icon_candidate(candidates, &cand_count, 20, "alarm-clock");
+            add_icon_candidate(candidates, &cand_count, 20, "preferences-system-time");
+        }
+    }
+    add_icon_candidate(candidates, &cand_count, 24, "preferences-desktop-notification-bell");
+    add_icon_candidate(candidates, &cand_count, 24, "dialog-information");
 
     static const char *dirs[] = {
-        "/usr/share/icons/TokyoNight-SE/48x48/apps",
+        "/home/vibecoder/.local/share/icons",
+        "/home/vibecoder/.local/share/icons/hicolor/48x48/apps",
+        "/home/vibecoder/.local/share/icons/hicolor/scalable/apps",
         "/usr/share/icons/Catppuccin-Mocha/apps/64",
-        "/usr/share/icons/Sweet-Rainbow/apps/48",
-        "/usr/share/icons/Sweet-Rainbow/apps/scalable",
+        "/usr/share/icons/Catppuccin-Mocha/apps/48",
+        "/usr/share/icons/Catppuccin-Mocha/status/48",
+        "/usr/share/icons/Catppuccin-Mocha/devices/64",
+        "/usr/share/icons/Catppuccin-Mocha/devices/48",
         "/usr/share/icons/Papirus/48x48/apps",
         "/usr/share/icons/Papirus/48x48/status",
         "/usr/share/icons/Papirus/48x48/devices",
         "/usr/share/icons/Papirus/48x48/categories",
+        "/usr/share/icons/Papirus/64x64/apps",
         "/usr/share/icons/Papirus/32x32/apps",
         "/usr/share/icons/Papirus/32x32/status",
-        "/usr/share/icons/Dracula/scalable/apps",
+        "/usr/share/icons/TokyoNight-SE/48x48/apps",
+        "/usr/share/icons/TokyoNight-SE/64x64/apps",
+        "/usr/share/icons/TokyoNight-SE/48x48/status",
+        "/usr/share/icons/TokyoNight-SE/48x48/devices",
+        "/usr/share/icons/Sweet-Rainbow/places/48",
         "/usr/share/icons/Candy/apps/scalable",
+        "/usr/share/icons/Candy/status/scalable",
+        "/usr/share/icons/Candy/devices/scalable",
+        "/usr/share/icons/Dracula/scalable/apps",
         "/usr/share/icons/hicolor/48x48/apps",
-        "/usr/share/icons/hicolor/scalable/apps",
         "/usr/share/icons/hicolor/64x64/apps",
         "/usr/share/icons/hicolor/128x128/apps",
+        "/usr/share/icons/hicolor/scalable/apps",
         "/usr/share/pixmaps",
-        "/home/vibecoder/.local/share/icons",
         NULL
     };
-    static const char *exts[] = { ".png", ".svg", "", NULL };
+    static const char *exts[] = { ".svg", ".png", "", NULL };
 
-    for (int c = 0; candidates[c]; c++) {
+    for (int c = 0; c < cand_count; c++) {
         const char *cand = candidates[c];
         if (!cand || strlen(cand) == 0) continue;
 
@@ -685,7 +762,69 @@ static GVariant *unwrap_variant(GVariant *v) {
     return v;
 }
 
-/* Detect and drop generic Instagram noise: "You have unread messages", "You have unseen notifications", etc. */
+static gboolean is_generic_app_summary(const char *app_name, const char *summary) {
+    if (!summary || summary[0] == '\0') return TRUE;
+    if (app_name && app_name[0] != '\0' && g_ascii_strcasecmp(summary, app_name) == 0) return TRUE;
+    static const char *generic_names[] = {
+        "Instagram", "WhatsApp", "Discord", "Telegram", "Direct", "Direct Message",
+        "Notification", "Notifications", "Messages", "Message", "New Message",
+        "Chat", "System", NULL
+    };
+    for (int i = 0; generic_names[i]; i++) {
+        if (g_ascii_strcasecmp(summary, generic_names[i]) == 0) return TRUE;
+    }
+    return FALSE;
+}
+
+static gboolean is_non_group_target_phrase(const char *s) {
+    if (!s || s[0] == '\0') return TRUE;
+    static const char *phrases[] = {
+        "your group", "the group", "your message", "a message", "the message",
+        "your photo", "your video", "your reel", "your story", "your post",
+        "your comment", "your note", "you", NULL
+    };
+    for (int i = 0; phrases[i]; i++) {
+        if (g_ascii_strcasecmp(s, phrases[i]) == 0) return TRUE;
+    }
+    return FALSE;
+}
+
+static void trim_trailing_punct(char *s) {
+    if (!s) return;
+    int len = (int)strlen(s);
+    while (len > 0 && (s[len - 1] == '.' || s[len - 1] == ':' || s[len - 1] == ',')) {
+        s[--len] = '\0';
+    }
+}
+
+static gboolean is_invalid_sender_prefix(const char *s) {
+    if (!s || s[0] == '\0') return TRUE;
+    if (strstr(s, "://") != NULL) return TRUE;
+    if (g_ascii_strcasecmp(s, "http") == 0 || g_ascii_strcasecmp(s, "https") == 0 ||
+        g_ascii_strcasecmp(s, "mailto") == 0) {
+        return TRUE;
+    }
+    gboolean all_digits = TRUE;
+    for (int i = 0; s[i]; i++) {
+        if (!g_ascii_isdigit((unsigned char)s[i])) {
+            all_digits = FALSE;
+            break;
+        }
+    }
+    return all_digits;
+}
+
+static gboolean starts_with_action_word(const char *s) {
+    if (!s) return FALSE;
+    return (g_ascii_strncasecmp(s, "sent ", 5) == 0 ||
+            g_ascii_strncasecmp(s, "shared ", 7) == 0 ||
+            g_ascii_strncasecmp(s, "liked ", 6) == 0 ||
+            g_ascii_strncasecmp(s, "reacted ", 8) == 0 ||
+            g_ascii_strncasecmp(s, "mentioned ", 10) == 0);
+}
+
+/* Detect and drop generic Instagram noise: "You have N unread messages", "You have unseen notifications",
+ * and anonymous generic "Instagram" + "Sent a reel" / "liked your message" / "reacted ... to your message". */
 static gboolean is_instagram_unread_notice(const char *app, const char *sum, const char *bod) {
     gboolean is_insta = FALSE;
     if (app && strcasestr(app, "instagram")) is_insta = TRUE;
@@ -693,16 +832,56 @@ static gboolean is_instagram_unread_notice(const char *app, const char *sum, con
     if (bod && strcasestr(bod, "instagram")) is_insta = TRUE;
     if (!is_insta) return FALSE;
 
-    #define HAS(txt, str) (txt && strcasestr(txt, str))
+    #define HAS(txt, str) ((txt) && strcasestr((txt), (str)))
     if (HAS(sum, "unread message") || HAS(bod, "unread message") ||
-        HAS(sum, "unread messages") || HAS(bod, "unread messages") ||
+        HAS(sum, "unread chat") || HAS(bod, "unread chat") ||
         HAS(sum, "unseen notification") || HAS(bod, "unseen notification") ||
-        HAS(sum, "unseen notifications") || HAS(bod, "unseen notifications") ||
+        HAS(sum, "unseen message") || HAS(bod, "unseen message") ||
         HAS(sum, "you have unread") || HAS(bod, "you have unread") ||
-        HAS(sum, "you have unseen") || HAS(bod, "you have unseen") ||
-        HAS(sum, "new message") || HAS(bod, "new message") ||
-        HAS(sum, "new messages") || HAS(bod, "new messages")) {
+        HAS(sum, "you have unseen") || HAS(bod, "you have unseen")) {
         return TRUE;
+    }
+
+    /* Catch "You have 3 unread...", "You have 2 new messages", "3 unread messages", etc. */
+    const char *texts[2] = { sum, bod };
+    for (int i = 0; i < 2; i++) {
+        const char *t = texts[i];
+        if (!t) continue;
+        const char *yh = strcasestr(t, "you have ");
+        if (yh && (strcasestr(yh, "unread") || strcasestr(yh, "unseen") ||
+                   strcasestr(yh, "new message") || strcasestr(yh, "notification"))) {
+            return TRUE;
+        }
+        const char *p = t;
+        while (*p) {
+            if (g_ascii_isdigit((unsigned char)*p)) {
+                while (g_ascii_isdigit((unsigned char)*p)) p++;
+                while (*p == ' ') p++;
+                if (g_ascii_strncasecmp(p, "unread", 6) == 0 ||
+                    g_ascii_strncasecmp(p, "unseen", 6) == 0 ||
+                    g_ascii_strncasecmp(p, "new message", 11) == 0) {
+                    return TRUE;
+                }
+            } else {
+                p++;
+            }
+        }
+    }
+
+    /* When summary is generic ("Instagram" / "Direct" / empty), drop anonymous reel/reaction/unread noise */
+    if (is_generic_app_summary(app, sum)) {
+        const char *b = bod ? bod : "";
+        while (*b == ' ' || *b == '\t') b++;
+        if (HAS(b, "new message") ||
+            HAS(b, "check your") ||
+            HAS(b, "open instagram") ||
+            g_ascii_strncasecmp(b, "sent a reel", 11) == 0 ||
+            g_ascii_strncasecmp(b, "sent you a reel", 15) == 0 ||
+            g_ascii_strncasecmp(b, "liked your", 10) == 0 ||
+            g_ascii_strncasecmp(b, "liked a ", 8) == 0 ||
+            g_ascii_strncasecmp(b, "reacted ", 8) == 0) {
+            return TRUE;
+        }
     }
     #undef HAS
     return FALSE;
@@ -739,10 +918,45 @@ static gboolean is_group_indicator_string(const char *str) {
     return is_grp;
 }
 
+/* Parse trailing "Group (Sender)" without misclassifying "X (Twitter)" or "Chat (3 messages)" */
+static gboolean extract_group_paren_sender(const char *sum, const char *app_name,
+                                           char **out_group, char **out_sender) {
+    if (!sum) return FALSE;
+    size_t len = strlen(sum);
+    if (len < 6 || sum[len - 1] != ')') return FALSE;
+    const char *open = strrchr(sum, '(');
+    if (!open || open == sum || *(open - 1) != ' ') return FALSE;
+
+    int grp_len = (int)((open - 1) - sum);
+    int snd_len = (int)((sum + len - 1) - (open + 1));
+    if (grp_len < 1 || snd_len < 2 || snd_len > 60) return FALSE;
+
+    char *grp = g_strndup(sum, grp_len);
+    char *snd = g_strndup(open + 1, snd_len);
+    g_strstrip(grp);
+    g_strstrip(snd);
+
+    gboolean ignore = (grp[0] == '\0' || snd[0] == '\0' ||
+                       is_generic_app_summary(app_name, snd) ||
+                       g_ascii_strcasecmp(snd, "Twitter") == 0 ||
+                       strcasestr(snd, "message") != NULL ||
+                       strcasestr(snd, "unread") != NULL ||
+                       strchr(snd, '%') != NULL ||
+                       is_invalid_sender_prefix(snd));
+    if (ignore) {
+        g_free(grp);
+        g_free(snd);
+        return FALSE;
+    }
+
+    *out_group = grp;
+    *out_sender = snd;
+    return TRUE;
+}
+
 /* Helper to extract base group name and individual sender name across messaging apps */
 static void parse_chat_conversation(const char *app_name, const char *summary, const char *body,
                                      char **out_group, char **out_sender) {
-    (void)app_name;
     const char *sum = summary ? summary : "";
     const char *bod = body ? body : "";
 
@@ -754,101 +968,154 @@ static void parse_chat_conversation(const char *app_name, const char *summary, c
         g_strstrip(grp);
         char *snd = strdup(bullet + strlen(" • "));
         g_strstrip(snd);
+        if (is_generic_app_summary(app_name, snd)) {
+            free(snd);
+            snd = strdup("");
+        }
+        if (is_generic_app_summary(app_name, grp) && snd[0] != '\0') {
+            free(grp);
+            grp = strdup(snd);
+        }
         *out_group = grp;
         *out_sender = snd;
         return;
     }
 
-    /* 2. Pattern: "Sender to Group" (e.g. "yaarouse to 10th gc" or "yaarouse_capitan to 10th gc") */
+    /* 2. Pattern: "Group (Sender)" (e.g. "10th gc (yaarouse)") */
+    {
+        char *grp = NULL, *snd = NULL;
+        if (extract_group_paren_sender(sum, app_name, &grp, &snd)) {
+            *out_group = grp;
+            *out_sender = snd;
+            return;
+        }
+    }
+
+    /* 3. Pattern: "Sender to Group" in summary (e.g. "yaarouse to 10th gc") */
     const char *to_kw = strcasestr(sum, " to ");
-    if (to_kw && (to_kw - sum) >= 2) {
+    if (to_kw && (to_kw - sum) >= 2 && !starts_with_action_word(sum)) {
         char *snd = g_strndup(sum, (int)(to_kw - sum));
         g_strstrip(snd);
         char *grp = strdup(to_kw + 4);
         g_strstrip(grp);
-        *out_group = grp;
-        *out_sender = snd;
-        return;
-    }
-
-    /* 3. Pattern: Body contains "<Sender> to <Group>: <Message>" or "Sent a ... to Group" */
-    const char *to_in_body = strcasestr(bod, " to ");
-    if (to_in_body && (to_in_body - bod) >= 2) {
-        const char *grp_start = to_in_body + 4;
-        while (*grp_start == ' ') grp_start++;
-        const char *col = strchr(grp_start, ':');
-        char *grp = NULL;
-        if (col && (col - grp_start) >= 2) {
-            grp = g_strndup(grp_start, (int)(col - grp_start));
-        } else {
-            grp = strdup(grp_start);
-        }
-        g_strstrip(grp);
-        int glen = (int)strlen(grp);
-        while (glen > 0 && (grp[glen-1] == '.' || grp[glen-1] == ':' || grp[glen-1] == ',')) {
-            grp[--glen] = '\0';
-        }
-
-        if (strlen(grp) > 0 &&
-            strcasecmp(grp, "your group") != 0 &&
-            strcasecmp(grp, "the group") != 0) {
+        trim_trailing_punct(grp);
+        if (snd[0] != '\0' && grp[0] != '\0' && !is_non_group_target_phrase(grp)) {
             *out_group = grp;
-            if (sum && strlen(sum) > 0 &&
-                g_ascii_strcasecmp(sum, "Instagram") != 0 &&
-                g_ascii_strcasecmp(sum, "Notification") != 0 &&
-                g_ascii_strcasecmp(sum, "Direct") != 0 &&
-                g_ascii_strcasecmp(sum, "WhatsApp") != 0 &&
-                g_ascii_strcasecmp(sum, "Discord") != 0) {
-                *out_sender = strdup(sum);
-            } else {
-                char *snd = g_strndup(bod, (int)(to_in_body - bod));
-                g_strstrip(snd);
-                *out_sender = snd;
-            }
+            *out_sender = snd;
             return;
         }
+        free(snd);
         free(grp);
     }
 
-    /* 4. Group indicator in summary (e.g. "10th gc") */
+    /* 4. Pattern: Body contains "<Sender> to <Group>: <Message>" or "<Sender> sent/shared ... to <Group>" */
+    const char *to_in_body = strcasestr(bod, " to ");
+    if (to_in_body && (to_in_body - bod) >= 2 && (to_in_body - bod) <= 48) {
+        const char *grp_start = to_in_body + 4;
+        while (*grp_start == ' ') grp_start++;
+        const char *col = strstr(grp_start, ": ");
+        if (col && (col - grp_start) >= 2 && (col - grp_start) <= 48) {
+            char *snd_cand = g_strndup(bod, (int)(to_in_body - bod));
+            g_strstrip(snd_cand);
+            char *grp = g_strndup(grp_start, (int)(col - grp_start));
+            g_strstrip(grp);
+            trim_trailing_punct(grp);
+            if (snd_cand[0] != '\0' && grp[0] != '\0' &&
+                !is_invalid_sender_prefix(snd_cand) &&
+                !strstr(grp, "://") &&
+                !is_non_group_target_phrase(grp)) {
+                *out_group = grp;
+                *out_sender = snd_cand;
+                return;
+            }
+            free(snd_cand);
+            free(grp);
+        } else if ((strcasestr(bod, " sent ") && strcasestr(bod, " sent ") < to_in_body) ||
+                   (strcasestr(bod, " shared ") && strcasestr(bod, " shared ") < to_in_body)) {
+            const char *act = strcasestr(bod, " sent ");
+            if (!act || act > to_in_body) act = strcasestr(bod, " shared ");
+            char *grp = strdup(grp_start);
+            g_strstrip(grp);
+            trim_trailing_punct(grp);
+            if (grp[0] != '\0' && strlen(grp) <= 48 &&
+                !strstr(grp, "://") && !strchr(grp, ':') &&
+                !is_non_group_target_phrase(grp)) {
+                *out_group = grp;
+                if (act && (act - bod) >= 2 && (act - bod) <= 36) {
+                    char *snd_cand = g_strndup(bod, (int)(act - bod));
+                    g_strstrip(snd_cand);
+                    *out_sender = snd_cand;
+                } else if (!is_generic_app_summary(app_name, sum) && g_ascii_strcasecmp(sum, grp) != 0) {
+                    *out_sender = strdup(sum);
+                } else {
+                    *out_sender = strdup("");
+                }
+                return;
+            }
+            free(grp);
+        }
+    }
+
+    /* 5. Pattern: Body contains "Sender: Message" */
+    const char *colon = strstr(bod, ": ");
+    if (colon && (colon - bod) >= 2 && (colon - bod) <= 32) {
+        char *snd = g_strndup(bod, (int)(colon - bod));
+        g_strstrip(snd);
+        if (!is_invalid_sender_prefix(snd) && !is_generic_app_summary(app_name, snd)) {
+            if (is_generic_app_summary(app_name, sum)) {
+                *out_group = strdup(snd);
+                *out_sender = snd;
+                return;
+            } else if (is_group_indicator_string(sum) && g_ascii_strcasecmp(sum, snd) != 0) {
+                *out_group = strdup(sum);
+                *out_sender = snd;
+                return;
+            }
+        }
+        free(snd);
+    }
+
+    /* 6. Group indicator in summary (e.g. "10th gc") */
     if (is_group_indicator_string(sum)) {
         *out_group = strdup(sum);
-        /* Check if body starts with "Sender: Message" */
-        const char *col = strchr(bod, ':');
-        if (col && (col - bod) >= 2 && (col - bod) <= 36) {
-            char *snd = g_strndup(bod, (int)(col - bod));
-            g_strstrip(snd);
-            *out_sender = snd;
-        } else {
-            *out_sender = strdup("");
-        }
+        *out_sender = strdup("");
         return;
     }
 
-    /* 5. Single chat / direct message fallback */
-    *out_group = strdup(sum);
-    *out_sender = strdup(sum);
+    /* 7. Single chat / direct message fallback */
+    if (is_generic_app_summary(app_name, sum)) {
+        *out_group = strdup(sum);
+        *out_sender = strdup("");
+    } else {
+        *out_group = strdup(sum);
+        *out_sender = strdup(sum);
+    }
 }
 
 /* Cache avatar pixbuf to disk for individual contact profile pictures.
- * NEVER cache an individual sender avatar under a group chat name! */
+ * NEVER cache an individual sender avatar under a group chat name or generic app/action string! */
 static char *cache_avatar_pixbuf(GdkPixbuf *pb, const char *app_name, const char *sender_name) {
     if (!pb || !sender_name || strlen(sender_name) == 0) return NULL;
-    if (is_group_indicator_string(sender_name)) return NULL;
+    if (is_group_indicator_string(sender_name) ||
+        is_generic_app_summary(app_name, sender_name) ||
+        starts_with_action_word(sender_name)) {
+        return NULL;
+    }
 
     char *grp = NULL, *snd = NULL;
     parse_chat_conversation(app_name, sender_name, NULL, &grp, &snd);
 
     const char *target = NULL;
-    if (snd && strlen(snd) > 0 && (!grp || g_ascii_strcasecmp(grp, snd) != 0)) {
-        target = snd;
-    } else if (snd && strlen(snd) > 0) {
+    if (snd && strlen(snd) > 0) {
         target = snd;
     } else if (grp && strlen(grp) > 0) {
         target = grp;
     }
 
-    if (!target || strlen(target) == 0 || is_group_indicator_string(target)) {
+    if (!target || strlen(target) == 0 ||
+        is_group_indicator_string(target) ||
+        is_generic_app_summary(app_name, target) ||
+        starts_with_action_word(target)) {
         free(grp);
         free(snd);
         return NULL;
@@ -1640,7 +1907,7 @@ static void reposition_notifications() {
             cur->y = normal_y;
             normal_y += cur->height + 8;
         }
-        XMoveWindow(dpy, cur->win, cur->x, cur->y);
+        XMoveWindow(dpy, cur->win, cur->x + cur->slide_offset_x, cur->y + cur->slide_offset_y);
         cur = cur->next;
     }
     XFlush(dpy);
@@ -1800,19 +2067,23 @@ static gboolean is_reel_notification(const char *app_name, const char *summary, 
     (void)app_name;
     if (!body && !summary) return FALSE;
 
-    #define CONTAINS_WORD(text, word) (text && strcasestr(text, word))
+    /* Reactions to a reel are reaction notices, not new reel shares */
+    if (body && (strcasestr(body, "reacted ") || strcasestr(body, "liked your"))) {
+        return FALSE;
+    }
+
+    #define CONTAINS_WORD(text, word) ((text) && strcasestr((text), (word)))
     if (CONTAINS_WORD(body, "sent a reel") ||
         CONTAINS_WORD(body, "sent you a reel") ||
         CONTAINS_WORD(body, "sent a video") ||
         CONTAINS_WORD(body, "shared a reel") ||
         CONTAINS_WORD(body, "shared a video") ||
-        CONTAINS_WORD(body, "sent a reel to your group") ||
-        CONTAINS_WORD(body, "sent a reel to the group") ||
+        CONTAINS_WORD(body, "sent a reel to") ||
+        CONTAINS_WORD(body, "shared a reel to") ||
         CONTAINS_WORD(summary, "sent a reel") ||
         CONTAINS_WORD(body, "instagram.com/reel") ||
         CONTAINS_WORD(body, "/reel/") ||
-        CONTAINS_WORD(body, "/reels/") ||
-        (CONTAINS_WORD(body, "reel") && (CONTAINS_WORD(body, "sent") || CONTAINS_WORD(body, "shared")))) {
+        CONTAINS_WORD(body, "/reels/")) {
         return TRUE;
     }
     #undef CONTAINS_WORD
@@ -1862,56 +2133,6 @@ static void clear_conversation_from_history(const char *app_name, const char *su
     update_polybar_notif_badge();
 }
 
-
-/* Helper: retrieve the most recent chat contact/conversation name from history for an app */
-static char *get_last_chat_contact_for_app(const char *target_app) {
-    if (!target_app || strlen(target_app) == 0) return NULL;
-    const char *history_path = "/home/vibecoder/.cache/sys-notif/history.txt";
-    FILE *f = fopen(history_path, "r");
-    if (!f) return NULL;
-
-    char *lines[100];
-    int count = 0;
-    char buf[1024];
-    while (fgets(buf, sizeof(buf), f) && count < 100) {
-        lines[count++] = strdup(buf);
-    }
-    fclose(f);
-
-    char *found_contact = NULL;
-    for (int i = count - 1; i >= 0; i--) {
-        char *line = lines[i];
-        g_strstrip(line);
-        char *parts[5] = {0};
-        int idx = 0;
-        char *token = strtok(line, "|");
-        while (token && idx < 5) {
-            parts[idx++] = token;
-            token = strtok(NULL, "|");
-        }
-
-        if (idx >= 3 && parts[1] && parts[2]) {
-            if (g_ascii_strcasecmp(parts[1], target_app) == 0) {
-                const char *s = parts[2];
-                if (g_ascii_strcasecmp(s, target_app) != 0 &&
-                    g_ascii_strcasecmp(s, "Notification") != 0 &&
-                    strlen(s) > 0) {
-                    const char *b = strstr(s, " • ");
-                    if (b) {
-                        found_contact = g_strndup(s, (int)(b - s));
-                    } else {
-                        found_contact = strdup(s);
-                    }
-                    g_strstrip(found_contact);
-                    break;
-                }
-            }
-        }
-    }
-
-    for (int i = 0; i < count; i++) free(lines[i]);
-    return found_contact;
-}
 
 /* Find active notification in same conversation / thread (stays single card, rolling last 5 messages) */
 static NotificationItem *find_group_match(const char *app_name, const char *summary, const char *thread_id, guint replaces_id) {
@@ -2065,18 +2286,81 @@ static gboolean notif_progress_tick(gpointer data) {
     NotificationItem *target = (NotificationItem *)data;
     if (!target) return G_SOURCE_REMOVE;
 
-    if (target->is_hovered) {
-        /* Paused while mouse cursor hovers over card */
-        target->start_time_us = g_get_monotonic_time() - (gint64)((1.0 - target->progress) * target->duration_us);
+    gint64 now = g_get_monotonic_time();
+
+    /* Fade-out & slide-out closing phase (120ms) */
+    if (target->is_closing) {
+        gint64 close_elapsed = now - target->close_start_us;
+        double t = (double)close_elapsed / 120000.0;
+        if (t >= 1.0) {
+            target->anim_timer_id = 0;
+            notif_timeout_callback(target);
+            return G_SOURCE_REMOVE;
+        }
+        if (t < 0.0) t = 0.0;
+        double ease_in = t * t;
+        target->fade_alpha = 1.0 - ease_in;
+        target->slide_offset_x = target->is_battery_alert ? 0 : (int)(22.0 * ease_in);
+        target->slide_offset_y = target->is_battery_alert ? (int)(-10.0 * ease_in) : 0;
+        if (target->win) {
+            XMoveWindow(dpy, target->win, target->x + target->slide_offset_x, target->y + target->slide_offset_y);
+        }
+        render_notification(target);
         return G_SOURCE_CONTINUE;
     }
 
-    gint64 now = g_get_monotonic_time();
+    if (target->is_hovered) {
+        /* Finish slide-in cleanly if hovered during entry, and pause countdown */
+        if (!target->enter_done) {
+            target->enter_done = TRUE;
+            target->fade_alpha = 1.0;
+            target->slide_offset_x = 0;
+            target->slide_offset_y = 0;
+            if (target->win) {
+                XMoveWindow(dpy, target->win, target->x, target->y);
+            }
+            render_notification(target);
+        }
+        target->start_time_us = now - (gint64)((1.0 - target->progress) * target->duration_us);
+        return G_SOURCE_CONTINUE;
+    }
+
     gint64 elapsed = now - target->start_time_us;
 
+    /* Slide-in & fade-in entry phase (140ms, cubic ease-out) */
+    if (!target->enter_done) {
+        if (elapsed < 140000) {
+            double t = (double)elapsed / 140000.0;
+            if (t < 0.0) t = 0.0;
+            double u = 1.0 - t;
+            double ease = 1.0 - (u * u * u);
+            target->fade_alpha = 0.35 + 0.65 * ease;
+            target->slide_offset_x = target->is_battery_alert ? 0 : (int)((1.0 - ease) * 28.0);
+            target->slide_offset_y = target->is_battery_alert ? (int)((1.0 - ease) * -14.0) : 0;
+            if (target->win) {
+                XMoveWindow(dpy, target->win, target->x + target->slide_offset_x, target->y + target->slide_offset_y);
+            }
+        } else {
+            target->enter_done = TRUE;
+            target->fade_alpha = 1.0;
+            target->slide_offset_x = 0;
+            target->slide_offset_y = 0;
+            if (target->win) {
+                XMoveWindow(dpy, target->win, target->x, target->y);
+            }
+            target->progress = 1.0 - ((double)elapsed / (double)target->duration_us);
+            render_notification(target);
+            /* Step down from 16ms entry animation to 33ms progress bar cadence */
+            target->anim_timer_id = g_timeout_add(33, notif_progress_tick, target);
+            return G_SOURCE_REMOVE;
+        }
+    }
+
     if (elapsed >= target->duration_us) {
-        target->anim_timer_id = 0;
-        notif_timeout_callback(target);
+        target->is_closing = TRUE;
+        target->close_start_us = now;
+        target->progress = 0.0;
+        target->anim_timer_id = g_timeout_add(16, notif_progress_tick, target);
         return G_SOURCE_REMOVE;
     }
 
@@ -2534,7 +2818,14 @@ static void render_notification(NotificationItem *item) {
     /* Atomically blit the complete rendered frame to the window in a single operation */
     cairo_pop_group_to_source(cr);
     cairo_set_operator(cr, CAIRO_OPERATOR_SOURCE);
-    cairo_paint(cr);
+    double alpha = item->fade_alpha;
+    if (alpha < 0.0) alpha = 0.0;
+    if (alpha > 1.0) alpha = 1.0;
+    if (alpha < 0.999) {
+        cairo_paint_with_alpha(cr, alpha);
+    } else {
+        cairo_paint(cr);
+    }
     cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
 
     cairo_surface_flush(item->surface);
@@ -2623,40 +2914,101 @@ static void detect_web_service(const char **app_name, const char **app_icon,
     #undef MATCHES
 }
 
+static gboolean is_single_system_alert(const char *app_name, const char *summary) {
+    if (app_name && app_name[0] != '\0') {
+        char lower[128];
+        g_strlcpy(lower, app_name, sizeof(lower));
+        for (int i = 0; lower[i]; i++) lower[i] = (char)g_ascii_tolower(lower[i]);
+
+        if (g_str_has_prefix(lower, "sys-") ||
+            strstr(lower, "power") || strstr(lower, "battery") ||
+            strstr(lower, "bluetooth") || strstr(lower, "blueman") ||
+            strstr(lower, "network") || strstr(lower, "nm-applet") ||
+            strstr(lower, "wifi") || strstr(lower, "wi-fi") ||
+            strstr(lower, "compositor") || strstr(lower, "picom") ||
+            strstr(lower, "sxhkd") || strstr(lower, "bspwm") ||
+            strstr(lower, "polybar") ||
+            strstr(lower, "volume") || strstr(lower, "brightness") ||
+            strstr(lower, "backlight") || strstr(lower, "osd") ||
+            strstr(lower, "screenshot") || strstr(lower, "touchpad") ||
+            strstr(lower, "terminal") || strstr(lower, "system") ||
+            strcmp(lower, "notification center") == 0 ||
+            strcmp(lower, "do not disturb") == 0 ||
+            strcmp(lower, "notify-send") == 0 ||
+            strstr(lower, "kitty") || strstr(lower, "alacritty") ||
+            strstr(lower, "wezterm") || strstr(lower, "xterm") ||
+            strstr(lower, "foot") || strstr(lower, "ghostty") ||
+            strstr(lower, "urxvt") || strstr(lower, "bash") ||
+            strstr(lower, "zsh") || strstr(lower, "fish")) {
+            return TRUE;
+        }
+    }
+    if (summary && summary[0] != '\0') {
+        if (strcasestr(summary, "battery") || strcasestr(summary, "charging") ||
+            strcasestr(summary, "charger") || strcasestr(summary, "ac power") ||
+            strcasestr(summary, "volume") || strcasestr(summary, "brightness") ||
+            strcasestr(summary, "screenshot") || strcasestr(summary, "touchpad") ||
+            strcasestr(summary, "bluetooth") || strcasestr(summary, "network") ||
+            strcasestr(summary, "wi-fi") || strcasestr(summary, "wifi") ||
+            strcasestr(summary, "compositor") || strcasestr(summary, "picom") ||
+            strcasestr(summary, "sxhkd") || strcasestr(summary, "history cleared") ||
+            strcasestr(summary, "notification dismissed") ||
+            strcasestr(summary, "no missed notifications") ||
+            strcasestr(summary, "task complete") ||
+            strcasestr(summary, "r700 optimized") ||
+            strcasestr(summary, "script fixed") ||
+            g_ascii_strcasecmp(summary, "Ready") == 0 ||
+            strcasestr(summary, "is ready") ||
+            strcasestr(summary, "daemon ready")) {
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
+static gboolean should_skip_history(const char *app, const char *summary, const char *body) {
+    if (is_instagram_unread_notice(app, summary, body)) {
+        return TRUE;
+    }
+
+    /* Keep genuine sys-alarm fired alarms (Alarm Ringing / Wake), block generic sync messages */
+    if (app && strcasestr(app, "sys-alarm") != NULL) {
+        if (summary && (strcasestr(summary, "Alarm Ringing") || strcasestr(summary, "Wake"))) {
+            return FALSE;
+        }
+        return TRUE;
+    }
+
+    if (is_single_system_alert(app, summary)) {
+        return TRUE;
+    }
+
+    if (summary && strcasestr(summary, "Ready") != NULL) {
+        const char *a = app ? app : "";
+        if (!strcasestr(a, "instagram") && !strcasestr(a, "whatsapp") &&
+            !strcasestr(a, "discord") && !strcasestr(a, "telegram")) {
+            return TRUE;
+        }
+    }
+
+    if (is_generic_app_summary(app, summary) && body) {
+        const char *b = body;
+        while (*b == ' ' || *b == '\t') b++;
+        if (g_ascii_strncasecmp(b, "sent a reel", 11) == 0 ||
+            g_ascii_strncasecmp(b, "sent you a reel", 15) == 0 ||
+            g_ascii_strncasecmp(b, "liked your", 10) == 0 ||
+            g_ascii_strncasecmp(b, "reacted ", 8) == 0) {
+            return TRUE;
+        }
+    }
+
+    return FALSE;
+}
+
 static void append_history(const char *app, const char *summary, const char *body, const char *icon_path) {
     if (!app) app = "System";
 
-    /* Drop Instagram "unread messages" spam completely */
-    if (is_instagram_unread_notice(app, summary, body)) {
-        return;
-    }
-
-    /* NEVER persist notification center confirmations, DND toggles, transient system alerts, or terminal messages */
-    if (g_ascii_strcasecmp(app, "Notification Center") == 0 ||
-        g_ascii_strcasecmp(app, "Do Not Disturb") == 0 ||
-        g_ascii_strcasecmp(app, "sys-notif") == 0 ||
-        g_ascii_strcasecmp(app, "sys-control") == 0 ||
-        g_ascii_strcasecmp(app, "notify-send") == 0 ||
-        g_ascii_strcasecmp(app, "touchpad") == 0 ||
-        strcasestr(app, "terminal") != NULL ||
-        strcasestr(app, "kitty") != NULL ||
-        strcasestr(app, "alacritty") != NULL ||
-        strcasestr(app, "wezterm") != NULL ||
-        strcasestr(app, "xterm") != NULL ||
-        strcasestr(app, "foot") != NULL ||
-        strcasestr(app, "ghostty") != NULL ||
-        strcasestr(app, "urxvt") != NULL ||
-        strcasestr(app, "bash") != NULL ||
-        strcasestr(app, "zsh") != NULL ||
-        strcasestr(app, "fish") != NULL) {
-        return;
-    }
-    if (summary && (strcasestr(summary, "History Cleared") ||
-                    strcasestr(summary, "Notification Dismissed") ||
-                    strcasestr(summary, "No Missed Notifications") ||
-                    strcasestr(summary, "Touchpad") ||
-                    strcasestr(summary, "Screenshot Captured") ||
-                    strcasestr(summary, "Full Screenshot Saved"))) {
+    if (should_skip_history(app, summary, body)) {
         return;
     }
 
@@ -2728,25 +3080,28 @@ static void append_history(const char *app, const char *summary, const char *bod
     update_polybar_notif_badge();
 }
 
-static gboolean is_single_system_alert(const char *app_name, const char *summary) {
-    if (!app_name) return FALSE;
-    char lower[128];
-    g_strlcpy(lower, app_name, sizeof(lower));
-    for (int i = 0; lower[i]; i++) lower[i] = g_ascii_tolower(lower[i]);
-
-    if (strstr(lower, "power") || strstr(lower, "battery") ||
-        strstr(lower, "volume") || strstr(lower, "brightness") ||
-        strstr(lower, "backlight") || strstr(lower, "osd") ||
-        strstr(lower, "screenshot") || strstr(lower, "terminal") ||
-        strstr(lower, "system") || strstr(lower, "sys-control")) {
-        return TRUE;
+static void decode_basic_entities(char *s, size_t s_sz) {
+    if (!s || s_sz == 0 || !strchr(s, '&')) return;
+    char *out = malloc(s_sz);
+    if (!out) return;
+    size_t oi = 0;
+    for (size_t i = 0; s[i] && oi < s_sz - 1; ) {
+        if (strncmp(&s[i], "&amp;", 5) == 0) {
+            out[oi++] = '&';
+            i += 5;
+        } else if (strncmp(&s[i], "&#39;", 5) == 0 || strncmp(&s[i], "&apos;", 6) == 0) {
+            out[oi++] = '\'';
+            i += (s[i + 1] == '#') ? 5 : 6;
+        } else if (strncmp(&s[i], "&quot;", 6) == 0) {
+            out[oi++] = '"';
+            i += 6;
+        } else {
+            out[oi++] = s[i++];
+        }
     }
-    if (summary) {
-        if (strcasestr(summary, "battery") || strcasestr(summary, "charging") ||
-            strcasestr(summary, "volume") || strcasestr(summary, "brightness") ||
-            strcasestr(summary, "screenshot")) return TRUE;
-    }
-    return FALSE;
+    out[oi] = '\0';
+    memcpy(s, out, oi + 1);
+    free(out);
 }
 
 /* -------------------------------------------------------------
@@ -2763,16 +3118,13 @@ static void normalize_notification_content(const char *app_name,
     if (raw_summary) snprintf(sum, sizeof(sum), "%s", raw_summary);
     if (raw_body) snprintf(bod, sizeof(bod), "%s", raw_body);
 
-    /* 1. Strip whitespace from edges */
+    /* 1. Strip whitespace from edges and decode HTML entities in summary */
     g_strstrip(sum);
     g_strstrip(bod);
+    decode_basic_entities(sum, sizeof(sum));
 
-    /* 0. Protect single system alerts (Battery, Power, Volume, Brightness, Screenshot, Terminal) from chat normalizer */
-    if (is_single_system_alert(app_name, sum) ||
-        (app_name && (strcasestr(app_name, "power") || strcasestr(app_name, "battery") ||
-                      strcasestr(app_name, "volume") || strcasestr(app_name, "brightness") ||
-                      strcasestr(app_name, "screenshot") || strcasestr(app_name, "terminal") ||
-                      strcasestr(app_name, "system") || strcasestr(app_name, "sys-control")))) {
+    /* 0. Protect single system alerts (Battery, Power, Volume, Brightness, Screenshot, Terminal, sys-*) */
+    if (is_single_system_alert(app_name, sum)) {
         snprintf(out_summary, sum_sz, "%s", sum);
         snprintf(out_body, body_sz, "%s", bod);
         return;
@@ -2829,21 +3181,20 @@ static void normalize_notification_content(const char *app_name,
         }
     }
 
-    /* 5. Check if summary is still just the app name itself (or empty, or generic placeholder) */
-    gboolean is_generic_sum = FALSE;
-    if (strlen(sum) == 0 ||
-        (app_name && g_ascii_strcasecmp(sum, app_name) == 0) ||
-        g_ascii_strcasecmp(sum, "Notification") == 0 ||
-        g_ascii_strcasecmp(sum, "Notifications") == 0 ||
-        g_ascii_strcasecmp(sum, "Direct") == 0 ||
-        g_ascii_strcasecmp(sum, "Messages") == 0 ||
-        g_ascii_strcasecmp(sum, "Message") == 0 ||
-        g_ascii_strcasecmp(sum, "New Message") == 0 ||
-        g_ascii_strcasecmp(sum, "Chat") == 0) {
-        is_generic_sum = TRUE;
+    /* 5. Normalize "Group (Sender)" summary to "Group • Sender" */
+    if (strstr(sum, " • ") == NULL) {
+        char *p_grp = NULL, *p_snd = NULL;
+        if (extract_group_paren_sender(sum, app_name, &p_grp, &p_snd)) {
+            snprintf(sum, sizeof(sum), "%s • %s", p_grp, p_snd);
+            g_free(p_grp);
+            g_free(p_snd);
+        }
     }
 
-    /* 6. Extract sender or group from body */
+    /* 6. Check if summary is still just the app name itself (or empty, or generic placeholder) */
+    gboolean is_generic_sum = is_generic_app_summary(app_name, sum);
+
+    /* 7. Extract sender or group from body / summary */
     if (strlen(bod) > 0) {
         /* Pattern 0: "From •User•" or "From User:" (Instagram Direct Web notifications) */
         if (is_generic_sum && (g_str_has_prefix(bod, "From ") || g_str_has_prefix(bod, "from "))) {
@@ -2870,7 +3221,7 @@ static void normalize_notification_content(const char *app_name,
                 g_strstrip(sender);
             }
 
-            if (strlen(sender) > 0) {
+            if (strlen(sender) > 0 && !is_generic_app_summary(app_name, sender)) {
                 snprintf(sum, sizeof(sum), "%s", sender);
                 const char *colon = strchr(bod, ':');
                 if (colon) {
@@ -2884,34 +3235,31 @@ static void normalize_notification_content(const char *app_name,
             }
         }
 
-        /* Pattern 1: "<Sender> to <Group>: <Message>" (e.g. "aydin_shadu to Unemployment final bosses: Speak english y'all 😭") */
+        /* Pattern 1: "<Sender> to <Group>: <Message>" (e.g. "aydin_shadu to 10th gc: Speak english") */
         const char *to_kw = strcasestr(bod, " to ");
-        if (to_kw && (to_kw - bod) >= 2) {
+        if (to_kw && (to_kw - bod) >= 2 && (to_kw - bod) <= 32) {
             const char *grp_start = to_kw + 4;
             while (*grp_start == ' ') grp_start++;
-            const char *col = strchr(grp_start, ':');
-            if (col && (col - grp_start) >= 2) {
+            const char *col = strstr(grp_start, ": ");
+            if (col && (col - grp_start) >= 2 && (col - grp_start) <= 48) {
                 char sender[64] = {0};
                 char group[128] = {0};
                 int s_len = (int)(to_kw - bod);
-                if (s_len < (int)sizeof(sender)) {
-                    snprintf(sender, sizeof(sender), "%.*s", s_len, bod);
-                    g_strstrip(sender);
-                }
+                snprintf(sender, sizeof(sender), "%.*s", s_len, bod);
+                g_strstrip(sender);
+
                 int g_len = (int)(col - grp_start);
-                if (g_len < (int)sizeof(group)) {
-                    snprintf(group, sizeof(group), "%.*s", g_len, grp_start);
-                    g_strstrip(group);
-                    int glen = (int)strlen(group);
-                    while (glen > 0 && (group[glen-1] == '.' || group[glen-1] == ':' || group[glen-1] == ',')) {
-                        group[--glen] = '\0';
-                    }
-                }
-                const char *msg = col + 1;
+                snprintf(group, sizeof(group), "%.*s", g_len, grp_start);
+                g_strstrip(group);
+                trim_trailing_punct(group);
+
+                const char *msg = col + 2;
                 while (*msg == ' ') msg++;
 
                 if (strlen(sender) > 0 && strlen(group) > 0 &&
-                    strcasecmp(group, "your group") != 0 && strcasecmp(group, "the group") != 0) {
+                    !is_invalid_sender_prefix(sender) &&
+                    !strstr(group, "://") &&
+                    !is_non_group_target_phrase(group)) {
                     snprintf(sum, sizeof(sum), "%s • %s", group, sender);
                     snprintf(bod, sizeof(bod), "%s", msg);
                     is_generic_sum = FALSE;
@@ -2919,35 +3267,38 @@ static void normalize_notification_content(const char *app_name,
             }
         }
 
-        /* Pattern A: "Sender: Message" (when summary is generic or already has group) */
-        if (is_generic_sum || (strstr(sum, " • ") == NULL && !is_generic_sum)) {
-            const char *colon = strchr(bod, ':');
-            if (colon && (colon - bod) >= 2 && (colon - bod) <= 36) {
+        /* Pattern A: "Sender: Message" (only when summary is generic, group, or matches sender) */
+        if (strstr(sum, " • ") == NULL) {
+            const char *colon = strstr(bod, ": ");
+            if (colon && (colon - bod) >= 2 && (colon - bod) <= 32) {
                 char sender[64] = {0};
                 int s_len = (int)(colon - bod);
                 snprintf(sender, sizeof(sender), "%.*s", s_len, bod);
                 g_strstrip(sender);
 
-                const char *msg = colon + 1;
-                while (*msg == ' ') msg++;
+                if (!is_invalid_sender_prefix(sender) && !is_generic_app_summary(app_name, sender)) {
+                    const char *msg = colon + 2;
+                    while (*msg == ' ') msg++;
 
-                if (is_generic_sum) {
-                    /* Promote sender to summary */
-                    snprintf(sum, sizeof(sum), "%s", sender);
-                    snprintf(bod, sizeof(bod), "%s", msg);
-                    is_generic_sum = FALSE;
-                } else if (strstr(sum, " • ") == NULL) {
-                    /* Group conversation: sum is already group name (e.g. "Unemployment final bosses") */
-                    char group[128] = {0};
-                    snprintf(group, sizeof(group), "%s", sum);
-                    g_strstrip(group);
-                    snprintf(sum, sizeof(sum), "%s • %s", group, sender);
-                    snprintf(bod, sizeof(bod), "%s", msg);
+                    if (is_generic_sum) {
+                        snprintf(sum, sizeof(sum), "%s", sender);
+                        snprintf(bod, sizeof(bod), "%s", msg);
+                        is_generic_sum = FALSE;
+                    } else if (g_ascii_strcasecmp(sender, sum) == 0) {
+                        /* DM where sender repeated in body: strip duplicate prefix without creating "A • A" */
+                        snprintf(bod, sizeof(bod), "%s", msg);
+                    } else if (is_group_indicator_string(sum)) {
+                        char group[128] = {0};
+                        snprintf(group, sizeof(group), "%s", sum);
+                        g_strstrip(group);
+                        snprintf(sum, sizeof(sum), "%s • %s", group, sender);
+                        snprintf(bod, sizeof(bod), "%s", msg);
+                    }
                 }
             }
         }
 
-        /* Pattern B: Social media actions like "Alex sent a photo to Group", "Alex sent a reel...", etc. */
+        /* Pattern B: Social media actions like "Alex sent a photo to Group", "Alex reacted ❤️ to your message" */
         if (is_generic_sum || strstr(sum, " • ") == NULL) {
             static const char *action_verbs[] = {
                 " sent you a sticker", " sent a sticker",
@@ -2959,44 +3310,44 @@ static void normalize_notification_content(const char *app_name,
                 " sent you a video", " sent a video",
                 " sent you a voice", " sent a voice",
                 " sent an attachment", " liked your ",
-                " reacted to ", " mentioned you",
+                " reacted to ", " reacted ", " mentioned you",
                 " started following", " requested to", NULL
             };
 
             for (int v = 0; action_verbs[v]; v++) {
                 const char *pos = strcasestr(bod, action_verbs[v]);
-                if (pos && (pos - bod) >= 2 && (pos - bod) <= 40) {
+                if (pos && (pos - bod) >= 2 && (pos - bod) <= 36) {
                     char sender[64] = {0};
                     int s_len = (int)(pos - bod);
                     snprintf(sender, sizeof(sender), "%.*s", s_len, bod);
                     g_strstrip(sender);
+                    if (is_invalid_sender_prefix(sender) || is_generic_app_summary(app_name, sender)) {
+                        continue;
+                    }
 
                     /* Action description in body */
                     const char *action_start = pos + 1;
                     char clean_action[256];
                     snprintf(clean_action, sizeof(clean_action), "%s", action_start);
                     if (clean_action[0] >= 'a' && clean_action[0] <= 'z') {
-                        clean_action[0] -= 32;
+                        clean_action[0] = (char)(clean_action[0] - 32);
                     }
 
-                    /* Check if the action has "... to <Group>" */
+                    /* Check if the action has "... to <Group>" (excluding "to your message", etc.) */
                     const char *act_to = strcasestr(clean_action, " to ");
                     if (act_to && (act_to - clean_action) >= 3) {
                         const char *grp_start = act_to + 4;
                         while (*grp_start == ' ') grp_start++;
-                        if (strlen(grp_start) > 0 &&
-                            strcasecmp(grp_start, "your group") != 0 &&
-                            strcasecmp(grp_start, "the group") != 0) {
-                            char grp[128] = {0};
-                            snprintf(grp, sizeof(grp), "%s", grp_start);
-                            g_strstrip(grp);
-                            int glen = (int)strlen(grp);
-                            while (glen > 0 && (grp[glen-1] == '.' || grp[glen-1] == ':' || grp[glen-1] == ',')) {
-                                grp[--glen] = '\0';
-                            }
+                        char grp[128] = {0};
+                        snprintf(grp, sizeof(grp), "%s", grp_start);
+                        g_strstrip(grp);
+                        trim_trailing_punct(grp);
+
+                        if (strlen(grp) > 0 && strlen(grp) <= 48 &&
+                            !strstr(grp, "://") && !strchr(grp, ':') &&
+                            !is_non_group_target_phrase(grp)) {
                             snprintf(sum, sizeof(sum), "%s • %s", grp, sender);
 
-                            /* Cut " to <Group>" from action body */
                             char act_only[256] = {0};
                             snprintf(act_only, sizeof(act_only), "%.*s", (int)(act_to - clean_action), clean_action);
                             g_strstrip(act_only);
@@ -3010,7 +3361,8 @@ static void normalize_notification_content(const char *app_name,
                         snprintf(sum, sizeof(sum), "%s", sender);
                         snprintf(bod, sizeof(bod), "%s", clean_action);
                         is_generic_sum = FALSE;
-                    } else if (is_group_indicator_string(sum) && strstr(sum, " • ") == NULL) {
+                    } else if (is_group_indicator_string(sum) && strstr(sum, " • ") == NULL &&
+                               g_ascii_strcasecmp(sum, sender) != 0) {
                         char grp[128] = {0};
                         snprintf(grp, sizeof(grp), "%s", sum);
                         g_strstrip(grp);
@@ -3023,25 +3375,25 @@ static void normalize_notification_content(const char *app_name,
             }
         }
 
-        /* Pattern C: "Sender to Group" in summary (e.g. "yaarouse capitan to 10th gc", "ALOO to 10th gc") */
+        /* Pattern C: "Sender to Group" in summary (e.g. "yaarouse_capitan to 10th gc") */
         const char *to_in_sum = strcasestr(sum, " to ");
-        if (to_in_sum && (to_in_sum - sum) >= 2) {
+        if (strstr(sum, " • ") == NULL && to_in_sum && (to_in_sum - sum) >= 2 &&
+            !starts_with_action_word(sum)) {
             char sender[64] = {0};
             char group[128] = {0};
             int s_len = (int)(to_in_sum - sum);
-            snprintf(sender, sizeof(sender), "%.*s", s_len, sum);
-            g_strstrip(sender);
+            if (s_len < (int)sizeof(sender)) {
+                snprintf(sender, sizeof(sender), "%.*s", s_len, sum);
+                g_strstrip(sender);
+            }
 
             const char *grp_start = to_in_sum + 4;
             while (*grp_start == ' ') grp_start++;
             snprintf(group, sizeof(group), "%s", grp_start);
             g_strstrip(group);
-            int glen = (int)strlen(group);
-            while (glen > 0 && (group[glen-1] == '.' || group[glen-1] == ':' || group[glen-1] == ',')) {
-                group[--glen] = '\0';
-            }
+            trim_trailing_punct(group);
 
-            if (strlen(group) > 0 && strlen(sender) > 0) {
+            if (strlen(group) > 0 && strlen(sender) > 0 && !is_non_group_target_phrase(group)) {
                 snprintf(sum, sizeof(sum), "%s • %s", group, sender);
                 is_generic_sum = FALSE;
             }
@@ -3059,34 +3411,33 @@ static void normalize_notification_content(const char *app_name,
                 char sender[64] = {0};
                 char group[128] = {0};
                 int s_len = (int)(sep - sum);
-                snprintf(sender, sizeof(sender), "%.*s", s_len, sum);
-                g_strstrip(sender);
+                if (s_len < (int)sizeof(sender)) {
+                    snprintf(sender, sizeof(sender), "%.*s", s_len, sum);
+                    g_strstrip(sender);
+                }
 
                 const char *grp_start = sep + sep_len;
                 while (*grp_start == ' ') grp_start++;
                 snprintf(group, sizeof(group), "%s", grp_start);
                 g_strstrip(group);
-                int glen = (int)strlen(group);
-                while (glen > 0 && (group[glen-1] == '.' || group[glen-1] == ':' || group[glen-1] == ',')) {
-                    group[--glen] = '\0';
-                }
+                trim_trailing_punct(group);
 
-                if (strlen(group) > 0 && strlen(sender) > 0) {
+                if (strlen(group) > 0 && strlen(sender) > 0 && !is_non_group_target_phrase(group)) {
                     snprintf(sum, sizeof(sum), "%s • %s", group, sender);
                     is_generic_sum = FALSE;
                 }
             }
         }
 
-        /* Pattern E: Body has "... to Group" when summary is already a single sender name (e.g. "Sent a photo to 10th gc") */
-        if (!is_generic_sum && strstr(sum, " • ") == NULL && strlen(bod) > 0) {
+        /* Pattern E: Body has "<Action> to <Group>" when summary is already a single sender name */
+        if (!is_generic_sum && strstr(sum, " • ") == NULL && strlen(bod) > 0 &&
+            starts_with_action_word(bod)) {
             const char *to_in_body = strcasestr(bod, " to ");
             if (to_in_body && (to_in_body - bod) >= 3) {
                 const char *grp_start = to_in_body + 4;
                 while (*grp_start == ' ') grp_start++;
-                /* Ensure no colon exists in grp_start */
-                if (strchr(grp_start, ':') == NULL && strlen(grp_start) > 0 &&
-                    strcasecmp(grp_start, "your group") != 0 && strcasecmp(grp_start, "the group") != 0) {
+                if (strchr(grp_start, ':') == NULL && strlen(grp_start) > 0 && strlen(grp_start) <= 48 &&
+                    !strstr(grp_start, "://") && !is_non_group_target_phrase(grp_start)) {
                     char sender[64] = {0};
                     snprintf(sender, sizeof(sender), "%s", sum);
                     g_strstrip(sender);
@@ -3094,48 +3445,35 @@ static void normalize_notification_content(const char *app_name,
                     char group[128] = {0};
                     snprintf(group, sizeof(group), "%s", grp_start);
                     g_strstrip(group);
-                    int glen = (int)strlen(group);
-                    while (glen > 0 && (group[glen-1] == '.' || group[glen-1] == ':' || group[glen-1] == ',')) {
-                        group[--glen] = '\0';
-                    }
+                    trim_trailing_punct(group);
 
-                    snprintf(sum, sizeof(sum), "%s • %s", group, sender);
+                    if (strlen(group) > 0 && g_ascii_strcasecmp(group, sender) != 0) {
+                        snprintf(sum, sizeof(sum), "%s • %s", group, sender);
 
-                    /* Truncate " to <Group>" from body */
-                    char clean_b[512] = {0};
-                    snprintf(clean_b, sizeof(clean_b), "%.*s", (int)(to_in_body - bod), bod);
-                    g_strstrip(clean_b);
-                    if (strlen(clean_b) > 0) {
-                        snprintf(bod, sizeof(bod), "%s", clean_b);
+                        char clean_b[512] = {0};
+                        snprintf(clean_b, sizeof(clean_b), "%.*s", (int)(to_in_body - bod), bod);
+                        g_strstrip(clean_b);
+                        if (strlen(clean_b) > 0) {
+                            snprintf(bod, sizeof(bod), "%s", clean_b);
+                        }
                     }
                 }
             }
         }
     }
 
-    /* If summary is STILL generic app name (e.g. "Instagram"), check active cards and recent history */
-    if (is_generic_sum && app_name && strlen(app_name) > 0) {
-        /* 1. Check if there is an active notification card for this app with a real contact */
+    /* If summary is STILL generic app name, only match an active card if body isn't generic noise */
+    if (is_generic_sum && app_name && strlen(app_name) > 0 && !starts_with_action_word(bod)) {
         NotificationItem *cur = notif_list;
         while (cur) {
             if (cur->app_name && g_ascii_strcasecmp(cur->app_name, app_name) == 0 &&
-                cur->summary && g_ascii_strcasecmp(cur->summary, app_name) != 0 &&
+                cur->summary && !is_generic_app_summary(app_name, cur->summary) &&
                 strlen(cur->summary) > 0) {
                 snprintf(sum, sizeof(sum), "%s", cur->summary);
                 is_generic_sum = FALSE;
                 break;
             }
             cur = cur->next;
-        }
-
-        /* 2. If no active card, check history.txt for the last known chat contact for this app */
-        if (is_generic_sum) {
-            char *last_contact = get_last_chat_contact_for_app(app_name);
-            if (last_contact) {
-                snprintf(sum, sizeof(sum), "%s", last_contact);
-                is_generic_sum = FALSE;
-                free(last_contact);
-            }
         }
     }
 
@@ -3235,7 +3573,7 @@ static guint show_notification(const char *app_name, const char *summary, const 
 
     /* Do Not Disturb mode: Critical urgency (2) bypasses DND so emergency alerts are never missed */
     if (is_dnd_active() && urgency < 2) {
-        if (!is_transient) {
+        if (!is_transient && !should_skip_history(app_name, clean_summary, clean_body)) {
             append_history(app_name ? app_name : "System", clean_summary, clean_body, icon_name ? icon_name : app_name);
         }
         return next_id++;
@@ -3306,11 +3644,13 @@ static guint show_notification(const char *app_name, const char *summary, const 
         /* Direct message (DM) or system notification */
         pb = extract_pfp_from_hints(hints, icon_name, &is_avatar);
         if (pb && is_avatar) {
-            if (!is_group_indicator_string(clean_summary)) {
+            if (!is_group_indicator_string(clean_summary) &&
+                !is_generic_app_summary(app_name, clean_summary)) {
                 cached_avatar_path = cache_avatar_pixbuf(pb, app_name, clean_summary);
             }
         } else {
-            pb = load_cached_contact_avatar(app_name, clean_summary, &cached_avatar_path);
+            pb = (!is_generic_app_summary(app_name, clean_summary)) ?
+                 load_cached_contact_avatar(app_name, clean_summary, &cached_avatar_path) : NULL;
             if (pb) {
                 is_avatar = TRUE;
             } else {
@@ -3439,9 +3779,15 @@ static guint show_notification(const char *app_name, const char *summary, const 
         existing->start_time_us = g_get_monotonic_time();
         existing->duration_us = (gint64)to * 1000;
         existing->progress = 1.0;
-        if (existing->anim_timer_id == 0) {
-            existing->anim_timer_id = g_timeout_add(30, notif_progress_tick, existing);
+        existing->is_closing = FALSE;
+        existing->enter_done = TRUE;
+        existing->fade_alpha = 1.0;
+        existing->slide_offset_x = 0;
+        existing->slide_offset_y = 0;
+        if (existing->anim_timer_id > 0) {
+            g_source_remove(existing->anim_timer_id);
         }
+        existing->anim_timer_id = g_timeout_add(33, notif_progress_tick, existing);
 
         render_notification(existing);
         cairo_surface_flush(existing->surface);
@@ -3455,7 +3801,7 @@ static guint show_notification(const char *app_name, const char *summary, const 
             play_sound("message");
         }
 
-        if (!is_transient && !is_single_system_alert(existing->app_name, existing->summary)) {
+        if (!is_transient && !should_skip_history(existing->app_name, existing->summary, clean_body)) {
             const char *log_icon = cached_avatar_path ? cached_avatar_path : (existing->icon_name ? existing->icon_name : existing->app_name);
             char log_sum[512];
             if (chat_snd && strlen(chat_snd) > 0 && chat_grp && g_ascii_strcasecmp(chat_snd, chat_grp) != 0) {
@@ -3572,6 +3918,11 @@ static guint show_notification(const char *app_name, const char *summary, const 
     }
     item->surface = cairo_xlib_surface_create(dpy, win, visual, w, h);
     item->cr = cairo_create(item->surface);
+    item->enter_done = FALSE;
+    item->is_closing = FALSE;
+    item->fade_alpha = 0.35;
+    item->slide_offset_x = is_bat ? 0 : 28;
+    item->slide_offset_y = is_bat ? -14 : 0;
 
     item->next = notif_list;
     notif_list = item;
@@ -3593,8 +3944,8 @@ static guint show_notification(const char *app_name, const char *summary, const 
         play_sound("message");
     }
 
-    /* Log to persistent history if not marked transient */
-    if (!is_transient) {
+    /* Log to persistent history if not marked transient or system status daemon */
+    if (!is_transient && !should_skip_history(item->app_name, item->summary, clean_body)) {
         const char *log_icon = cached_avatar_path ? cached_avatar_path : (item->icon_name ? item->icon_name : item->app_name);
         char log_sum[512];
         if (chat_snd && strlen(chat_snd) > 0 && chat_grp && g_ascii_strcasecmp(chat_snd, chat_grp) != 0) {
@@ -3621,7 +3972,7 @@ static guint show_notification(const char *app_name, const char *summary, const 
     item->start_time_us = g_get_monotonic_time();
     item->duration_us = (gint64)to * 1000;
     item->progress = 1.0;
-    item->anim_timer_id = g_timeout_add(30, notif_progress_tick, item);
+    item->anim_timer_id = g_timeout_add(16, notif_progress_tick, item);
 
     return id;
 }

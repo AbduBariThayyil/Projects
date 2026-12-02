@@ -1,5 +1,5 @@
 CC ?= gcc
-CFLAGS ?= -O2 -Wall -Wextra `pkg-config --cflags gtk+-3.0`
+CFLAGS ?= -O2 -Wall -Wextra -Wpedantic `pkg-config --cflags gtk+-3.0`
 LIBS = `pkg-config --libs gtk+-3.0` -lm
 
 TARGET = sys-notif-center

@@ -211,6 +211,9 @@ gboolean bt_query_system_state(GDBusConnection *conn, BtSystemState *state) {
 
         const gchar *iface_name;
         GVariant *props_dict;
+        BtDevice *created_dev = NULL;
+        gboolean has_battery = FALSE;
+        guint8 battery_pct = 0;
 
         while (g_variant_iter_next(&ifaces_iter, "{&s@a{sv}}", &iface_name, &props_dict)) {
             if (g_strcmp0(iface_name, BLUEZ_IFACE_ADAPTER) == 0 && !state->has_adapter) {
@@ -260,6 +263,9 @@ gboolean bt_query_system_state(GDBusConnection *conn, BtSystemState *state) {
                         dev->connected = g_variant_get_boolean(val);
                     } else if (g_strcmp0(key, "Trusted") == 0) {
                         dev->trusted = g_variant_get_boolean(val);
+                    } else if (g_strcmp0(key, "RSSI") == 0) {
+                        dev->has_rssi = TRUE;
+                        dev->rssi = g_variant_get_int16(val);
                     }
                     g_variant_unref(val);
                 }
@@ -268,9 +274,28 @@ gboolean bt_query_system_state(GDBusConnection *conn, BtSystemState *state) {
                     state->connected_count++;
                 }
 
+                created_dev = dev;
                 state->devices = g_list_append(state->devices, dev);
+            } else if (g_strcmp0(iface_name, BLUEZ_IFACE_BATTERY) == 0) {
+                GVariantIter props_iter;
+                g_variant_iter_init(&props_iter, props_dict);
+                const gchar *key;
+                GVariant *val;
+
+                while (g_variant_iter_next(&props_iter, "{&sv}", &key, &val)) {
+                    if (g_strcmp0(key, "Percentage") == 0) {
+                        has_battery = TRUE;
+                        battery_pct = g_variant_get_byte(val);
+                    }
+                    g_variant_unref(val);
+                }
             }
             g_variant_unref(props_dict);
+        }
+
+        if (created_dev && has_battery) {
+            created_dev->has_battery = TRUE;
+            created_dev->battery_percentage = battery_pct;
         }
         g_variant_unref(ifaces_dict);
     }
@@ -416,6 +441,35 @@ gboolean bt_device_disconnect(GDBusConnection *conn, const char *device_path, ch
         BLUEZ_IFACE_DEVICE,
         "Disconnect",
         NULL,
+        NULL,
+        G_DBUS_CALL_FLAGS_NONE,
+        5000,
+        NULL,
+        &error
+    );
+
+    if (!result) {
+        if (error) {
+            if (error_msg) *error_msg = g_strdup(error->message);
+            g_error_free(error);
+        }
+        return FALSE;
+    }
+    g_variant_unref(result);
+    return TRUE;
+}
+
+gboolean bt_adapter_remove_device(GDBusConnection *conn, const char *adapter_path, const char *device_path, char **error_msg) {
+    if (!conn || !adapter_path || !device_path) return FALSE;
+
+    GError *error = NULL;
+    GVariant *result = g_dbus_connection_call_sync(
+        conn,
+        BLUEZ_BUS_NAME,
+        adapter_path,
+        BLUEZ_IFACE_ADAPTER,
+        "RemoveDevice",
+        g_variant_new("(o)", device_path),
         NULL,
         G_DBUS_CALL_FLAGS_NONE,
         5000,

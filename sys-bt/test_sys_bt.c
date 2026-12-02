@@ -3,6 +3,7 @@
  */
 
 #include "sys_bt.h"
+#include <gtk/gtk.h>
 #include <assert.h>
 
 static int tests_run = 0;
@@ -108,6 +109,109 @@ static void test_polybar_formatting(void) {
     TEST_ASSERT(ret == 0, "cmd_polybar executes cleanly and returns 0");
 }
 
+static void test_gui_helpers(void) {
+    printf("[*] Running test_gui_helpers...\n");
+
+    TEST_ASSERT(g_strcmp0(bt_gui_device_icon_glyph("audio-headset"), "󰋋") == 0,
+                "Headset icon glyph mapped correctly");
+    TEST_ASSERT(g_strcmp0(bt_gui_device_icon_glyph("input-mouse"), "󰍽") == 0,
+                "Mouse icon glyph mapped correctly");
+    TEST_ASSERT(g_strcmp0(bt_gui_device_icon_glyph("input-keyboard"), "󰌌") == 0,
+                "Keyboard icon glyph mapped correctly");
+    TEST_ASSERT(g_strcmp0(bt_gui_device_icon_glyph("phone"), "󰏲") == 0,
+                "Phone icon glyph mapped correctly");
+    TEST_ASSERT(g_strcmp0(bt_gui_device_icon_glyph(NULL), "󰂯") == 0,
+                "Generic fallback icon glyph mapped correctly");
+
+    BtDevice d_conn = { .alias = "Headset", .address = "11:22:33:44:55:66", .paired = TRUE, .connected = TRUE };
+    BtDevice d_pair = { .alias = "Keyboard", .address = "AA:BB:CC:DD:EE:FF", .paired = TRUE, .connected = FALSE };
+    BtDevice d_disc = { .alias = "Mouse", .address = "22:33:44:55:66:77", .paired = FALSE, .connected = FALSE };
+
+    TEST_ASSERT(bt_gui_compare_devices(&d_conn, &d_pair) < 0,
+                "Connected device sorts before paired device");
+    TEST_ASSERT(bt_gui_compare_devices(&d_pair, &d_disc) < 0,
+                "Paired device sorts before discovered device");
+    TEST_ASSERT(bt_gui_compare_devices(&d_conn, &d_disc) < 0,
+                "Connected device sorts before discovered device");
+
+    char *pid_path = bt_gui_get_pid_file_path();
+    TEST_ASSERT(pid_path != NULL && g_str_has_suffix(pid_path, "sys_bt_ui.pid"),
+                "GUI PID file path resolves to sys_bt_ui.pid");
+    g_free(pid_path);
+}
+
+static BtDevice *make_mock_device(const char *path, const char *addr, const char *name,
+                                  const char *icon, gboolean paired, gboolean connected,
+                                  gboolean has_bat, guint8 bat_pct, gboolean has_rssi, gint16 rssi) {
+    BtDevice *dev = g_new0(BtDevice, 1);
+    dev->path = g_strdup(path);
+    dev->address = g_strdup(addr);
+    dev->name = g_strdup(name);
+    dev->alias = g_strdup(name);
+    dev->icon = g_strdup(icon);
+    dev->paired = paired;
+    dev->connected = connected;
+    dev->trusted = paired;
+    dev->has_battery = has_bat;
+    dev->battery_percentage = bat_pct;
+    dev->has_rssi = has_rssi;
+    dev->rssi = rssi;
+    return dev;
+}
+
+static void test_gui_headless_lifecycle(void) {
+    printf("[*] Running test_gui_headless_lifecycle...\n");
+    gboolean gtk_ok = gtk_init_check(NULL, NULL);
+    TEST_ASSERT(gtk_ok == TRUE, "GTK3 initializes headlessly under Xvfb");
+    if (!gtk_ok) return;
+
+    BtGuiApp *app = bt_gui_app_new(NULL, TRUE);
+    TEST_ASSERT(app != NULL, "bt_gui_app_new creates Dusk Horizon GTK window");
+
+    int w = 0, h = 0;
+    bt_gui_app_get_window_size(app, &w, &h);
+    TEST_ASSERT(w == 440 && h == 500, "GUI window defaults to 440x500");
+
+    BtSystemState *mock = bt_system_state_new();
+    mock->has_adapter = TRUE;
+    mock->rfkill_blocked = FALSE;
+    mock->adapter.path = g_strdup("/org/bluez/hci0");
+    mock->adapter.name = g_strdup("hci0");
+    mock->adapter.powered = TRUE;
+    mock->connected_count = 1;
+
+    mock->devices = g_list_append(mock->devices,
+        make_mock_device("/org/bluez/hci0/dev_3", "33:33:33:33:33:33", "Nearby Mouse",
+                         "input-mouse", FALSE, FALSE, FALSE, 0, TRUE, -68));
+    mock->devices = g_list_append(mock->devices,
+        make_mock_device("/org/bluez/hci0/dev_2", "22:22:22:22:22:22", "Keychron K2",
+                         "input-keyboard", TRUE, FALSE, FALSE, 0, FALSE, 0));
+    mock->devices = g_list_append(mock->devices,
+        make_mock_device("/org/bluez/hci0/dev_1", "11:11:11:11:11:11", "WH-1000XM4",
+                         "audio-headset", TRUE, TRUE, TRUE, 85, FALSE, 0));
+
+    bt_gui_app_set_state_for_test(app, mock);
+    while (gtk_events_pending()) {
+        gtk_main_iteration();
+    }
+    TEST_ASSERT(bt_gui_app_get_row_count(app) == 3,
+                "GUI populates all 3 sorted device cards (Connected/Paired/Discovered)");
+
+    mock->adapter.powered = FALSE;
+    bt_gui_app_refresh_ui(app);
+    while (gtk_events_pending()) {
+        gtk_main_iteration();
+    }
+    TEST_ASSERT(bt_gui_app_get_row_count(app) == 1,
+                "GUI shows empty-state card when Bluetooth is powered off");
+
+    bt_gui_app_destroy(app);
+    while (gtk_events_pending()) {
+        gtk_main_iteration();
+    }
+    TEST_ASSERT(TRUE, "bt_gui_app_destroy cleans up GTK widgets and state safely");
+}
+
 int main(void) {
     printf("========================================\n");
     printf("  sys-bt Test Suite Execution\n");
@@ -118,6 +222,8 @@ int main(void) {
     test_dbus_bluez_query();
     test_state_file_io();
     test_polybar_formatting();
+    test_gui_helpers();
+    test_gui_headless_lifecycle();
 
     printf("========================================\n");
     printf("  Results: %d/%d tests passed (%s)\n",

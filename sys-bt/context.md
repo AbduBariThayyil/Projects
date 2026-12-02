@@ -6,15 +6,18 @@
 ## Architecture & Technology
 - **Language**: C (C11 standard, compiled with `-O2 -Wall -Wextra -Wpedantic`).
 - **D-Bus Integration**: Native GLib / GIO D-Bus (`gio-2.0`, `glib-2.0`) communicating with BlueZ (`org.bluez`).
+- **Native GTK3 / Cairo GUI**: `bt_gui.c` (`gtk+-3.0`, Cairo) providing a Dusk Horizon (`#181a2c` 0.95 alpha, `#23243b` device cards, `#f7b277` 1.5px border, `#8dd39e` connected/battery indicators, `#eb6f7c` error/disconnect states, JetBrainsMono Nerd Font) control panel (`sys-bt gui` / `sys-bt-ui` symlink) with zero-polling live BlueZ signal updates (`Adapter1`, `Device1`, `Battery1`, `ObjectManager`), async device actions, single-instance PID toggle (`$XDG_RUNTIME_DIR/sys_bt_ui.pid`), and automatic `StopDiscovery` on close.
 - **Zero-Polling Event Loop**: 100% `GMainLoop` epoll wait with zero CPU wakeups during idle.
 - **RFKill Management**: Fine-grained hardware soft-blocking targeting HCI kernel interfaces (`hci*`) to avoid ACPI USB power rail thrashing on Toshiba laptops.
 - **Desktop Notifications**: Native asynchronous desktop notifications via `sys-notif` (`notify-send`).
-- **System Integration**: Systemd user daemon (`sys-bt.service`), Polybar module (`sys-bt polybar`), Rofi interactive connection menu (`sys-bt menu`), and BSPWM `sys-control --bluetooth`.
+- **System Integration**: Systemd user daemon (`sys-bt.service`), Polybar module (`sys-bt polybar`), native GTK3 control panel (`sys-bt gui` / `sys-bt-ui`), Rofi interactive connection menu (`sys-bt menu`), and BSPWM `sys-control --bluetooth`.
 
 ## Binary Target & Service
 - Binary: `/home/vibecoder/.local/bin/sys-bt`
+- GUI Symlink: `/home/vibecoder/.local/bin/sys-bt-ui` -> `sys-bt`
 - Service: `~/.config/systemd/user/sys-bt.service`
 - State File: `/run/user/1000/sys-bt.json`
+- GUI PID File: `$XDG_RUNTIME_DIR/sys_bt_ui.pid`
 
 ## CLI Subcommands
 ```bash
@@ -28,7 +31,9 @@ sys-bt status                        # Display human-readable status table
 sys-bt status --json                 # Output structured JSON status
 sys-bt polybar                       # Formatted status glyph/color string for Polybar (<2ms execution)
 
-# Interactive Menu
+# Interactive UI / Menu
+sys-bt gui                           # Launch/toggle native GTK3/Cairo Dusk Horizon control panel
+sys-bt-ui                            # Direct symlink alias for sys-bt gui
 sys-bt menu                          # 1-click Rofi connection/pairing and discovery menu
 
 # Daemon Execution
@@ -56,7 +61,7 @@ sys-bt daemon -t <seconds>           # Run daemon with custom inactivity timeout
 ## Build & Test
 ```bash
 cd /home/vibecoder/Projects/sys-bt
-make clean && make      # Strict build
-make test               # Run 18-point unit & integration test suite
-make install            # Install binary to ~/.local/bin/sys-bt
+make clean && make      # Strict build (-O2 -Wall -Wextra -Wpedantic)
+make test               # Run full unit & headless GTK3 (xvfb-run) test suite
+make install            # Install binary to ~/.local/bin/sys-bt and symlink sys-bt-ui
 ```
