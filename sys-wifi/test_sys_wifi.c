@@ -272,19 +272,52 @@ static void test_error_formatting_and_radio_abort(void) {
     g_free(summary);
 
     app_state.radio_generation = 2;
+    app_state.action_generation = 4;
     app_state.radio_enabled = TRUE;
-    ActionCtx *ctx = action_ctx_new("MyNet", "Connected", "Connect", FALSE);
+    ActionCtx *ctx = action_ctx_new("MyNet", "Connected", "Connect", "uuid-1", FALSE, TRUE, FALSE);
     assert(is_aborted_by_radio_off(ctx, raw) == FALSE);
 
+    /* Superseded by clicking another Wi-Fi */
+    app_state.action_generation = 5;
+    assert(is_aborted_by_radio_off(ctx, raw) == TRUE);
+
     /* Simulating radio toggled OFF while activation was in flight */
+    app_state.action_generation = 4;
     app_state.radio_generation = 3;
     app_state.radio_enabled = FALSE;
     assert(is_aborted_by_radio_off(ctx, raw) == TRUE);
+    action_ctx_free(ctx);
 
-    g_free(ctx->ssid);
-    g_free(ctx->success_verb);
-    g_free(ctx->fail_verb);
-    g_free(ctx);
+    /* Stale WPA profile vs Open AP profile matching (e.g. realme C11 2021 vs realme C11 2021 1) */
+    const char *profiles_raw =
+        "connection.id:realme C11 2021 1\n"
+        "connection.uuid:uuid-open\n"
+        "802-11-wireless.ssid:realme C11 2021\n"
+        "\n"
+        "connection.id:realme C11 2021\n"
+        "connection.uuid:uuid-wpa\n"
+        "802-11-wireless.ssid:realme C11 2021\n"
+        "802-11-wireless-security.key-mgmt:wpa-psk\n";
+    GPtrArray *profiles = parse_wifi_profiles_detail(profiles_raw);
+    assert(profiles && profiles->len == 2);
+
+    GHashTable *saved = parse_saved_connections_output(
+        "realme C11 2021:802-11-wireless\n"
+        "realme C11 2021 1:802-11-wireless\n"
+    );
+    GPtrArray *nets = parse_wifi_list_output_with_profiles(
+        "*:realme C11 2021:79::▂▄▆_\n", saved, profiles, "realme C11 2021 1"
+    );
+    assert(nets && nets->len == 1);
+    WifiNetwork *n = g_ptr_array_index(nets, 0);
+    assert(n->is_open == TRUE);
+    assert(n->is_saved == TRUE);
+    assert(g_strcmp0(n->matched_uuid, "uuid-open") == 0);
+    assert(g_strcmp0(n->matched_conn_id, "realme C11 2021 1") == 0);
+
+    g_ptr_array_free(nets, TRUE);
+    g_hash_table_destroy(saved);
+    g_ptr_array_free(profiles, TRUE);
     printf("[TEST] test_error_formatting_and_radio_abort PASSED.\n");
 }
 

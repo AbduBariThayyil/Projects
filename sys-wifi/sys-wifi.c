@@ -30,6 +30,13 @@
  * Data Models
  * ------------------------------------------------------------------------- */
 typedef struct {
+    char *conn_id;
+    char *uuid;
+    char *ssid;
+    gboolean is_open;
+} WifiProfile;
+
+typedef struct {
     char *ssid;
     int signal;
     char *security;
@@ -37,6 +44,9 @@ typedef struct {
     gboolean in_use;
     gboolean is_saved;
     gboolean is_open;
+    gboolean has_incompatible_saved;
+    char *matched_uuid;
+    char *matched_conn_id;
 } WifiNetwork;
 
 typedef struct {
@@ -74,13 +84,19 @@ typedef struct {
     gboolean radio_enabled;
     gboolean ignore_switch_signal;
     gboolean is_busy;
+    gboolean action_in_flight;
+    char *connecting_ssid;
 
     char *expanded_ssid;
     char *pending_pw_ssid;
 
     GCancellable *cancellable;
+    GCancellable *action_cancellable;
     guint refresh_generation;
     guint radio_generation;
+    guint action_generation;
+    guint radio_rescan_timer_id;
+    gint64 feedback_sticky_until_us;
 
     guint grab_retry_count;
     guint grab_timer_id;
@@ -115,6 +131,15 @@ static gboolean security_is_open(const char *security) {
     return FALSE;
 }
 
+static void wifi_profile_free(gpointer data) {
+    WifiProfile *p = (WifiProfile *)data;
+    if (!p) return;
+    g_free(p->conn_id);
+    g_free(p->uuid);
+    g_free(p->ssid);
+    g_free(p);
+}
+
 static WifiNetwork *wifi_network_new(const char *ssid, int signal, const char *security,
                                      const char *bars, gboolean in_use, gboolean is_saved) {
     WifiNetwork *net = g_new0(WifiNetwork, 1);
@@ -134,6 +159,8 @@ static void wifi_network_free(gpointer data) {
     g_free(net->ssid);
     g_free(net->security);
     g_free(net->bars);
+    g_free(net->matched_uuid);
+    g_free(net->matched_conn_id);
     g_free(net);
 }
 
@@ -219,7 +246,118 @@ static GHashTable *parse_saved_connections_output(const char *output) {
     return saved;
 }
 
-static GPtrArray *parse_wifi_list_output(const char *output, GHashTable *saved_ssids) {
+static GPtrArray *parse_saved_wifi_uuids(const char *output) {
+    GPtrArray *uuids = g_ptr_array_new_with_free_func(g_free);
+    if (!output || !*output) return uuids;
+
+    char **lines = g_strsplit(output, "\n", -1);
+    for (int i = 0; lines[i]; i++) {
+        int count = 0;
+        char **fields = split_nmcli_terse_line(lines[i], &count);
+        if (!fields) continue;
+        if (count >= 3 && strcmp(fields[1], "802-11-wireless") == 0 && fields[2][0] != '\0') {
+            g_ptr_array_add(uuids, g_strdup(fields[2]));
+        }
+        g_strfreev(fields);
+    }
+    g_strfreev(lines);
+    return uuids;
+}
+
+static GPtrArray *parse_wifi_profiles_detail(const char *output) {
+    GPtrArray *profiles = g_ptr_array_new_with_free_func(wifi_profile_free);
+    if (!output || !*output) return profiles;
+
+    WifiProfile *cur = NULL;
+    char **lines = g_strsplit(output, "\n", -1);
+    for (int i = 0; ; i++) {
+        const char *line = lines[i];
+        int count = 0;
+        char **fields = line ? split_nmcli_terse_line(line, &count) : NULL;
+        gboolean is_sep = (!line || !fields || (count >= 2 && strcmp(fields[0], "connection.id") == 0));
+
+        if (is_sep && cur) {
+            if (cur->uuid && *cur->uuid && (cur->ssid || cur->conn_id)) {
+                if (!cur->ssid || !*cur->ssid) {
+                    g_free(cur->ssid);
+                    cur->ssid = g_strdup(cur->conn_id);
+                }
+                g_ptr_array_add(profiles, cur);
+            } else {
+                wifi_profile_free(cur);
+            }
+            cur = NULL;
+        }
+
+        if (!line) {
+            if (fields) g_strfreev(fields);
+            break;
+        }
+
+        if (fields && count >= 2) {
+            const char *k = fields[0];
+            const char *v = fields[1];
+            if (strcmp(k, "connection.id") == 0) {
+                cur = g_new0(WifiProfile, 1);
+                cur->is_open = TRUE;
+                cur->conn_id = g_strdup(v);
+            } else if (cur) {
+                if (strcmp(k, "connection.uuid") == 0) {
+                    g_free(cur->uuid);
+                    cur->uuid = g_strdup(v);
+                } else if (strcmp(k, "802-11-wireless.ssid") == 0) {
+                    g_free(cur->ssid);
+                    cur->ssid = g_strdup(v);
+                } else if (strcmp(k, "802-11-wireless-security.key-mgmt") == 0) {
+                    cur->is_open = (*v == '\0' || strcmp(v, "none") == 0);
+                }
+            }
+        }
+        if (fields) g_strfreev(fields);
+    }
+    g_strfreev(lines);
+    return profiles;
+}
+
+static const WifiProfile *match_wifi_profile_for_network(const GPtrArray *profiles,
+                                                         const char *ssid,
+                                                         gboolean is_open,
+                                                         const char *active_conn_id,
+                                                         gboolean *out_has_incompatible) {
+    if (out_has_incompatible) *out_has_incompatible = FALSE;
+    if (!profiles || !ssid || !*ssid) return NULL;
+
+    const WifiProfile *compatible = NULL;
+    gboolean found_incompatible = FALSE;
+
+    for (guint i = 0; i < profiles->len; i++) {
+        const WifiProfile *p = g_ptr_array_index(profiles, i);
+        gboolean ssid_match = (p->ssid && strcmp(p->ssid, ssid) == 0);
+        gboolean id_match = (p->conn_id && strcmp(p->conn_id, ssid) == 0);
+        if (!ssid_match && !id_match) continue;
+
+        if (p->is_open == is_open) {
+            if (active_conn_id && p->conn_id && strcmp(p->conn_id, active_conn_id) == 0) {
+                return p;
+            }
+            if (!compatible || ssid_match) {
+                compatible = p;
+            }
+        } else {
+            found_incompatible = TRUE;
+        }
+    }
+
+    if (out_has_incompatible) {
+        *out_has_incompatible = (!compatible && found_incompatible);
+    }
+    return compatible;
+}
+
+static GPtrArray *parse_wifi_list_output_with_profiles(const char *output,
+                                                        GHashTable *saved_ssids,
+                                                        const GPtrArray *profiles,
+                                                        const char *active_conn_id) {
     GPtrArray *list = g_ptr_array_new_with_free_func(wifi_network_free);
     if (!output || !*output) return list;
 
@@ -240,6 +378,7 @@ static GPtrArray *parse_wifi_list_output(const char *output, GHashTable *saved_s
 
             signal = CLAMP(signal, 0, 100);
             gboolean in_use = (strchr(in_use_str, '*') != NULL);
+            gboolean is_open = security_is_open(security);
             gboolean is_saved = (saved_ssids && g_hash_table_contains(saved_ssids, ssid));
 
             WifiNetwork *existing = g_hash_table_lookup(seen, ssid);
@@ -255,7 +394,7 @@ static GPtrArray *parse_wifi_list_output(const char *output, GHashTable *saved_s
                     if (security && *security) {
                         g_free(existing->security);
                         existing->security = g_strdup(security);
-                        existing->is_open = security_is_open(security);
+                        existing->is_open = is_open;
                     }
                 }
             } else {
@@ -267,11 +406,39 @@ static GPtrArray *parse_wifi_list_output(const char *output, GHashTable *saved_s
         g_strfreev(fields);
     }
 
+    if (profiles) {
+        for (guint i = 0; i < list->len; i++) {
+            WifiNetwork *net = g_ptr_array_index(list, i);
+            gboolean has_incomp = FALSE;
+            const WifiProfile *p = match_wifi_profile_for_network(
+                profiles, net->ssid, net->is_open,
+                net->in_use ? active_conn_id : NULL, &has_incomp
+            );
+            net->has_incompatible_saved = has_incomp;
+            if (p) {
+                net->is_saved = TRUE;
+                g_free(net->matched_uuid);
+                net->matched_uuid = g_strdup(p->uuid);
+                g_free(net->matched_conn_id);
+                net->matched_conn_id = g_strdup(p->conn_id);
+            } else if (has_incomp) {
+                /* Stale saved profile has mismatched security (e.g. saved WPA2 vs open AP) */
+                net->is_saved = FALSE;
+            }
+        }
+    }
+
     g_strfreev(lines);
     g_hash_table_destroy(seen);
     sort_wifi_networks(list);
     return list;
 }
+
+#ifdef SYS_WIFI_TEST
+static GPtrArray *parse_wifi_list_output(const char *output, GHashTable *saved_ssids) {
+    return parse_wifi_list_output_with_profiles(output, saved_ssids, NULL, NULL);
+}
+#endif
 
 static void parse_dev_show_output(const char *output, NmcliDeviceInfo *out) {
     nmcli_device_info_clear(out);
@@ -471,7 +638,8 @@ static void on_nmcli_communicate_done(GObject *source, GAsyncResult *res, gpoint
     g_free(call);
 }
 
-static void run_nmcli_async(const char * const *argv, NmcliDoneCb cb, gpointer user_data) {
+static void run_nmcli_async_with_cancel(const char * const *argv, GCancellable *cancellable,
+                                        NmcliDoneCb cb, gpointer user_data) {
     GError *err = NULL;
     GSubprocess *proc = g_subprocess_newv(
         argv,
@@ -490,9 +658,14 @@ static void run_nmcli_async(const char * const *argv, NmcliDoneCb cb, gpointer u
     call->cb = cb;
     call->user_data = user_data;
     g_subprocess_communicate_utf8_async(
-        proc, NULL, app_state.cancellable, on_nmcli_communicate_done, call
+        proc, NULL, cancellable ? cancellable : app_state.cancellable,
+        on_nmcli_communicate_done, call
     );
     g_object_unref(proc);
+}
+
+static void run_nmcli_async(const char * const *argv, NmcliDoneCb cb, gpointer user_data) {
+    run_nmcli_async_with_cancel(argv, app_state.cancellable, cb, user_data);
 }
 
 /* -------------------------------------------------------------------------
@@ -504,8 +677,19 @@ typedef struct {
     gboolean radio_enabled;
     NmcliDeviceInfo dev_info;
     GHashTable *saved_ssids;
+    GPtrArray *saved_profiles;
     char *wifi_list_raw;
 } RefreshBatch;
+
+static gboolean radio_post_enable_rescan_cb(gpointer user_data) {
+    (void)user_data;
+    app_state.radio_rescan_timer_id = 0;
+    if (!is_quitting && app_state.radio_enabled && !app_state.action_in_flight &&
+        (!app_state.networks || app_state.networks->len == 0)) {
+        refresh_wifi_state(TRUE);
+    }
+    return G_SOURCE_REMOVE;
+}
 
 static void refresh_batch_maybe_finish(RefreshBatch *batch) {
     if (batch->pending > 0) return;
@@ -520,7 +704,12 @@ static void refresh_batch_maybe_finish(RefreshBatch *batch) {
             g_ptr_array_free(app_state.networks, TRUE);
         }
         if (batch->radio_enabled) {
-            app_state.networks = parse_wifi_list_output(batch->wifi_list_raw, batch->saved_ssids);
+            app_state.networks = parse_wifi_list_output_with_profiles(
+                batch->wifi_list_raw,
+                batch->saved_ssids,
+                batch->saved_profiles,
+                app_state.dev_info.connection
+            );
         } else {
             app_state.networks = g_ptr_array_new_with_free_func(wifi_network_free);
         }
@@ -528,14 +717,24 @@ static void refresh_batch_maybe_finish(RefreshBatch *batch) {
         app_state.is_busy = FALSE;
         update_header_ui();
         rebuild_network_list();
-        if (!app_state.pending_pw_ssid) {
+
+        gint64 now_us = g_get_monotonic_time();
+        if (!app_state.action_in_flight &&
+            !app_state.pending_pw_ssid &&
+            now_us >= app_state.feedback_sticky_until_us) {
             clear_feedback();
+        }
+
+        if (batch->radio_enabled && app_state.networks->len == 0 &&
+            app_state.radio_rescan_timer_id == 0) {
+            app_state.radio_rescan_timer_id = g_timeout_add(800, radio_post_enable_rescan_cb, NULL);
         }
     } else {
         nmcli_device_info_clear(&batch->dev_info);
     }
 
     if (batch->saved_ssids) g_hash_table_destroy(batch->saved_ssids);
+    if (batch->saved_profiles) g_ptr_array_free(batch->saved_profiles, TRUE);
     g_free(batch->wifi_list_raw);
     g_free(batch);
 }
@@ -560,11 +759,44 @@ static void on_dev_query_done(gboolean success, const char *stdout_str,
     refresh_batch_maybe_finish(batch);
 }
 
+static void on_profiles_detail_done(gboolean success, const char *stdout_str,
+                                    const char *stderr_str, gpointer user_data) {
+    (void)stderr_str;
+    RefreshBatch *batch = (RefreshBatch *)user_data;
+    if (success && stdout_str && *stdout_str) {
+        batch->saved_profiles = parse_wifi_profiles_detail(stdout_str);
+    }
+    batch->pending--;
+    refresh_batch_maybe_finish(batch);
+}
+
 static void on_saved_query_done(gboolean success, const char *stdout_str,
                                 const char *stderr_str, gpointer user_data) {
     (void)stderr_str;
     RefreshBatch *batch = (RefreshBatch *)user_data;
-    batch->saved_ssids = parse_saved_connections_output(success ? stdout_str : "");
+    const char *raw = success ? stdout_str : "";
+    batch->saved_ssids = parse_saved_connections_output(raw);
+
+    GPtrArray *uuids = parse_saved_wifi_uuids(raw);
+    if (uuids && uuids->len > 0 && !is_quitting) {
+        const char **argv = g_new0(const char *, 6 + uuids->len + 1);
+        argv[0] = "nmcli";
+        argv[1] = "-t";
+        argv[2] = "-f";
+        argv[3] = "connection.id,connection.uuid,802-11-wireless.ssid,802-11-wireless-security.key-mgmt";
+        argv[4] = "connection";
+        argv[5] = "show";
+        for (guint i = 0; i < uuids->len; i++) {
+            argv[6 + i] = g_ptr_array_index(uuids, i);
+        }
+        argv[6 + uuids->len] = NULL;
+        run_nmcli_async(argv, on_profiles_detail_done, batch);
+        g_free(argv);
+        g_ptr_array_free(uuids, TRUE);
+        return;
+    }
+
+    if (uuids) g_ptr_array_free(uuids, TRUE);
     batch->pending--;
     refresh_batch_maybe_finish(batch);
 }
@@ -586,7 +818,7 @@ static void refresh_wifi_state(gboolean rescan) {
     if (app_state.rescan_btn) {
         gtk_widget_set_sensitive(app_state.rescan_btn, FALSE);
     }
-    if (rescan) {
+    if (rescan && !app_state.action_in_flight) {
         set_feedback("Scanning Wi-Fi networks...", "feedback-busy");
     }
 
@@ -601,7 +833,7 @@ static void refresh_wifi_state(gboolean rescan) {
         "dev", "show", NULL
     };
     const char *argv_saved[] = {
-        "nmcli", "-t", "-f", "NAME,TYPE", "connection", "show", NULL
+        "nmcli", "-t", "-f", "NAME,TYPE,UUID", "connection", "show", NULL
     };
     const char *argv_list[] = {
         "nmcli", "-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY,BARS",
@@ -621,9 +853,21 @@ typedef struct {
     char *ssid;
     char *success_verb;
     char *fail_verb;
+    char *target_uuid;
     gboolean was_password_attempt;
+    gboolean is_connect_action;
+    gboolean target_is_open;
     guint radio_gen;
+    guint action_gen;
 } ActionCtx;
+
+static void reset_action_cancellable(void) {
+    if (app_state.action_cancellable) {
+        g_cancellable_cancel(app_state.action_cancellable);
+        g_object_unref(app_state.action_cancellable);
+    }
+    app_state.action_cancellable = g_cancellable_new();
+}
 
 static char *format_nmcli_error_summary(const char *raw_err) {
     if (!raw_err || *raw_err == '\0') {
@@ -650,6 +894,9 @@ static gboolean is_aborted_by_radio_off(const ActionCtx *ctx, const char *raw_er
     if (ctx->radio_gen != app_state.radio_generation || !app_state.radio_enabled) {
         return TRUE;
     }
+    if (ctx->action_gen != app_state.action_generation) {
+        return TRUE;
+    }
     if (raw_err && strstr(raw_err, "base network connection was interrupted") != NULL &&
         !app_state.radio_enabled) {
         return TRUE;
@@ -657,10 +904,35 @@ static gboolean is_aborted_by_radio_off(const ActionCtx *ctx, const char *raw_er
     return FALSE;
 }
 
+static gboolean is_auth_failure_error(const char *err) {
+    if (!err) return FALSE;
+    return (strstr(err, "Secrets were required") != NULL ||
+            strstr(err, "No secrets") != NULL ||
+            strstr(err, "802-11-wireless-security") != NULL ||
+            strstr(err, "wrong password") != NULL ||
+            strstr(err, "Wrong password") != NULL ||
+            strstr(err, "password") != NULL);
+}
+
+static void action_ctx_free(ActionCtx *ctx) {
+    if (!ctx) return;
+    g_free(ctx->ssid);
+    g_free(ctx->success_verb);
+    g_free(ctx->fail_verb);
+    g_free(ctx->target_uuid);
+    g_free(ctx);
+}
+
 static void on_wifi_action_done(gboolean success, const char *stdout_str,
                                 const char *stderr_str, gpointer user_data) {
     ActionCtx *ctx = (ActionCtx *)user_data;
-    if (!is_quitting) {
+    gboolean superseded = (ctx->action_gen != app_state.action_generation);
+
+    if (!is_quitting && !superseded) {
+        app_state.action_in_flight = FALSE;
+        g_free(app_state.connecting_ssid);
+        app_state.connecting_ssid = NULL;
+
         if (success) {
             g_free(app_state.pending_pw_ssid);
             app_state.pending_pw_ssid = NULL;
@@ -668,6 +940,7 @@ static void on_wifi_action_done(gboolean success, const char *stdout_str,
             app_state.expanded_ssid = NULL;
 
             char *msg = g_strdup_printf("%s: %s", ctx->success_verb, ctx->ssid);
+            app_state.feedback_sticky_until_us = g_get_monotonic_time() + 3500000;
             set_feedback(msg, "feedback-ok");
             send_desktop_notif("Wi-Fi", msg, "normal");
             g_free(msg);
@@ -675,15 +948,18 @@ static void on_wifi_action_done(gboolean success, const char *stdout_str,
         } else {
             const char *detail = (stderr_str && *stderr_str) ? stderr_str : stdout_str;
             if (is_aborted_by_radio_off(ctx, detail)) {
-                set_feedback("Wi-Fi disabled", "feedback-busy");
+                app_state.feedback_sticky_until_us = g_get_monotonic_time() + 2500000;
+                set_feedback(app_state.radio_enabled ? "Switching network..." : "Wi-Fi disabled", "feedback-busy");
                 refresh_wifi_state(FALSE);
             } else {
                 char *clean_err = format_nmcli_error_summary(detail);
                 char *msg = g_strdup_printf("%s failed: %s", ctx->fail_verb, clean_err);
+                app_state.feedback_sticky_until_us = g_get_monotonic_time() + 5000000;
                 set_feedback(msg, "feedback-err");
                 send_desktop_notif("Wi-Fi Error", msg, "critical");
 
-                if (ctx->was_password_attempt) {
+                if (ctx->was_password_attempt ||
+                    (ctx->is_connect_action && !ctx->target_is_open && is_auth_failure_error(clean_err))) {
                     g_free(app_state.pending_pw_ssid);
                     app_state.pending_pw_ssid = g_strdup(ctx->ssid);
                 }
@@ -693,72 +969,169 @@ static void on_wifi_action_done(gboolean success, const char *stdout_str,
             }
         }
     }
-    g_free(ctx->ssid);
-    g_free(ctx->success_verb);
-    g_free(ctx->fail_verb);
-    g_free(ctx);
+    action_ctx_free(ctx);
 }
 
 static ActionCtx *action_ctx_new(const char *ssid, const char *success_verb,
-                                 const char *fail_verb, gboolean pw_attempt) {
+                                 const char *fail_verb, const char *target_uuid,
+                                 gboolean pw_attempt, gboolean is_connect,
+                                 gboolean is_open) {
     ActionCtx *ctx = g_new0(ActionCtx, 1);
     ctx->ssid = g_strdup(ssid ? ssid : "");
     ctx->success_verb = g_strdup(success_verb ? success_verb : "Done");
     ctx->fail_verb = g_strdup(fail_verb ? fail_verb : "Action");
+    ctx->target_uuid = target_uuid ? g_strdup(target_uuid) : NULL;
     ctx->was_password_attempt = pw_attempt;
+    ctx->is_connect_action = is_connect;
+    ctx->target_is_open = is_open;
     ctx->radio_gen = app_state.radio_generation;
+    ctx->action_gen = app_state.action_generation;
     return ctx;
 }
 
-static void action_connect_saved(const char *ssid) {
-    char *msg = g_strdup_printf("Connecting to %s...", ssid);
-    set_feedback(msg, "feedback-busy");
-    g_free(msg);
-    const char *argv[] = {"nmcli", "con", "up", "id", ssid, NULL};
-    run_nmcli_async(argv, on_wifi_action_done,
-                    action_ctx_new(ssid, "Connected", "Connect", FALSE));
+static gboolean begin_wifi_action(const char *ssid, const char *banner_msg) {
+    if (app_state.action_in_flight && ssid && app_state.connecting_ssid &&
+        strcmp(app_state.connecting_ssid, ssid) == 0) {
+        return FALSE;
+    }
+    reset_action_cancellable();
+    app_state.action_generation++;
+    app_state.action_in_flight = TRUE;
+    g_free(app_state.connecting_ssid);
+    app_state.connecting_ssid = g_strdup(ssid ? ssid : "");
+    app_state.feedback_sticky_until_us = g_get_monotonic_time() + 20000000;
+    set_feedback(banner_msg, "feedback-busy");
+    return TRUE;
 }
 
-static void action_connect_open(const char *ssid) {
-    char *msg = g_strdup_printf("Connecting to %s...", ssid);
-    set_feedback(msg, "feedback-busy");
+static void action_connect_saved(const WifiNetwork *net) {
+    if (!net || !net->ssid) return;
+    char *msg = g_strdup_printf("Connecting to %s...", net->ssid);
+    if (!begin_wifi_action(net->ssid, msg)) {
+        g_free(msg);
+        return;
+    }
     g_free(msg);
-    const char *argv[] = {"nmcli", "dev", "wifi", "connect", ssid, NULL};
-    run_nmcli_async(argv, on_wifi_action_done,
-                    action_ctx_new(ssid, "Connected", "Connect", FALSE));
+
+    ActionCtx *ctx = action_ctx_new(
+        net->ssid, "Connected", "Connect", net->matched_uuid,
+        FALSE, TRUE, net->is_open
+    );
+    if (net->matched_uuid && *net->matched_uuid) {
+        const char *argv[] = {"nmcli", "--wait", "20", "con", "up", "uuid", net->matched_uuid, NULL};
+        run_nmcli_async_with_cancel(argv, app_state.action_cancellable, on_wifi_action_done, ctx);
+    } else {
+        const char *argv[] = {"nmcli", "--wait", "20", "con", "up", "id", net->ssid, NULL};
+        run_nmcli_async_with_cancel(argv, app_state.action_cancellable, on_wifi_action_done, ctx);
+    }
 }
 
-static void action_connect_with_password(const char *ssid, const char *password) {
+static void action_connect_open(const WifiNetwork *net) {
+    if (!net || !net->ssid) return;
+    char *msg = g_strdup_printf("Connecting to %s...", net->ssid);
+    if (!begin_wifi_action(net->ssid, msg)) {
+        g_free(msg);
+        return;
+    }
+    g_free(msg);
+
+    ActionCtx *ctx = action_ctx_new(
+        net->ssid, "Connected", "Connect", net->matched_uuid,
+        FALSE, TRUE, TRUE
+    );
+    const char *argv[] = {"nmcli", "--wait", "20", "dev", "wifi", "connect", net->ssid, NULL};
+    run_nmcli_async_with_cancel(argv, app_state.action_cancellable, on_wifi_action_done, ctx);
+}
+
+static void on_pw_modify_done(gboolean success, const char *stdout_str,
+                              const char *stderr_str, gpointer user_data) {
+    ActionCtx *ctx = (ActionCtx *)user_data;
+    if (is_quitting || ctx->action_gen != app_state.action_generation) {
+        action_ctx_free(ctx);
+        return;
+    }
+    if (!success) {
+        on_wifi_action_done(FALSE, stdout_str, stderr_str, ctx);
+        return;
+    }
+    const char *argv[] = {"nmcli", "--wait", "20", "con", "up", "uuid", ctx->target_uuid, NULL};
+    run_nmcli_async_with_cancel(argv, app_state.action_cancellable, on_wifi_action_done, ctx);
+}
+
+static void action_connect_with_password(const WifiNetwork *net, const char *password) {
+    if (!net || !net->ssid) return;
     if (!password || *password == '\0') {
+        app_state.feedback_sticky_until_us = g_get_monotonic_time() + 3000000;
         set_feedback("Enter a Wi-Fi password first.", "feedback-err");
         return;
     }
-    char *msg = g_strdup_printf("Connecting to %s...", ssid);
-    set_feedback(msg, "feedback-busy");
+    char *msg = g_strdup_printf("Connecting to %s...", net->ssid);
+    if (!begin_wifi_action(net->ssid, msg)) {
+        g_free(msg);
+        return;
+    }
     g_free(msg);
-    const char *argv[] = {"nmcli", "dev", "wifi", "connect", ssid, "password", password, NULL};
-    run_nmcli_async(argv, on_wifi_action_done,
-                    action_ctx_new(ssid, "Connected", "Connect", TRUE));
+
+    if (net->matched_uuid && *net->matched_uuid && !net->has_incompatible_saved) {
+        ActionCtx *ctx = action_ctx_new(
+            net->ssid, "Connected", "Connect", net->matched_uuid,
+            TRUE, TRUE, FALSE
+        );
+        const char *argv[] = {
+            "nmcli", "con", "modify", "uuid", net->matched_uuid,
+            "802-11-wireless-security.key-mgmt", "wpa-psk",
+            "802-11-wireless-security.psk", password, NULL
+        };
+        run_nmcli_async_with_cancel(argv, app_state.action_cancellable, on_pw_modify_done, ctx);
+    } else {
+        ActionCtx *ctx = action_ctx_new(
+            net->ssid, "Connected", "Connect", NULL,
+            TRUE, TRUE, FALSE
+        );
+        const char *argv[] = {
+            "nmcli", "--wait", "20", "dev", "wifi", "connect", net->ssid,
+            "password", password, NULL
+        };
+        run_nmcli_async_with_cancel(argv, app_state.action_cancellable, on_wifi_action_done, ctx);
+    }
 }
 
 static void action_disconnect(const char *ssid) {
     const char *dev = (app_state.dev_info.device && *app_state.dev_info.device)
-                      ? app_state.dev_info.device : "wlan0";
+                      ? app_state.dev_info.device : "wlp2s0";
     char *msg = g_strdup_printf("Disconnecting %s...", ssid);
-    set_feedback(msg, "feedback-busy");
+    begin_wifi_action(NULL, msg);
     g_free(msg);
     const char *argv[] = {"nmcli", "dev", "disconnect", dev, NULL};
-    run_nmcli_async(argv, on_wifi_action_done,
-                    action_ctx_new(ssid, "Disconnected", "Disconnect", FALSE));
+    run_nmcli_async_with_cancel(
+        argv, app_state.action_cancellable, on_wifi_action_done,
+        action_ctx_new(ssid, "Disconnected", "Disconnect", NULL, FALSE, FALSE, FALSE)
+    );
 }
 
-static void action_forget(const char *ssid) {
-    char *msg = g_strdup_printf("Forgetting %s...", ssid);
-    set_feedback(msg, "feedback-busy");
+static void action_forget(const WifiNetwork *net) {
+    if (!net || !net->ssid) return;
+    char *msg = g_strdup_printf("Forgetting %s...", net->ssid);
+    begin_wifi_action(NULL, msg);
     g_free(msg);
-    const char *argv[] = {"nmcli", "con", "delete", "id", ssid, NULL};
-    run_nmcli_async(argv, on_wifi_action_done,
-                    action_ctx_new(ssid, "Forgot", "Forget", FALSE));
+
+    const char *del_key = NULL;
+    const char *del_val = NULL;
+    if (net->matched_uuid && *net->matched_uuid) {
+        del_key = "uuid";
+        del_val = net->matched_uuid;
+    } else if (net->in_use && app_state.dev_info.connection && *app_state.dev_info.connection) {
+        del_key = "id";
+        del_val = app_state.dev_info.connection;
+    } else {
+        del_key = "id";
+        del_val = net->ssid;
+    }
+    const char *argv[] = {"nmcli", "con", "delete", del_key, del_val, NULL};
+    run_nmcli_async_with_cancel(
+        argv, app_state.action_cancellable, on_wifi_action_done,
+        action_ctx_new(net->ssid, "Forgot", "Forget", net->matched_uuid, FALSE, FALSE, net->is_open)
+    );
 }
 
 static void on_radio_toggle_done(gboolean success, const char *stdout_str,
@@ -770,11 +1143,13 @@ static void on_radio_toggle_done(gboolean success, const char *stdout_str,
     if (!success) {
         char *err_txt = format_nmcli_error_summary(
             (stderr_str && *stderr_str) ? stderr_str : "Failed to toggle Wi-Fi radio");
+        app_state.feedback_sticky_until_us = g_get_monotonic_time() + 4000000;
         set_feedback(err_txt, "feedback-err");
         send_desktop_notif("Wi-Fi Error", err_txt, "critical");
         g_free(err_txt);
     } else {
         app_state.radio_enabled = target_on;
+        app_state.feedback_sticky_until_us = g_get_monotonic_time() + 2500000;
         set_feedback(target_on ? "Wi-Fi enabled" : "Wi-Fi disabled",
                      target_on ? "feedback-ok" : "feedback-busy");
     }
@@ -786,8 +1161,18 @@ static gboolean on_power_switch_state_set(GtkSwitch *sw, gboolean state, gpointe
     (void)user_data;
     if (app_state.ignore_switch_signal) return FALSE;
 
+    if (app_state.radio_rescan_timer_id != 0) {
+        g_source_remove(app_state.radio_rescan_timer_id);
+        app_state.radio_rescan_timer_id = 0;
+    }
+    reset_action_cancellable();
+    app_state.action_generation++;
+    app_state.action_in_flight = FALSE;
+    g_free(app_state.connecting_ssid);
+    app_state.connecting_ssid = NULL;
     app_state.radio_generation++;
     app_state.radio_enabled = state;
+    app_state.feedback_sticky_until_us = g_get_monotonic_time() + 4000000;
     set_feedback(state ? "Enabling Wi-Fi..." : "Disabling Wi-Fi...", "feedback-busy");
     const char *argv[] = {"nmcli", "radio", "wifi", state ? "on" : "off", NULL};
     run_nmcli_async(argv, on_radio_toggle_done, GINT_TO_POINTER(state ? 1 : 0));
@@ -868,8 +1253,15 @@ static gboolean retry_seat_grab_cb(gpointer user_data) {
 static void safe_quit(void) {
     if (is_quitting) return;
     is_quitting = TRUE;
+    if (app_state.radio_rescan_timer_id != 0) {
+        g_source_remove(app_state.radio_rescan_timer_id);
+        app_state.radio_rescan_timer_id = 0;
+    }
     if (app_state.cancellable) {
         g_cancellable_cancel(app_state.cancellable);
+    }
+    if (app_state.action_cancellable) {
+        g_cancellable_cancel(app_state.action_cancellable);
     }
     if (app_state.anim_timer_id != 0) {
         g_source_remove(app_state.anim_timer_id);
@@ -937,8 +1329,15 @@ static void start_open_animation(void) {
 static void start_close_animation(void) {
     if (is_quitting || app_state.anim_closing) return;
     release_seat_grab();
+    if (app_state.radio_rescan_timer_id != 0) {
+        g_source_remove(app_state.radio_rescan_timer_id);
+        app_state.radio_rescan_timer_id = 0;
+    }
     if (app_state.cancellable) {
         g_cancellable_cancel(app_state.cancellable);
+    }
+    if (app_state.action_cancellable) {
+        g_cancellable_cancel(app_state.action_cancellable);
     }
     if (!app_state.window || !gtk_widget_get_mapped(app_state.window)) {
         safe_quit();
@@ -1013,6 +1412,10 @@ static gboolean on_window_map(GtkWidget *widget, GdkEvent *event, gpointer user_
 static gboolean on_window_button_press(GtkWidget *widget, GdkEventButton *event, gpointer user_data) {
     (void)user_data;
     if (event->type == GDK_BUTTON_PRESS) {
+        GtkWidget *ev_widget = gtk_get_event_widget((GdkEvent *)event);
+        if (ev_widget && gtk_widget_get_toplevel(ev_widget) != widget) {
+            return GDK_EVENT_PROPAGATE;
+        }
         GdkWindow *gdk_win = gtk_widget_get_window(widget);
         if (gdk_win) {
             int wx = 0, wy = 0;
@@ -1105,12 +1508,27 @@ static void on_pw_toggle_clicked(GtkButton *btn, gpointer user_data) {
     gtk_button_set_label(btn, vis ? "󰈈" : "󰈉");
 }
 
+static gboolean focus_entry_idle_cb(gpointer user_data) {
+    GtkWidget *entry = GTK_WIDGET(user_data);
+    if (GTK_IS_WIDGET(entry) && gtk_widget_get_visible(entry) && gtk_widget_is_sensitive(entry)) {
+        gtk_widget_grab_focus(entry);
+    }
+    g_object_unref(entry);
+    return G_SOURCE_REMOVE;
+}
+
+static void focus_pw_entry_safe(GtkWidget *pw_entry) {
+    if (!pw_entry) return;
+    gtk_widget_grab_focus(pw_entry);
+    g_idle_add(focus_entry_idle_cb, g_object_ref(pw_entry));
+}
+
 static void on_pw_connect_triggered(GtkWidget *widget, gpointer user_data) {
     (void)widget;
     NetworkRowCtx *rc = (NetworkRowCtx *)user_data;
     if (!rc || !rc->net || !rc->pw_entry) return;
     const char *pw = gtk_entry_get_text(GTK_ENTRY(rc->pw_entry));
-    action_connect_with_password(rc->net->ssid, pw);
+    action_connect_with_password(rc->net, pw);
 }
 
 static void on_pw_cancel_clicked(GtkButton *btn, gpointer user_data) {
@@ -1124,6 +1542,7 @@ static void on_pw_cancel_clicked(GtkButton *btn, gpointer user_data) {
     app_state.expanded_ssid = NULL;
     g_free(app_state.pending_pw_ssid);
     app_state.pending_pw_ssid = NULL;
+    app_state.feedback_sticky_until_us = 0;
     clear_feedback();
     if (rc->row) {
         gtk_widget_grab_focus(rc->row);
@@ -1141,7 +1560,7 @@ static void on_forget_clicked(GtkButton *btn, gpointer user_data) {
     (void)btn;
     NetworkRowCtx *rc = (NetworkRowCtx *)user_data;
     if (!rc || !rc->net) return;
-    action_forget(rc->net->ssid);
+    action_forget(rc->net);
 }
 
 static void activate_network_row_ctx(NetworkRowCtx *rc) {
@@ -1149,28 +1568,34 @@ static void activate_network_row_ctx(NetworkRowCtx *rc) {
     WifiNetwork *net = rc->net;
 
     if (net->in_use) {
-        gboolean shown = gtk_revealer_get_reveal_child(GTK_REVEALER(rc->revealer));
+        gboolean shown = rc->revealer ? gtk_revealer_get_reveal_child(GTK_REVEALER(rc->revealer)) : FALSE;
         collapse_other_drawers(rc);
-        gtk_revealer_set_reveal_child(GTK_REVEALER(rc->revealer), !shown);
+        if (rc->revealer) {
+            gtk_revealer_set_reveal_child(GTK_REVEALER(rc->revealer), !shown);
+        }
         g_free(app_state.expanded_ssid);
         app_state.expanded_ssid = !shown ? g_strdup(net->ssid) : NULL;
     } else if (net->is_saved) {
-        collapse_other_drawers(NULL);
-        action_connect_saved(net->ssid);
+        if (app_state.pending_pw_ssid && strcmp(app_state.pending_pw_ssid, net->ssid) == 0 && rc->revealer) {
+            collapse_other_drawers(rc);
+            gtk_revealer_set_reveal_child(GTK_REVEALER(rc->revealer), TRUE);
+            focus_pw_entry_safe(rc->pw_entry);
+        } else {
+            collapse_other_drawers(NULL);
+            action_connect_saved(net);
+        }
     } else if (net->is_open) {
         collapse_other_drawers(NULL);
-        action_connect_open(net->ssid);
+        action_connect_open(net);
     } else {
-        gboolean shown = gtk_revealer_get_reveal_child(GTK_REVEALER(rc->revealer));
+        gboolean shown = rc->revealer ? gtk_revealer_get_reveal_child(GTK_REVEALER(rc->revealer)) : FALSE;
         collapse_other_drawers(rc);
-        if (!shown) {
+        if (!shown && rc->revealer) {
             gtk_revealer_set_reveal_child(GTK_REVEALER(rc->revealer), TRUE);
             g_free(app_state.expanded_ssid);
             app_state.expanded_ssid = g_strdup(net->ssid);
         }
-        if (rc->pw_entry) {
-            gtk_widget_grab_focus(rc->pw_entry);
-        }
+        focus_pw_entry_safe(rc->pw_entry);
     }
 }
 
@@ -1218,6 +1643,12 @@ static GtkWidget *build_network_row(WifiNetwork *net) {
         gtk_style_context_add_class(gtk_widget_get_style_context(badge), "badge-connected");
         gtk_box_pack_end(GTK_BOX(top), badge, FALSE, FALSE, 0);
     } else if (net->is_saved) {
+        GtkWidget *forget_saved = gtk_button_new_with_label("󰆴");
+        gtk_widget_set_tooltip_text(forget_saved, "Forget saved network");
+        gtk_style_context_add_class(gtk_widget_get_style_context(forget_saved), "btn-row-forget");
+        g_signal_connect(forget_saved, "clicked", G_CALLBACK(on_forget_clicked), rc);
+        gtk_box_pack_end(GTK_BOX(top), forget_saved, FALSE, FALSE, 0);
+
         GtkWidget *badge = gtk_label_new("Saved");
         gtk_style_context_add_class(gtk_widget_get_style_context(badge), "badge-saved");
         gtk_box_pack_end(GTK_BOX(top), badge, FALSE, FALSE, 0);
@@ -1232,7 +1663,8 @@ static GtkWidget *build_network_row(WifiNetwork *net) {
     g_free(meta_txt);
 
     /* Expandable inline action / password drawer */
-    if (net->in_use || !net->is_saved) {
+    gboolean want_pw_retry = (app_state.pending_pw_ssid && strcmp(app_state.pending_pw_ssid, net->ssid) == 0);
+    if (net->in_use || (!net->is_saved && !net->is_open) || (want_pw_retry && !net->is_open)) {
         GtkWidget *revealer = gtk_revealer_new();
         gtk_revealer_set_transition_type(GTK_REVEALER(revealer), GTK_REVEALER_TRANSITION_TYPE_SLIDE_DOWN);
         gtk_revealer_set_transition_duration(GTK_REVEALER(revealer), 120);
@@ -1346,7 +1778,7 @@ static void rebuild_network_list(void) {
         for (guint i = 0; i < app_state.row_ctxs->len; i++) {
             NetworkRowCtx *rc = g_ptr_array_index(app_state.row_ctxs, i);
             if (rc->net && strcmp(rc->net->ssid, app_state.pending_pw_ssid) == 0 && rc->pw_entry) {
-                gtk_widget_grab_focus(rc->pw_entry);
+                focus_pw_entry_safe(rc->pw_entry);
                 break;
             }
         }
@@ -1388,7 +1820,7 @@ static gboolean on_window_key_press(GtkWidget *widget, GdkEventKey *event, gpoin
     }
 
     GtkWidget *focus = gtk_window_get_focus(GTK_WINDOW(app_state.window));
-    gboolean in_entry = (focus && GTK_IS_ENTRY(focus));
+    gboolean in_entry = (focus && (GTK_IS_ENTRY(focus) || GTK_IS_EDITABLE(focus)));
 
     if (!in_entry) {
         if (event->keyval == GDK_KEY_Up ||
@@ -1476,6 +1908,8 @@ static void load_css(void) {
         ".btn-danger { background-color: rgba(235, 111, 124, 0.16); color: #eb6f7c; border: 1px solid rgba(235, 111, 124, 0.45); font-family: 'JetBrainsMono Nerd Font', monospace; font-size: 8.5pt; font-weight: bold; border-radius: 6px; padding: 4px 10px; }\n"
         ".btn-eye, .btn-icon { background-color: rgba(19, 21, 35, 0.85); color: #b8adc4; border: 1px solid #343252; font-family: 'JetBrainsMono Nerd Font', monospace; font-size: 9.5pt; border-radius: 6px; padding: 4px 8px; }\n"
         ".btn-eye:hover, .btn-icon:hover { color: #f7b277; border-color: #f7b277; }\n"
+        ".btn-row-forget { background-color: transparent; color: #7c6d8a; border: 1px solid transparent; font-family: 'JetBrainsMono Nerd Font', monospace; font-size: 9.5pt; border-radius: 6px; padding: 1px 6px; }\n"
+        ".btn-row-forget:hover { color: #eb6f7c; background-color: rgba(235, 111, 124, 0.14); border-color: rgba(235, 111, 124, 0.45); }\n"
         ".placeholder-label { font-family: 'JetBrainsMono Nerd Font', monospace; font-size: 10pt; color: #7c6d8a; }\n"
         ".footer-bar { border-top: 1px solid #23243b; padding-top: 6px; }\n"
         ".footer-hint { font-family: 'JetBrainsMono Nerd Font', monospace; font-size: 8pt; color: #7c6d8a; }\n";
@@ -1630,11 +2064,22 @@ static void build_ui(gboolean start_refresh) {
 }
 
 static void free_app_state(void) {
+    if (app_state.radio_rescan_timer_id != 0) {
+        g_source_remove(app_state.radio_rescan_timer_id);
+        app_state.radio_rescan_timer_id = 0;
+    }
     if (app_state.cancellable) {
         g_cancellable_cancel(app_state.cancellable);
         g_object_unref(app_state.cancellable);
         app_state.cancellable = NULL;
     }
+    if (app_state.action_cancellable) {
+        g_cancellable_cancel(app_state.action_cancellable);
+        g_object_unref(app_state.action_cancellable);
+        app_state.action_cancellable = NULL;
+    }
+    g_free(app_state.connecting_ssid);
+    app_state.connecting_ssid = NULL;
     if (app_state.networks) {
         g_ptr_array_free(app_state.networks, TRUE);
         app_state.networks = NULL;
