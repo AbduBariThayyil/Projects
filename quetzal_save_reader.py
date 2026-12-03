@@ -234,6 +234,13 @@ class QuetzalSaveParser:
             moves = [int.from_bytes(pdata[0x34 + 2 * j : 0x36 + 2 * j], "little") for j in range(4)]
             moves = [m for m in moves if m != 0]
 
+            iv_w = int.from_bytes(pdata[0x50:0x54], "little")
+            ivs = [(iv_w >> (5 * i)) & 31 for i in range(6)]
+            evs = list(pdata[0x40:0x46])
+            nature_id = pid % 25
+            ability_num = (pdata[0x57] >> 4) & 3
+            shiny = (((ot_id >> 16) ^ (ot_id & 0xFFFF) ^ (pid >> 16) ^ (pid & 0xFFFF)) < 8)
+
             party.append({
                 "slot": slot + 1,
                 "species_id": species,
@@ -245,6 +252,12 @@ class QuetzalSaveParser:
                 "item_id": item,
                 "exp": exp,
                 "moves": moves,
+                "ivs": ivs,
+                "evs": evs,
+                "nature_id": nature_id,
+                "nature_name": NATURES[nature_id] if nature_id < len(NATURES) else "Unknown",
+                "ability_num": ability_num,
+                "shiny": shiny,
                 "pid": pid,
                 "ot_id": ot_id
             })
@@ -321,6 +334,10 @@ class QuetzalSaveParser:
                 nick_off = best_fmt["nickname"]
                 nick = decode_gen3_text(rec[nick_off : nick_off + 10])
 
+            evs = [get_bitfield(bits, 88 + 6 * i, 6) * 4 for i in range(6)] if db >= 21 else [0] * 6
+            ivs = [get_bitfield(bits, 124 + 5 * i, 5) for i in range(6)] if db >= 21 else [0] * 6
+            est_level = max(1, min(100, round(exp ** (1.0 / 3.0)))) if exp > 0 else 1
+
             b_idx = slot // 30 + 1
             s_idx = slot % 30 + 1
             boxed_pokemon.append({
@@ -330,7 +347,10 @@ class QuetzalSaveParser:
                 "nickname": nick,
                 "item_id": item,
                 "exp": exp,
+                "level": est_level,
                 "shiny": shiny,
+                "ivs": ivs,
+                "evs": evs,
                 "nature_id": nature,
                 "nature_name": NATURES[nature] if nature < len(NATURES) else "Unknown",
                 "ability_num": ability,
@@ -424,6 +444,54 @@ class QuetzalSaveParser:
         held = {m["species_id"] for m in self.get_party_pokemon() if m.get("species_id")}
         held.update(m["species_id"] for m in self.get_box_pokemon() if m.get("species_id"))
         return held
+
+    def get_player_location(self) -> Tuple[int, int, int, int]:
+        """Return active player (map_group, map_num, x, y) from SaveBlock1."""
+        sec1_idx = self.sector_map.get(1)
+        if sec1_idx is None:
+            return (0, 9, 10, 10)
+        sec1 = self.raw_data[sec1_idx * SECTOR_SIZE : sec1_idx * SECTOR_SIZE + SECTOR_DATA_SIZE]
+        x, y = struct.unpack_from("<hh", sec1, 0x470)
+        mg, mn = sec1[0x474], sec1[0x475]
+        return (int(mg), int(mn), int(x), int(y))
+
+    def get_set_flags(self) -> Set[int]:
+        """Return set of active Quetzal event/trainer flags across SaveBlock1 banks."""
+        flags: Set[int] = set()
+        sb1_chunks = []
+        for sid in (1, 2, 3, 4):
+            phys = self.sector_map.get(sid)
+            if phys is not None:
+                sb1_chunks.append(self.raw_data[phys * SECTOR_SIZE : phys * SECTOR_SIZE + SECTOR_DATA_SIZE])
+            else:
+                sb1_chunks.append(b"\x00" * SECTOR_DATA_SIZE)
+        sb1 = b"".join(sb1_chunks)
+
+        # Primary bank 0x0000..0x0E97 sits at SaveBlock1 + 0x0000
+        for b_idx in range(min(0x1D4, len(sb1))):
+            val = sb1[b_idx]
+            if val:
+                base = b_idx * 8
+                for bit in range(8):
+                    if (val >> bit) & 1:
+                        flags.add(base + bit)
+
+        # Expansion banks 0x1000..0x1FFF @ 0x2F2C and 0x2000..0x2FFF @ 0x312C
+        for bank_base, off_start in ((0x1000, 0x2F2C), (0x2000, 0x312C)):
+            if off_start + 0x200 <= len(sb1):
+                for rel in range(0x200):
+                    val = sb1[off_start + rel]
+                    if val:
+                        base = bank_base + rel * 8
+                        for bit in range(8):
+                            if (val >> bit) & 1:
+                                flags.add(base + bit)
+        return flags
+
+    def get_defeated_trainers(self) -> Set[int]:
+        """Return set of defeated trainer IDs (flag 0x500 + trainer_id)."""
+        set_flags = self.get_set_flags()
+        return {f - 0x500 for f in set_flags if 0x500 <= f < 0x500 + 1024}
 
 
 def get_caught_species(save_path: str = DEFAULT_SAVE_PATH) -> Set[int]:

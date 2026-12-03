@@ -1,4 +1,4 @@
-"""Interactive 1-to-1 ROM world/dungeon map showing all trainers (special & normal) and Boss Pokémon."""
+"""Interactive 1-to-1 ROM world/interior map with authentic 16x16 tilesets, clickable warps, Auto-LOD sprites, and live save sync."""
 
 import json
 import sqlite3
@@ -10,104 +10,159 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QFrame,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QListView,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
+    QSpinBox,
     QSplitter,
     QVBoxLayout,
     QWidget,
 )
 
-from .theme import DB_PATH, get_sprite_pixmap
+from .save_sync import SaveSnapshot
+from .theme import (
+    DB_PATH,
+    format_species_display_name,
+    get_map_tile_pixmap,
+    get_npc_sprite_pixmap,
+    get_sprite_pixmap,
+)
 
 VIEW_MODES = [
     ("Hoenn Overworld (1:1)", "hoenn"),
     ("Safari Zone (1:1)", "safari"),
-    ("Single Map / Hoenn Dungeons", "single"),
+    ("Single Map / Interior Cave & House", "single"),
 ]
 
-# True Hoenn map groups (0..33; groups 34..37 are added Kanto/Johto/Sevii maps whose
-# header mapsec IDs occasionally collide with Hoenn names like Meteor Falls / Rusturf Tunnel).
-MAX_HOENN_MAP_GROUP = 33
+# Classes considered Gym / League / Boss Rematch milestones
+GYM_LEAGUE_CLASSES = frozenset({
+    "LEADER",
+    "ELITE FOUR",
+    "CHAMPION",
+    "FRONTIER BRAIN",
+    "MAGMA LEADER",
+    "AQUA LEADER",
+    "RIVAL",
+    "PKMN TRAINER",
+})
 
 
 class DirectoryListModel(QAbstractListModel):
-    """Virtual list model for searchable Trainers, Boss Pokémon, and Maps."""
+    """Virtual list model for searchable Trainers, Static Encounters, and Maps."""
 
     def __init__(self, parent: Optional[QWidget] = None):
         super().__init__(parent)
         self._items: List[Dict[str, Any]] = []
+        self._defeated_trainers: Set[int] = set()
+        self._caught_species: Set[int] = set()
+        self._set_flags: Set[int] = set()
 
     def set_items(self, items: List[Dict[str, Any]]) -> None:
         self.beginResetModel()
         self._items = items
         self.endResetModel()
 
+    def set_save_state(
+        self,
+        defeated_trainers: Set[int],
+        caught_species: Set[int],
+        set_flags: Set[int],
+    ) -> None:
+        self._defeated_trainers = set(defeated_trainers)
+        self._caught_species = set(caught_species)
+        self._set_flags = set(set_flags)
+        if self._items:
+            self.dataChanged.emit(self.index(0, 0), self.index(len(self._items) - 1, 0))
+
     def item_at(self, row: int) -> Optional[Dict[str, Any]]:
         if 0 <= row < len(self._items):
             return self._items[row]
         return None
 
+    def _is_done(self, it: Dict[str, Any]) -> bool:
+        k = it["entry_kind"]
+        if k in ("trainer", "special_trainer"):
+            return it["trainer_id"] in self._defeated_trainers
+        if k == "static":
+            flg = int(it.get("object_flag_id") or 0)
+            if flg and flg in self._set_flags:
+                return True
+            return int(it.get("species_id") or 0) in self._caught_species
+        return False
+
     def rowCount(self, parent: QModelIndex = QModelIndex()) -> int:
         return 0 if parent.isValid() else len(self._items)
 
     def data(self, index: QModelIndex, role: int = Qt.DisplayRole) -> Any:
-        if not index.isValid():
+        if not index.isValid() or not (0 <= index.row() < len(self._items)):
             return None
         it = self._items[index.row()]
         kind = it["entry_kind"]
+        done = self._is_done(it)
 
         if role == Qt.DisplayRole:
-            if kind == "boss":
-                tag = "☠" if it["uncatchable"] else "◆"
-                aura = " [+6 Boss]" if (it["uncatchable"] and it["totem_boost"] and "Boss" not in it["species_name"]) else ""
-                return f"{tag} {it['species_name']}{aura} (Lv.{it['level']}) · {it['map_name']}"
-            if kind == "special_trainer":
-                return f"★ {it['name']} ({it['class_name']}) · {it['map_name']}"
-            if kind == "trainer":
-                return f"● {it['name']} ({it['class_name']}) · {it['map_name']}"
-            return f"▢ {it['name']} ({it['width']}×{it['height']}) · {it['region']}"
+            suffix = " ✓" if done else ""
+            if kind == "static":
+                return f"◆ {it['species_name']} (Lv.{it['level']}) · {it['map_name']}{suffix}"
+            if kind in ("trainer", "special_trainer"):
+                star = "✦" if it.get("has_mega") else ("★" if kind == "special_trainer" else "●")
+                lv = it.get("level_max") or 0
+                lv_tag = f" [Lv.{lv}]" if lv > 0 else ""
+                return f"{star} {it['name']} ({it['class_name']}){lv_tag} · {it['map_name']}{suffix}"
+            return f"⌖ {it['name']} ({it['width']}×{it['height']}) · Map ({it['map_group']},{it['map_num']})"
 
         if role == Qt.ForegroundRole:
-            if kind == "boss":
-                return QColor("#eb6f7c") if it["uncatchable"] else QColor("#8dd39e")
+            if done:
+                return QColor("#64748b")
+            if kind == "static":
+                return QColor("#8dd39e")
+            if kind in ("trainer", "special_trainer") and it.get("has_mega"):
+                return QColor("#d8b4fe")
             if kind == "special_trainer":
                 return QColor("#f7b277")
             if kind == "trainer":
-                return QColor("#8ecae6")
-            return QColor("#a69eb8")
+                return QColor("#7b9be0")
+            return QColor("#c9bfcf")
 
+        if role == Qt.UserRole:
+            return it
         return None
 
 
 class OneToOneMapCanvas(QWidget):
-    """Zoomable/pannable 1:1 ROM tile canvas rendering terrain, trainers, and boss pins."""
+    """High-speed pannable/zoomable 1:1 ROM canvas with real 16x16 tilesets, clickable warps, and Auto-LOD sprites."""
 
     pin_selected = Signal(dict)
-    map_clicked = Signal(tuple, int, int)  # (map_group, map_num), local_x, local_y
+    map_clicked = Signal(tuple, int, int)
+    warp_clicked = Signal(int, int)
 
     def __init__(self, parent: Optional[QWidget] = None):
         super().__init__(parent)
         self.setMouseTracking(True)
-        self.setMinimumSize(520, 460)
-
+        self.setMinimumSize(280, 320)
         self._placed_maps: List[Dict[str, Any]] = []
+        self._map_lookup: Dict[Tuple[int, int], Dict[str, Any]] = {}
         self._pins: List[Dict[str, Any]] = []
-        self._terrain_pixmap: Optional[QPixmap] = None
+        self._warps_world: List[Dict[str, Any]] = []
+        self._fallback_pixmap: Optional[QPixmap] = None
         self._world_bounds = QRectF(0, 0, 100, 100)
-
-        self._zoom = 6.0  # pixels per ROM tile
+        self._zoom: float = 2.6
         self._pan = QPointF(24.0, 24.0)
         self._dragging = False
         self._drag_moved = False
         self._last_mouse = QPointF()
         self._hover_pin: Optional[Dict[str, Any]] = None
-        self._selected_pin_key: Optional[Tuple[Any, ...]] = None
-        self._hover_tile_info: str = "Scroll to zoom · Drag to pan · Click any marker or tile"
+        self._hover_warp: Optional[Dict[str, Any]] = None
+        self._selected_pin_key: Any = None
+        self._hover_tile_info = "Scroll to zoom · Drag to pan · Click doorways/caves to enter interiors"
         self._auto_fit_pending = True
+        self._player_marker: Optional[Tuple[int, int, int, int]] = None  # (mg, mn, x, y)
+        self._is_single_view: bool = False
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
@@ -116,24 +171,62 @@ class OneToOneMapCanvas(QWidget):
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
-        if self._auto_fit_pending and self.isVisible() and self.width() > 100 and self.height() > 100:
+        if self._auto_fit_pending and self.width() > 50 and self.height() > 50:
             self._apply_pending_fit()
 
     def _apply_pending_fit(self) -> None:
-        if self._auto_fit_pending and self.width() > 100 and self.height() > 100:
+        if self._auto_fit_pending and self.width() > 50 and self.height() > 50:
             self._auto_fit_pending = False
             self.fit_to_view()
+
+    def set_player_marker(self, pos: Optional[Tuple[int, int, int, int]]) -> None:
+        self._player_marker = pos
+        self.update()
+
+    def get_view_state(self) -> Tuple[float, float, float]:
+        return self._zoom, self._pan.x(), self._pan.y()
+
+    def restore_view_state(self, zoom: float, pan_x: float, pan_y: float) -> None:
+        self._auto_fit_pending = False
+        self._zoom = zoom
+        self._pan = QPointF(pan_x, pan_y)
+        self.update()
 
     def set_scene(
         self,
         placed_maps: List[Dict[str, Any]],
         pins: List[Dict[str, Any]],
+        all_maps_meta: Dict[Tuple[int, int], Dict[str, Any]],
         fit: bool = True,
+        is_single_view: bool = False,
     ) -> None:
         self._placed_maps = placed_maps
+        self._map_lookup = all_maps_meta
         self._pins = pins
+        self._is_single_view = is_single_view
         self._hover_pin = None
-        self._rebuild_terrain_pixmap()
+        self._hover_warp = None
+
+        self._warps_world = []
+        for pm in placed_maps:
+            for w in pm.get("warps", []):
+                dk = (w["dest_group"], w["dest_num"])
+                dest_meta = all_maps_meta.get(dk)
+                if dest_meta is None:
+                    continue
+                self._warps_world.append({
+                    "wx": pm["ox"] + w["x"],
+                    "wy": pm["oy"] + w["y"],
+                    "lx": w["x"],
+                    "ly": w["y"],
+                    "src_group": pm["map_group"],
+                    "src_num": pm["map_num"],
+                    "dest_group": w["dest_group"],
+                    "dest_num": w["dest_num"],
+                    "dest_name": dest_meta["name"],
+                })
+
+        self._rebuild_bounds_and_fallback()
         if fit:
             if self.width() > 50 and self.height() > 50 and self.isVisible():
                 self._auto_fit_pending = False
@@ -146,7 +239,7 @@ class OneToOneMapCanvas(QWidget):
         self._selected_pin_key = pin.get("pin_key") if pin else None
         self.update()
 
-    def center_on_world_tile(self, wx: float, wy: float, min_zoom: float = 10.0) -> None:
+    def center_on_world_tile(self, wx: float, wy: float, min_zoom: float = 12.0) -> None:
         self._auto_fit_pending = False
         if self._zoom < min_zoom:
             self._zoom = min_zoom
@@ -163,17 +256,17 @@ class OneToOneMapCanvas(QWidget):
         vw = max(200, self.width() - 40)
         vh = max(200, self.height() - 40)
         z = min(vw / b.width(), vh / b.height())
-        self._zoom = max(1.2, min(18.0, z))
+        self._zoom = max(1.2, min(28.0, z))
         self._pan = QPointF(
             (self.width() - b.width() * self._zoom) * 0.5 - b.left() * self._zoom,
             (self.height() - b.height() * self._zoom) * 0.5 - b.top() * self._zoom,
         )
         self.update()
 
-    def _rebuild_terrain_pixmap(self) -> None:
+    def _rebuild_bounds_and_fallback(self) -> None:
         if not self._placed_maps:
             self._world_bounds = QRectF(0, 0, 20, 20)
-            self._terrain_pixmap = None
+            self._fallback_pixmap = None
             return
 
         min_x = min(pm["ox"] for pm in self._placed_maps)
@@ -182,41 +275,30 @@ class OneToOneMapCanvas(QWidget):
         max_y = max(pm["oy"] + pm["height"] for pm in self._placed_maps)
         self._world_bounds = QRectF(min_x, min_y, max_x - min_x, max_y - min_y)
 
-        img_w = max(1, int(max_x - min_x))
-        img_h = max(1, int(max_y - min_y))
-        img = QImage(img_w, img_h, QImage.Format_ARGB32)
-        img.fill(QColor("#1e3557").rgba())
+        # Build lightweight fallback image only for maps lacking a cached 16x16 PNG
+        missing = [pm for pm in self._placed_maps if get_map_tile_pixmap(pm["map_group"], pm["map_num"]) is None]
+        if not missing:
+            self._fallback_pixmap = None
+            return
 
+        img = QImage(max(1, int(max_x - min_x)), max(1, int(max_y - min_y)), QImage.Format_ARGB32)
+        img.fill(Qt.transparent)
         clr_land = QColor("#4e7c5b").rgba()
         clr_elev = QColor("#8f7c5c").rgba()
         clr_water = QColor("#2f6ea8").rgba()
         clr_wall = QColor("#2a2c44").rgba()
-
-        for pm in self._placed_maps:
-            ox = int(pm["ox"] - min_x)
-            oy = int(pm["oy"] - min_y)
-            w = pm["width"]
-            h = pm["height"]
-            grid = pm["terrain_grid"]
+        for pm in missing:
+            ox, oy = int(pm["ox"] - min_x), int(pm["oy"] - min_y)
+            w, h, grid = pm["width"], pm["height"], pm["terrain_grid"]
             if not grid or len(grid) < w * h:
-                for ly in range(h):
-                    for lx in range(w):
-                        img.setPixel(ox + lx, oy + ly, clr_land)
                 continue
             for idx, ch in enumerate(grid[: w * h]):
-                lx = idx % w
-                ly = idx // w
-                if ch == "#":
-                    c = clr_wall
-                elif ch == "~":
-                    c = clr_water
-                elif ch == "^":
-                    c = clr_elev
-                else:
-                    c = clr_land
-                img.setPixel(ox + lx, oy + ly, c)
-
-        self._terrain_pixmap = QPixmap.fromImage(img)
+                img.setPixel(
+                    ox + (idx % w),
+                    oy + (idx // w),
+                    clr_wall if ch == "#" else (clr_water if ch == "~" else (clr_elev if ch == "^" else clr_land)),
+                )
+        self._fallback_pixmap = QPixmap.fromImage(img)
 
     def _world_to_screen(self, wx: float, wy: float) -> QPointF:
         return QPointF(wx * self._zoom + self._pan.x(), wy * self._zoom + self._pan.y())
@@ -227,126 +309,237 @@ class OneToOneMapCanvas(QWidget):
     def paintEvent(self, _event) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing, True)
-        p.fillRect(self.rect(), QColor("#182842"))
+        p.fillRect(self.rect(), QColor("#141926"))
+        view_rect = QRectF(self.rect())
 
-        b = self._world_bounds
-        if self._terrain_pixmap is not None:
-            p.setRenderHint(QPainter.SmoothPixmapTransform, False)
+        # Draw cached 16x16 real in-game map tiles per visible map chunk
+        p.setRenderHint(QPainter.SmoothPixmapTransform, self._zoom < 3.0)
+        for pm in self._placed_maps:
+            tl = self._world_to_screen(pm["ox"], pm["oy"])
+            rect = QRectF(tl.x(), tl.y(), pm["width"] * self._zoom, pm["height"] * self._zoom)
+            if not rect.intersects(view_rect):
+                continue
+            tile_pm = get_map_tile_pixmap(pm["map_group"], pm["map_num"])
+            if tile_pm is not None:
+                p.drawPixmap(rect.toRect(), tile_pm)
+
+        if self._fallback_pixmap is not None:
+            b = self._world_bounds
             dest = QRectF(
                 b.left() * self._zoom + self._pan.x(),
                 b.top() * self._zoom + self._pan.y(),
                 b.width() * self._zoom,
                 b.height() * self._zoom,
             )
-            p.drawPixmap(dest.toRect(), self._terrain_pixmap)
+            p.drawPixmap(dest.toRect(), self._fallback_pixmap)
 
-        # Draw subtle map borders + titles when zoomed sufficiently
-        border_pen = QPen(QColor("#575272"), 1.0)
-        label_font = QFont("Inter", 8, QFont.Bold)
-        p.setFont(label_font)
+        # Draw map borders & titles
+        border_pen = QPen(QColor(240, 225, 200, 75), 1.0)
+        p.setFont(QFont("Inter", 8, QFont.Bold))
         for pm in self._placed_maps:
             tl = self._world_to_screen(pm["ox"], pm["oy"])
             rect = QRectF(tl.x(), tl.y(), pm["width"] * self._zoom, pm["height"] * self._zoom)
-            if not rect.intersects(QRectF(self.rect())):
+            if not rect.intersects(view_rect):
                 continue
             p.setPen(border_pen)
             p.setBrush(Qt.NoBrush)
             p.drawRect(rect)
-            if rect.width() >= 58 and rect.height() >= 22:
-                p.setPen(QColor(243, 230, 220, 155))
-                p.drawText(rect.adjusted(4, 2, -4, -2), Qt.AlignTop | Qt.AlignLeft, pm["name"])
+            if not self._is_single_view and rect.width() >= 68 and rect.height() >= 22:
+                # Semi-opaque label pill for legibility over real textures
+                txt_rect = QRectF(rect.left() + 4, rect.top() + 4, min(rect.width() - 8, 175), 18)
+                p.fillRect(txt_rect, QColor(15, 19, 32, 165))
+                p.setPen(QColor(248, 240, 224, 230))
+                p.drawText(txt_rect.adjusted(4, 0, -4, 0), Qt.AlignVCenter | Qt.AlignLeft, pm["name"])
 
-        # Subtle tile grid when deeply zoomed in
-        if self._zoom >= 11.0:
-            p.setPen(QPen(QColor(255, 255, 255, 18), 1.0))
+        # Subtle tile grid at high zoom
+        if self._zoom >= 13.0:
+            p.setPen(QPen(QColor(255, 255, 255, 22), 1.0))
             for pm in self._placed_maps:
                 tl = self._world_to_screen(pm["ox"], pm["oy"])
                 rect = QRectF(tl.x(), tl.y(), pm["width"] * self._zoom, pm["height"] * self._zoom)
-                if not rect.intersects(QRectF(self.rect())):
+                if not rect.intersects(view_rect):
                     continue
                 for gx in range(1, pm["width"]):
-                    x_s = tl.x() + gx * self._zoom
-                    p.drawLine(QPointF(x_s, rect.top()), QPointF(x_s, rect.bottom()))
+                    xs = tl.x() + gx * self._zoom
+                    p.drawLine(QPointF(xs, rect.top()), QPointF(xs, rect.bottom()))
                 for gy in range(1, pm["height"]):
-                    y_s = tl.y() + gy * self._zoom
-                    p.drawLine(QPointF(rect.left(), y_s), QPointF(rect.right(), y_s))
+                    ys = tl.y() + gy * self._zoom
+                    p.drawLine(QPointF(rect.left(), ys), QPointF(rect.right(), ys))
 
-        # Draw Trainer & Boss pins
+        # Draw clickable Warp Portals (caves, doors, stairs)
+        if self._zoom >= 4.0 or self._is_single_view:
+            for w in self._warps_world:
+                tl = self._world_to_screen(w["wx"], w["wy"])
+                wrect = QRectF(tl.x(), tl.y(), self._zoom, self._zoom)
+                if not wrect.intersects(view_rect):
+                    continue
+                is_whov = w is self._hover_warp
+                p.setPen(QPen(QColor("#38bdf8" if not is_whov else "#fde047"), 2.0 if is_whov else 1.5))
+                p.setBrush(QColor(56, 189, 248, 65 if not is_whov else 115))
+                p.drawRoundedRect(wrect.adjusted(1, 1, -1, -1), 2.5, 2.5)
+                if self._zoom >= 10.0:
+                    p.setPen(QColor("#ffffff"))
+                    p.setFont(QFont("Inter", max(6, int(self._zoom * 0.42)), QFont.Bold))
+                    p.drawText(wrect, Qt.AlignCenter, "⬈")
+
+        # Draw Trainer & Static Pins with Auto-LOD (Dots when far -> Overworld/Pokemon sprites when zoomed or inside)
+        use_sprites = self._is_single_view or self._zoom >= 10.0
         for pin in self._pins:
             pt = self._world_to_screen(pin["wx"] + 0.5, pin["wy"] + 0.5)
-            if not self.rect().adjusted(-20, -20, 20, 20).contains(pt.toPoint()):
+            if not view_rect.adjusted(-32, -32, 32, 32).contains(pt):
                 continue
 
             is_sel = pin.get("pin_key") == self._selected_pin_key
             is_hov = pin is self._hover_pin
+            done = bool(pin.get("completed"))
             kind = pin["pin_kind"]
 
-            if kind == "boss_uncatchable":
-                fill = QColor("#eb6f7c")
-                r = 7.5
-            elif kind == "boss_static":
+            if kind == "static":
                 fill = QColor("#8dd39e")
-                r = 6.5
+            elif kind == "mega_trainer":
+                fill = QColor("#c084fc")
             elif kind == "special_trainer":
                 fill = QColor("#f7b277")
-                r = 7.0
             else:
                 fill = QColor("#7b9be0")
-                r = 4.6
 
-            if is_sel or is_hov:
-                r += 2.5
-                p.setPen(QPen(QColor("#fcf4eb"), 2.0))
-                p.setBrush(Qt.NoBrush)
-                p.drawEllipse(pt, r + 3.5, r + 3.5)
+            p.save()
+            if done and not is_sel and not is_hov:
+                p.setOpacity(0.32)
 
-            p.setPen(QPen(QColor("#131523"), 1.4))
-            p.setBrush(QBrush(fill))
-            if kind.startswith("boss"):
-                poly = [
-                    QPointF(pt.x(), pt.y() - r),
-                    QPointF(pt.x() + r, pt.y()),
-                    QPointF(pt.x(), pt.y() + r),
-                    QPointF(pt.x() - r, pt.y()),
-                ]
-                p.drawPolygon(poly)
+            if use_sprites:
+                tile_bottom = self._world_to_screen(pin["wx"] + 0.5, pin["wy"] + 1.0)
+                pm_spr: Optional[QPixmap] = None
+                if kind == "static":
+                    pm_spr = get_sprite_pixmap(int(pin.get("species_id") or 0), size=max(20, int(self._zoom * 1.9)))
+                else:
+                    gfx_id = int(pin.get("gfx_id", -1))
+                    raw_npc = get_npc_sprite_pixmap(gfx_id)
+                    if raw_npc is not None:
+                        scale = max(1.0, self._zoom / 16.0)
+                        pm_spr = raw_npc.scaled(
+                            int(raw_npc.width() * scale),
+                            int(raw_npc.height() * scale),
+                            Qt.KeepAspectRatio,
+                            Qt.FastTransformation,
+                        )
+                    elif pin.get("lead_species_id"):
+                        pm_spr = get_sprite_pixmap(int(pin["lead_species_id"]), size=max(18, int(self._zoom * 1.5)))
+
+                # Ground ring highlight
+                ring_r = max(6.0, self._zoom * 0.45)
+                if is_sel or is_hov:
+                    p.setPen(QPen(QColor("#ffffff"), 2.2))
+                    p.setBrush(Qt.NoBrush)
+                    p.drawEllipse(pt, ring_r + 3.0, ring_r + 3.0)
+                p.setPen(QPen(QColor("#0f172a"), 1.3))
+                p.setBrush(QBrush(QColor(fill.red(), fill.green(), fill.blue(), 170)))
+                p.drawEllipse(pt, ring_r, ring_r)
+
+                if pm_spr is not None and not pm_spr.isNull():
+                    p.drawPixmap(
+                        int(tile_bottom.x() - pm_spr.width() * 0.5),
+                        int(tile_bottom.y() - pm_spr.height()),
+                        pm_spr,
+                    )
+                if done:
+                    p.setOpacity(0.95)
+                    p.setPen(QColor("#4ade80"))
+                    p.setFont(QFont("Inter", max(7, int(self._zoom * 0.48)), QFont.Bold))
+                    p.drawText(QRectF(pt.x() - 8, pt.y() - 8, 16, 16), Qt.AlignCenter, "✓")
             else:
-                p.drawEllipse(pt, r, r)
+                r = 6.8 if kind in ("static", "mega_trainer", "special_trainer") else 4.6
+                if is_sel or is_hov:
+                    r += 2.4
+                    p.setPen(QPen(QColor("#fcf4eb"), 2.0))
+                    p.setBrush(Qt.NoBrush)
+                    p.drawEllipse(pt, r + 3.2, r + 3.2)
+                p.setPen(QPen(QColor("#0f172a"), 1.3))
+                p.setBrush(QBrush(fill))
+                if kind == "static":
+                    poly = [
+                        QPointF(pt.x(), pt.y() - r),
+                        QPointF(pt.x() + r, pt.y()),
+                        QPointF(pt.x(), pt.y() + r),
+                        QPointF(pt.x() - r, pt.y()),
+                    ]
+                    p.drawPolygon(poly)
+                else:
+                    p.drawEllipse(pt, r, r)
+            p.restore()
 
-        # HUD Pill at top-left + Legend at bottom-left
+        # Draw active Player GPS Position ("Where am I?")
+        if self._player_marker is not None:
+            pm_g, pm_n, px_t, py_t = self._player_marker
+            for pm in self._placed_maps:
+                if pm["map_group"] == pm_g and pm["map_num"] == pm_n:
+                    ppt = self._world_to_screen(pm["ox"] + px_t + 0.5, pm["oy"] + py_t + 0.5)
+                    p.setPen(QPen(QColor("#22d3ee"), 2.5))
+                    p.setBrush(QColor(34, 211, 238, 80))
+                    pr = max(8.0, self._zoom * 0.6)
+                    p.drawEllipse(ppt, pr, pr)
+                    p.setBrush(QColor("#06b6d4"))
+                    p.drawEllipse(ppt, 4.5, 4.5)
+                    p.setFont(QFont("Inter", 8, QFont.Bold))
+                    p.fillRect(QRectF(ppt.x() - 16, ppt.y() - pr - 18, 32, 15), QColor(15, 23, 42, 220))
+                    p.setPen(QColor("#67e8f9"))
+                    p.drawText(QRectF(ppt.x() - 16, ppt.y() - pr - 18, 32, 15), Qt.AlignCenter, "YOU")
+                    break
+
+        # HUD Pill at top-left
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor(19, 21, 35, 220))
-        hud_rect = QRectF(10, 10, min(self.width() - 20, 560), 28)
+        p.setBrush(QColor(15, 19, 32, 225))
+        hud_rect = QRectF(10, 10, min(self.width() - 20, 620), 28)
         p.drawRoundedRect(hud_rect, 5, 5)
         p.setPen(QColor("#f3e6dc"))
         p.setFont(QFont("Inter", 9, QFont.Bold))
         p.drawText(hud_rect.adjusted(10, 0, -10, 0), Qt.AlignVCenter | Qt.AlignLeft, self._hover_tile_info)
 
-        legend_rect = QRectF(10, self.height() - 34, min(self.width() - 20, 560), 24)
+        # Clean Bottom Legend (no Boss entries; auto-wrap onto 2 rows when narrow)
+        lx_avail = max(220, self.width() - 20)
+        two_row = lx_avail < 520
+        leg_h = 40 if two_row else 24
+        legend_rect = QRectF(10, self.height() - leg_h - 8, lx_avail, leg_h)
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor(19, 21, 35, 220))
+        p.setBrush(QColor(15, 19, 32, 225))
         p.drawRoundedRect(legend_rect, 5, 5)
         p.setFont(QFont("Inter", 8, QFont.Bold))
-        lx = legend_rect.left() + 10
-        ly = legend_rect.center().y()
-        for clr, txt in [
-            ("#f7b277", "★ Special Trainer"),
-            ("#7b9be0", "● Normal Trainer"),
-            ("#eb6f7c", "◆ Uncatchable Boss"),
-            ("#8dd39e", "◆ Static / Legend"),
-        ]:
-            p.setBrush(QColor(clr))
-            p.setPen(Qt.NoPen)
-            p.drawEllipse(QPointF(lx + 4, ly), 4, 4)
-            p.setPen(QColor("#f3e6dc"))
-            p.drawText(QRectF(lx + 12, legend_rect.top(), 125, legend_rect.height()), Qt.AlignVCenter, txt)
-            lx += 135
+        items_leg = [
+            ("#f7b277", "★ Special"),
+            ("#c084fc", "✦ Mega Trn"),
+            ("#7b9be0", "● Trainer"),
+            ("#8dd39e", "◆ Static"),
+            ("#38bdf8", "⬈ Warp"),
+        ]
+        if two_row:
+            cols = 3
+            cw = (lx_avail - 16) / cols
+            for i_l, (clr, txt) in enumerate(items_leg):
+                col_i, row_i = i_l % cols, i_l // cols
+                lx = legend_rect.left() + 8 + col_i * cw
+                ly = legend_rect.top() + 10 + row_i * 18
+                p.setBrush(QColor(clr))
+                p.setPen(Qt.NoPen)
+                p.drawEllipse(QPointF(lx + 4, ly), 3.5, 3.5)
+                p.setPen(QColor("#f3e6dc"))
+                p.drawText(QRectF(lx + 10, ly - 8, cw - 10, 16), Qt.AlignVCenter, txt)
+        else:
+            step_x = min(120.0, (lx_avail - 16) / len(items_leg))
+            lx = legend_rect.left() + 8
+            ly = legend_rect.center().y()
+            for clr, txt in items_leg:
+                p.setBrush(QColor(clr))
+                p.setPen(Qt.NoPen)
+                p.drawEllipse(QPointF(lx + 4, ly), 3.5, 3.5)
+                p.setPen(QColor("#f3e6dc"))
+                p.drawText(QRectF(lx + 10, legend_rect.top(), step_x - 10, legend_rect.height()), Qt.AlignVCenter, txt)
+                lx += step_x
 
     def wheelEvent(self, event: QWheelEvent) -> None:
         self._auto_fit_pending = False
         delta = event.angleDelta().y()
         factor = 1.18 if delta > 0 else (1.0 / 1.18)
-        new_z = max(1.0, min(28.0, self._zoom * factor))
+        new_z = max(1.0, min(32.0, self._zoom * factor))
         pos = event.position()
         wx, wy = self._screen_to_world(pos.x(), pos.y())
         self._zoom = new_z
@@ -372,7 +565,7 @@ class OneToOneMapCanvas(QWidget):
 
         # Hit test pins first
         best_pin = None
-        best_d = 12.0
+        best_d = 14.0 if self._zoom >= 10.0 else 12.0
         for pin in self._pins:
             pt = self._world_to_screen(pin["wx"] + 0.5, pin["wy"] + 0.5)
             d = (pt - pos).manhattanLength()
@@ -382,15 +575,29 @@ class OneToOneMapCanvas(QWidget):
 
         self._hover_pin = best_pin
         wx, wy = self._screen_to_world(pos.x(), pos.y())
+        tx, ty = int(wx), int(wy)
+
+        hover_warp = None
+        if best_pin is None and (self._zoom >= 4.0 or self._is_single_view):
+            for w in self._warps_world:
+                if int(w["wx"]) == tx and int(w["wy"]) == ty:
+                    hover_warp = w
+                    break
+        self._hover_warp = hover_warp
+
         map_hit = self._find_map_at(wx, wy)
         if best_pin:
             self._hover_tile_info = best_pin["summary"]
+        elif hover_warp:
+            self._hover_tile_info = (
+                f"🚪 Enter {hover_warp['dest_name']} ({hover_warp['dest_group']},{hover_warp['dest_num']})  ·  Click to open interior"
+            )
         elif map_hit:
             lx = int(wx - map_hit["ox"])
             ly = int(wy - map_hit["oy"])
             self._hover_tile_info = f"{map_hit['name']} ({map_hit['map_group']},{map_hit['map_num']})  ·  Tile ({lx}, {ly})"
         else:
-            self._hover_tile_info = "Scroll to zoom · Drag to pan · Click any marker or tile"
+            self._hover_tile_info = "Scroll to zoom · Drag to pan · Click doorways/caves to enter interiors"
         self.update()
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:
@@ -402,6 +609,8 @@ class OneToOneMapCanvas(QWidget):
                     self._selected_pin_key = self._hover_pin.get("pin_key")
                     self.pin_selected.emit(self._hover_pin)
                     self.update()
+                elif self._hover_warp is not None:
+                    self.warp_clicked.emit(self._hover_warp["dest_group"], self._hover_warp["dest_num"])
                 else:
                     wx, wy = self._screen_to_world(event.position().x(), event.position().y())
                     mhit = self._find_map_at(wx, wy)
@@ -420,7 +629,7 @@ class OneToOneMapCanvas(QWidget):
 
 
 class MapTrainersBossesView(QWidget):
-    """Full 1-to-1 World Map workspace with All Trainers and Boss Pokémon."""
+    """Full 1-to-1 Hoenn World & Interior Map with Trainers, Static Legends, Clickable Warps, and Live Save Sync."""
 
     open_in_pokedex = Signal(int)
 
@@ -429,100 +638,114 @@ class MapTrainersBossesView(QWidget):
         self.db_path = db_path
         self.maps_by_id: Dict[Tuple[int, int], Dict[str, Any]] = {}
         self.all_trainers: List[Dict[str, Any]] = []
-        self.all_bosses: List[Dict[str, Any]] = []
+        self.all_statics: List[Dict[str, Any]] = []
         self.placed_offsets: Dict[Tuple[int, int], Tuple[float, float]] = {}
-
         self.current_mode = "hoenn"
-        self.current_single_map: Tuple[int, int] = (24, 85)  # Sky Pillar default when switching to Single Map
+        self.current_single_map: Tuple[int, int] = (24, 84)
         self.selected_species_for_dex: Optional[int] = None
+        self._snapshot: Optional[SaveSnapshot] = None
+        self._nav_stack: List[Tuple[str, Tuple[int, int], float, float, float, str]] = []
 
         self._load_world_data()
         self._build_ui()
-        self._rebuild_directory()
         self._load_scene_for_mode(fit=True)
+        self._rebuild_directory()
 
     def _load_world_data(self) -> None:
-        conn = sqlite3.connect(self.db_path, timeout=10.0)
+        conn = sqlite3.connect(self.db_path, timeout=15.0)
         cur = conn.cursor()
 
         for row in cur.execute(
             """
-            SELECT map_group, map_num, name, region, mapsec, width, height, connections_json, terrain_grid
+            SELECT map_group, map_num, name, region, mapsec, mapsec_x, mapsec_y,
+                   mapsec_w, mapsec_h, width, height, connections_json, warps_json, terrain_grid
             FROM maps
-            ORDER BY map_group ASC, map_num ASC
+            WHERE region = 'Hoenn' OR map_group <= 33
             """
         ).fetchall():
-            mg, mn, reg = row[0], row[1], row[3]
-            if mg > MAX_HOENN_MAP_GROUP:
-                continue
-            if reg != "Hoenn" and mg != 24:
-                continue
+            mg, mn = row[0], row[1]
             self.maps_by_id[(mg, mn)] = {
                 "map_group": mg,
                 "map_num": mn,
                 "name": row[2],
                 "region": "Hoenn",
                 "mapsec": row[4],
-                "width": row[5],
-                "height": row[6],
-                "connections": json.loads(row[7] or "[]"),
-                "terrain_grid": row[8] or "",
+                "mapsec_x": row[5],
+                "mapsec_y": row[6],
+                "mapsec_w": row[7],
+                "mapsec_h": row[8],
+                "width": row[9],
+                "height": row[10],
+                "connections": json.loads(row[11] or "[]"),
+                "warps": json.loads(row[12] or "[]"),
+                "terrain_grid": row[13] or "",
             }
 
         for row in cur.execute(
             """
             SELECT trainer_id, name, trainer_class, class_name, is_special, party_size,
+                   level_max, has_mega, object_gfx_id, object_flag_id,
                    party_json, map_group, map_num, map_name, region, x, y
             FROM trainers_full
-            ORDER BY is_special DESC, map_group ASC, map_num ASC, trainer_id ASC
+            ORDER BY is_special DESC, has_mega DESC, map_group ASC, map_num ASC, trainer_id ASC
             """
         ).fetchall():
-            mg, mn, reg = row[7], row[8], row[10]
+            mg, mn, reg = row[11], row[12], row[14]
             if mg >= 0 and (mg, mn) not in self.maps_by_id:
                 continue
             if mg < 0 and reg in ("Kanto", "Johto", "Sevii Islands"):
                 continue
+            party = json.loads(row[10] or "[]")
+            cls_u = (row[3] or "").upper()
+            is_gym_league = bool(row[4]) or any(k in cls_u for k in GYM_LEAGUE_CLASSES)
             self.all_trainers.append({
                 "trainer_id": row[0],
                 "name": row[1],
                 "trainer_class": row[2],
                 "class_name": row[3],
                 "is_special": bool(row[4]),
+                "is_gym_league": is_gym_league,
                 "party_size": row[5],
-                "party": json.loads(row[6] or "[]"),
+                "level_max": int(row[6] or 0),
+                "has_mega": bool(row[7]),
+                "object_gfx_id": int(row[8] if row[8] is not None else -1),
+                "object_flag_id": int(row[9] or 0),
+                "party": party,
+                "lead_species_id": party[0]["species_id"] if party else 0,
                 "map_group": mg,
                 "map_num": mn,
-                "map_name": row[9],
+                "map_name": row[13],
                 "region": "Hoenn" if mg >= 0 else reg,
-                "x": row[11],
-                "y": row[12],
+                "x": row[15],
+                "y": row[16],
             })
 
         for row in cur.execute(
             """
             SELECT species_id, species_name, level, kind, uncatchable, totem_boost,
-                   map_group, map_num, map_name, region, x, y, script_offset
+                   object_gfx_id, object_flag_id, map_group, map_num, map_name, region, x, y, script_offset
             FROM boss_pokemon
-            ORDER BY uncatchable DESC, totem_boost DESC, level DESC, species_name ASC
+            WHERE uncatchable = 0
+            ORDER BY level DESC, species_name ASC
             """
         ).fetchall():
-            mg, mn = row[6], row[7]
+            mg, mn = row[8], row[9]
             if (mg, mn) not in self.maps_by_id:
                 continue
-            self.all_bosses.append({
+            self.all_statics.append({
                 "species_id": row[0],
                 "species_name": row[1],
                 "level": row[2],
                 "kind": row[3],
-                "uncatchable": bool(row[4]),
-                "totem_boost": bool(row[5]),
+                "object_gfx_id": int(row[6] if row[6] is not None else -1),
+                "object_flag_id": int(row[7] or 0),
                 "map_group": mg,
                 "map_num": mn,
-                "map_name": row[8],
+                "map_name": row[10],
                 "region": "Hoenn",
-                "x": row[10],
-                "y": row[11],
-                "script_offset": row[12],
+                "x": row[12],
+                "y": row[13],
+                "script_offset": row[14],
             })
         conn.close()
 
@@ -535,14 +758,14 @@ class MapTrainersBossesView(QWidget):
         splitter.setHandleWidth(6)
         root.addWidget(splitter)
 
-        # ---- Left Sidebar: Controls & Directory ----
+        # ---- Left Sidebar: Controls, Trainer Finder & Directory ----
         left_panel = QFrame()
         left_panel.setObjectName("PanelCard")
-        left_panel.setMinimumWidth(320)
-        left_panel.setMaximumWidth(400)
+        left_panel.setMinimumWidth(190)
+        left_panel.setMaximumWidth(360)
         l_lay = QVBoxLayout(left_panel)
-        l_lay.setContentsMargins(12, 12, 12, 12)
-        l_lay.setSpacing(8)
+        l_lay.setContentsMargins(8, 8, 8, 8)
+        l_lay.setSpacing(6)
 
         mode_row = QHBoxLayout()
         self.mode_combo = QComboBox()
@@ -558,30 +781,61 @@ class MapTrainersBossesView(QWidget):
         l_lay.addLayout(mode_row)
 
         self.search_input = QLineEdit()
-        self.search_input.setPlaceholderText("Find Trainer, Legend/Static, or Map...")
+        self.search_input.setPlaceholderText("Find Trainer, Mega Party, Static, or Cave...")
         self.search_input.setClearButtonEnabled(True)
         self.search_input.textChanged.connect(self._rebuild_directory)
         l_lay.addWidget(self.search_input)
 
-        chk_row1 = QHBoxLayout()
+        chk_grid = QGridLayout()
+        chk_grid.setSpacing(4)
         self.chk_special = QCheckBox("★ Special")
         self.chk_special.setChecked(True)
         self.chk_normal = QCheckBox("● Normal")
         self.chk_normal.setChecked(True)
-        chk_row1.addWidget(self.chk_special)
-        chk_row1.addWidget(self.chk_normal)
-        l_lay.addLayout(chk_row1)
-
-        chk_row2 = QHBoxLayout()
-        self.chk_uncatchable = QCheckBox("☠ Uncatchable Bosses")
-        self.chk_uncatchable.setChecked(True)
-        self.chk_static = QCheckBox("◆ Static Legends")
+        self.chk_static = QCheckBox("◆ Statics")
         self.chk_static.setChecked(True)
-        chk_row2.addWidget(self.chk_uncatchable)
-        chk_row2.addWidget(self.chk_static)
-        l_lay.addLayout(chk_row2)
+        self.chk_mega_only = QCheckBox("✦ Megas")
+        self.chk_mega_only.setChecked(False)
+        self.chk_gym_only = QCheckBox("🏆 Gym/E4")
+        self.chk_gym_only.setChecked(False)
+        self.chk_show_done = QCheckBox("Show Done")
+        self.chk_show_done.setChecked(True)
+        chk_grid.addWidget(self.chk_special, 0, 0)
+        chk_grid.addWidget(self.chk_normal, 0, 1)
+        chk_grid.addWidget(self.chk_static, 1, 0)
+        chk_grid.addWidget(self.chk_mega_only, 1, 1)
+        chk_grid.addWidget(self.chk_gym_only, 2, 0)
+        chk_grid.addWidget(self.chk_show_done, 2, 1)
+        l_lay.addLayout(chk_grid)
 
-        for chk in (self.chk_special, self.chk_normal, self.chk_uncatchable, self.chk_static):
+        lv_row = QHBoxLayout()
+        lv_lbl = QLabel("Trainer Lv:")
+        lv_lbl.setStyleSheet("color: #9ea6c2; font-size: 11px;")
+        self.min_lv_spin = QSpinBox()
+        self.min_lv_spin.setRange(1, 100)
+        self.min_lv_spin.setValue(1)
+        self.min_lv_spin.valueChanged.connect(self._on_filter_toggled)
+        dash_lbl = QLabel("to")
+        dash_lbl.setStyleSheet("color: #9ea6c2; font-size: 11px;")
+        self.max_lv_spin = QSpinBox()
+        self.max_lv_spin.setRange(1, 100)
+        self.max_lv_spin.setValue(100)
+        self.max_lv_spin.valueChanged.connect(self._on_filter_toggled)
+        lv_row.addWidget(lv_lbl)
+        lv_row.addWidget(self.min_lv_spin)
+        lv_row.addWidget(dash_lbl)
+        lv_row.addWidget(self.max_lv_spin)
+        lv_row.addStretch()
+        l_lay.addLayout(lv_row)
+
+        for chk in (
+            self.chk_special,
+            self.chk_normal,
+            self.chk_static,
+            self.chk_mega_only,
+            self.chk_gym_only,
+            self.chk_show_done,
+        ):
             chk.toggled.connect(self._on_filter_toggled)
 
         self.dir_summary_lbl = QLabel("0 markers")
@@ -596,22 +850,59 @@ class MapTrainersBossesView(QWidget):
 
         splitter.addWidget(left_panel)
 
-        # ---- Center Canvas ----
+        # ---- Center Canvas + Breadcrumb Navigation Header ----
         canvas_card = QFrame()
         canvas_card.setObjectName("PanelCard")
         c_lay = QVBoxLayout(canvas_card)
         c_lay.setContentsMargins(6, 6, 6, 6)
+        c_lay.setSpacing(6)
+
+        nav_bar = QHBoxLayout()
+        nav_bar.setContentsMargins(4, 2, 4, 2)
+        nav_bar.setSpacing(6)
+        self.btn_back = QPushButton("← Back")
+        self.btn_back.setEnabled(False)
+        self.btn_back.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+        self.btn_back.setStyleSheet("padding: 4px 8px; font-size: 11px;")
+        self.btn_back.clicked.connect(self._go_back)
+
+        self.btn_home_overworld = QPushButton("Hoenn")
+        self.btn_home_overworld.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+        self.btn_home_overworld.setStyleSheet("padding: 4px 8px; font-size: 11px;")
+        self.btn_home_overworld.clicked.connect(self._reset_to_overworld)
+
+        self.breadcrumb_lbl = QLabel("Hoenn Overworld (1:1)")
+        self.breadcrumb_lbl.setMinimumWidth(20)
+        self.breadcrumb_lbl.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
+        self.breadcrumb_lbl.setStyleSheet("font-size: 11px; font-weight: 700; color: #f7b277;")
+
+        self.btn_where_am_i = QPushButton("📍 Locate")
+        self.btn_where_am_i.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+        self.btn_where_am_i.setStyleSheet(
+            "QPushButton { background: #1e3a4c; border: 1px solid #38bdf8; color: #e0f7ff; "
+            "padding: 4px 8px; font-weight: 700; border-radius: 5px; font-size: 11px; }"
+            "QPushButton:hover { background: #264d63; }"
+        )
+        self.btn_where_am_i.clicked.connect(self.locate_player)
+
+        nav_bar.addWidget(self.btn_back)
+        nav_bar.addWidget(self.btn_home_overworld)
+        nav_bar.addWidget(self.breadcrumb_lbl, 1)
+        nav_bar.addWidget(self.btn_where_am_i)
+        c_lay.addLayout(nav_bar)
+
         self.canvas = OneToOneMapCanvas()
         self.canvas.pin_selected.connect(self._on_pin_clicked)
         self.canvas.map_clicked.connect(self._on_map_tile_clicked)
+        self.canvas.warp_clicked.connect(self.enter_warp_destination)
         c_lay.addWidget(self.canvas, 1)
         splitter.addWidget(canvas_card)
 
         # ---- Right Inspector Drawer ----
         right_panel = QFrame()
         right_panel.setObjectName("PanelCard")
-        right_panel.setMinimumWidth(290)
-        right_panel.setMaximumWidth(370)
+        right_panel.setMinimumWidth(190)
+        right_panel.setMaximumWidth(340)
         r_scroll = QScrollArea(right_panel)
         r_scroll.setWidgetResizable(True)
         r_scroll.setFrameShape(QFrame.NoFrame)
@@ -644,7 +935,7 @@ class MapTrainersBossesView(QWidget):
         self.insp_title.setStyleSheet("font-size: 17px; font-weight: 800; color: #f3e6dc;")
         self.insp_layout.addWidget(self.insp_title)
 
-        self.insp_subtitle = QLabel("Select any trainer or boss marker on the map or sidebar.")
+        self.insp_subtitle = QLabel("Click any doorway/cave tile on the map to look inside, or pick a Trainer / Static.")
         self.insp_subtitle.setWordWrap(True)
         self.insp_subtitle.setStyleSheet("color: #a69eb8; font-size: 12px;")
         self.insp_layout.addWidget(self.insp_subtitle)
@@ -659,6 +950,14 @@ class MapTrainersBossesView(QWidget):
         self.insp_solo_btn.clicked.connect(self._inspect_clicked_map_solo)
         self.insp_layout.addWidget(self.insp_solo_btn)
 
+        # Quick warp exit/entrance buttons for clicked map
+        self.warps_box = QWidget()
+        self.warps_layout = QVBoxLayout(self.warps_box)
+        self.warps_layout.setContentsMargins(0, 0, 0, 0)
+        self.warps_layout.setSpacing(4)
+        self.warps_box.hide()
+        self.insp_layout.addWidget(self.warps_box)
+
         self.insp_details = QLabel("")
         self.insp_details.setWordWrap(True)
         self.insp_details.setStyleSheet("color: #f3e6dc; font-size: 12px; line-height: 1.4;")
@@ -667,7 +966,35 @@ class MapTrainersBossesView(QWidget):
 
         r_scroll.setWidget(insp_inner)
         splitter.addWidget(right_panel)
-        splitter.setSizes([330, 680, 310])
+        splitter.setStretchFactor(0, 1)
+        splitter.setStretchFactor(1, 3)
+        splitter.setStretchFactor(2, 1)
+        splitter.setSizes([230, 560, 230])
+
+    def set_snapshot(self, snapshot: SaveSnapshot) -> None:
+        """Update defeated/caught flags & active player coordinates cleanly from save."""
+        self._snapshot = snapshot
+        self.canvas.set_player_marker(snapshot.player_pos)
+        self.dir_model.set_save_state(
+            snapshot.defeated_trainers,
+            snapshot.caught_species,
+            snapshot.set_flags,
+        )
+        self._rebuild_directory()
+        self._load_scene_for_mode(fit=False)
+
+    def _is_trainer_done(self, tr: Dict[str, Any]) -> bool:
+        if not self._snapshot:
+            return False
+        return tr["trainer_id"] in self._snapshot.defeated_trainers
+
+    def _is_static_done(self, st: Dict[str, Any]) -> bool:
+        if not self._snapshot:
+            return False
+        flg = int(st.get("object_flag_id") or 0)
+        if flg and flg in self._snapshot.set_flags:
+            return True
+        return int(st.get("species_id") or 0) in self._snapshot.caught_species
 
     def _stitch_component(self, seeds: List[Tuple[int, int]], gap_tiles: int = 12) -> List[Dict[str, Any]]:
         """Stitch connected ROM maps at exact 1:1 tile offsets from connections_json."""
@@ -695,13 +1022,13 @@ class MapTrainersBossesView(QWidget):
                     dw, dh = dst["width"], dst["height"]
                     d = conn["dir"]
                     off = conn["offset"]
-                    if d == 1:  # South
+                    if d == 1:
                         nx, ny = sx + off, sy + sh
-                    elif d == 2:  # North
+                    elif d == 2:
                         nx, ny = sx + off, sy - dh
-                    elif d == 3:  # West
+                    elif d == 3:
                         nx, ny = sx - dw, sy + off
-                    elif d == 4:  # East
+                    elif d == 4:
                         nx, ny = sx + sw, sy + off
                     else:
                         continue
@@ -736,6 +1063,75 @@ class MapTrainersBossesView(QWidget):
         solo["oy"] = 0.0
         return [solo]
 
+    def _update_breadcrumb(self) -> None:
+        if self.current_mode == "hoenn":
+            self.breadcrumb_lbl.setText("Hoenn Overworld (1:1)")
+        elif self.current_mode == "safari":
+            self.breadcrumb_lbl.setText("Hoenn → Safari Zone (1:1)")
+        else:
+            m = self.maps_by_id.get(self.current_single_map)
+            mname = f"{m['name']} ({self.current_single_map[0]},{self.current_single_map[1]})" if m else str(self.current_single_map)
+            trail = [item[5] for item in self._nav_stack[-2:]] + [mname]
+            self.breadcrumb_lbl.setText(" → ".join(trail))
+        self.btn_back.setEnabled(len(self._nav_stack) > 0)
+
+    def _reset_to_overworld(self) -> None:
+        self._nav_stack.clear()
+        self.current_mode = "hoenn"
+        self.mode_combo.blockSignals(True)
+        self.mode_combo.setCurrentIndex(0)
+        self.mode_combo.blockSignals(False)
+        self._load_scene_for_mode(fit=True)
+
+    def _go_back(self) -> None:
+        if not self._nav_stack:
+            return
+        mode, single_id, zoom, px, py, _lbl = self._nav_stack.pop()
+        self.current_mode = mode
+        self.current_single_map = single_id
+        mode_idx = next((i for i, (_, k) in enumerate(VIEW_MODES) if k == mode), 0)
+        self.mode_combo.blockSignals(True)
+        self.mode_combo.setCurrentIndex(mode_idx)
+        self.mode_combo.blockSignals(False)
+        self._load_scene_for_mode(fit=False)
+        self.canvas.restore_view_state(zoom, px, py)
+        if mode == "single":
+            m = self.maps_by_id.get(single_id)
+            if m:
+                self._on_map_tile_clicked(single_id, m["width"] // 2, m["height"] // 2)
+
+    def enter_warp_destination(self, dest_group: int, dest_num: int) -> None:
+        """Push current view to history and open destination cave/house/floor."""
+        if (dest_group, dest_num) not in self.maps_by_id:
+            return
+        zoom, px, py = self.canvas.get_view_state()
+        cur_label = "Hoenn Overworld" if self.current_mode == "hoenn" else (
+            "Safari Zone" if self.current_mode == "safari" else (
+                self.maps_by_id.get(self.current_single_map, {}).get("name", "Interior")
+            )
+        )
+        self._nav_stack.append((self.current_mode, self.current_single_map, zoom, px, py, cur_label))
+        self.current_single_map = (dest_group, dest_num)
+        self.current_mode = "single"
+        self.mode_combo.blockSignals(True)
+        self.mode_combo.setCurrentIndex(len(VIEW_MODES) - 1)
+        self.mode_combo.blockSignals(False)
+        self._load_scene_for_mode(fit=True)
+        m = self.maps_by_id[(dest_group, dest_num)]
+        self._on_map_tile_clicked((dest_group, dest_num), m["width"] // 2, m["height"] // 2)
+
+    def locate_player(self) -> None:
+        """Jump map viewport directly to player's live .sav coordinates."""
+        if not self._snapshot:
+            return
+        mg, mn, px_t, py_t = self._snapshot.player_pos
+        if (mg, mn) not in self.maps_by_id:
+            return
+        self._switch_to_map_containing(mg, mn)
+        ox, oy = self.placed_offsets.get((mg, mn), (0.0, 0.0))
+        self.canvas.center_on_world_tile(ox + px_t + 0.5, oy + py_t + 0.5, min_zoom=16.0)
+        self._on_map_tile_clicked((mg, mn), px_t, py_t)
+
     def focus_location(self, query_name: str, mg: Optional[int] = None, mn: Optional[int] = None) -> None:
         """Jump map viewport to a target (map_group, map_num) or search term."""
         self.search_input.setText(query_name)
@@ -743,60 +1139,92 @@ class MapTrainersBossesView(QWidget):
             self._switch_to_map_containing(mg, mn)
             ox, oy = self.placed_offsets.get((mg, mn), (0.0, 0.0))
             m = self.maps_by_id[(mg, mn)]
-            self.canvas.center_on_world_tile(ox + m["width"] * 0.5, oy + m["height"] * 0.5, min_zoom=6.0)
+            self.canvas.center_on_world_tile(ox + m["width"] * 0.5, oy + m["height"] * 0.5, min_zoom=8.0)
             self._on_map_tile_clicked((mg, mn), m["width"] // 2, m["height"] // 2)
         elif self.dir_model.rowCount() > 0:
             self.dir_list.setCurrentIndex(self.dir_model.index(0, 0))
+
+    def _trainer_matches_filters(self, tr: Dict[str, Any]) -> bool:
+        if tr["is_special"] and not self.chk_special.isChecked():
+            return False
+        if not tr["is_special"] and not self.chk_normal.isChecked():
+            return False
+        if self.chk_mega_only.isChecked() and not tr["has_mega"]:
+            return False
+        if self.chk_gym_only.isChecked() and not tr["is_gym_league"]:
+            return False
+        min_lv, max_lv = int(self.min_lv_spin.value()), int(self.max_lv_spin.value())
+        if tr["level_max"] > 0 and (tr["level_max"] < min_lv or tr["level_max"] > max_lv):
+            return False
+        if not self.chk_show_done.isChecked() and self._is_trainer_done(tr):
+            return False
+        return True
+
+    def _static_matches_filters(self, st: Dict[str, Any]) -> bool:
+        if not self.chk_static.isChecked():
+            return False
+        if not self.chk_show_done.isChecked() and self._is_static_done(st):
+            return False
+        return True
 
     def _load_scene_for_mode(self, fit: bool = True) -> None:
         placed = self._get_placed_maps_for_mode()
         self.placed_offsets = {(pm["map_group"], pm["map_num"]): (pm["ox"], pm["oy"]) for pm in placed}
 
         pins: List[Dict[str, Any]] = []
-        show_sp = self.chk_special.isChecked()
-        show_nm = self.chk_normal.isChecked()
-        show_unc = self.chk_uncatchable.isChecked()
-        show_st = self.chk_static.isChecked()
-
         for tr in self.all_trainers:
             key = (tr["map_group"], tr["map_num"])
-            if key not in self.placed_offsets:
-                continue
-            if tr["is_special"] and not show_sp:
-                continue
-            if not tr["is_special"] and not show_nm:
+            if key not in self.placed_offsets or not self._trainer_matches_filters(tr):
                 continue
             ox, oy = self.placed_offsets[key]
-            pkind = "special_trainer" if tr["is_special"] else "trainer"
+            done = self._is_trainer_done(tr)
+            if tr["has_mega"]:
+                pkind = "mega_trainer"
+                tag = "✦ Mega"
+            elif tr["is_special"]:
+                pkind = "special_trainer"
+                tag = "★ Special"
+            else:
+                pkind = "trainer"
+                tag = "● Trainer"
             pins.append({
                 "pin_kind": pkind,
                 "pin_key": ("trainer", tr["trainer_id"], key[0], key[1], tr["x"], tr["y"]),
                 "wx": ox + tr["x"],
                 "wy": oy + tr["y"],
-                "summary": f"{'★ Special' if tr['is_special'] else '● Trainer'}: {tr['name']} ({tr['class_name']}) · {tr['map_name']} ({tr['x']},{tr['y']})",
+                "gfx_id": tr.get("object_gfx_id", -1),
+                "lead_species_id": tr.get("lead_species_id", 0),
+                "completed": done,
+                "summary": f"{tag}: {tr['name']} ({tr['class_name']}) Lv.{tr['level_max']} · {tr['map_name']} ({tr['x']},{tr['y']}){' ✓' if done else ''}",
                 "data": tr,
             })
 
-        for b in self.all_bosses:
-            key = (b["map_group"], b["map_num"])
-            if key not in self.placed_offsets:
-                continue
-            if b["uncatchable"] and not show_unc:
-                continue
-            if not b["uncatchable"] and not show_st:
+        for st in self.all_statics:
+            key = (st["map_group"], st["map_num"])
+            if key not in self.placed_offsets or not self._static_matches_filters(st):
                 continue
             ox, oy = self.placed_offsets[key]
-            pkind = "boss_uncatchable" if b["uncatchable"] else "boss_static"
+            done = self._is_static_done(st)
             pins.append({
-                "pin_kind": pkind,
-                "pin_key": ("boss", b["species_id"], b["species_name"], key[0], key[1], b["x"], b["y"]),
-                "wx": ox + b["x"],
-                "wy": oy + b["y"],
-                "summary": f"{'☠ BOSS (Uncatchable)' if b['uncatchable'] else '◆ Static/Legend'}: {b['species_name']} Lv.{b['level']} · {b['map_name']} ({b['x']},{b['y']})",
-                "data": b,
+                "pin_kind": "static",
+                "pin_key": ("static", st["species_id"], st["species_name"], key[0], key[1], st["x"], st["y"]),
+                "wx": ox + st["x"],
+                "wy": oy + st["y"],
+                "species_id": st["species_id"],
+                "gfx_id": st.get("object_gfx_id", -1),
+                "completed": done,
+                "summary": f"◆ Static: {st['species_name']} Lv.{st['level']} · {st['map_name']} ({st['x']},{st['y']}){' ✓' if done else ''}",
+                "data": st,
             })
 
-        self.canvas.set_scene(placed, pins, fit=fit)
+        self.canvas.set_scene(
+            placed,
+            pins,
+            self.maps_by_id,
+            fit=fit,
+            is_single_view=(self.current_mode == "single"),
+        )
+        self._update_breadcrumb()
 
     def _on_mode_changed(self, _idx: int) -> None:
         self.current_mode = self.mode_combo.currentData()
@@ -808,29 +1236,24 @@ class MapTrainersBossesView(QWidget):
 
     def _rebuild_directory(self) -> None:
         q = self.search_input.text().strip().lower()
-        show_sp = self.chk_special.isChecked()
-        show_nm = self.chk_normal.isChecked()
-        show_unc = self.chk_uncatchable.isChecked()
-        show_st = self.chk_static.isChecked()
-
         items: List[Dict[str, Any]] = []
-        for b in self.all_bosses:
-            if b["uncatchable"] and not show_unc:
+
+        for st in self.all_statics:
+            if not self._static_matches_filters(st):
                 continue
-            if not b["uncatchable"] and not show_st:
-                continue
-            blob = f"{b['species_name']} {b['map_name']} {b['region']} {b['kind']} boss uncatchable".lower()
+            blob = f"{st['species_name']} {st['map_name']} {st['kind']} static legend".lower()
             if q and q not in blob:
                 continue
-            items.append({**b, "entry_kind": "boss"})
+            items.append({**st, "entry_kind": "static"})
 
         for tr in self.all_trainers:
-            if tr["is_special"] and not show_sp:
+            if not self._trainer_matches_filters(tr):
                 continue
-            if not tr["is_special"] and not show_nm:
-                continue
-            party_names = " ".join(p["species_name"] for p in tr["party"])
-            blob = f"{tr['name']} {tr['class_name']} {tr['map_name']} {tr['region']} {party_names}".lower()
+            party_names = " ".join(
+                f"{format_species_display_name(p['species_id'], p['species_name'])} {p.get('item', '')}"
+                for p in tr["party"]
+            )
+            blob = f"{tr['name']} {tr['class_name']} {tr['map_name']} {party_names}".lower()
             if q and q not in blob:
                 continue
             items.append({**tr, "entry_kind": "special_trainer" if tr["is_special"] else "trainer"})
@@ -839,7 +1262,7 @@ class MapTrainersBossesView(QWidget):
             for (mg, mn), m in self.maps_by_id.items():
                 if m["width"] <= 0:
                     continue
-                blob = f"{m['name']} {m['region']} {mg},{mn}".lower()
+                blob = f"{m['name']} {mg},{mn}".lower()
                 if q and q not in blob:
                     continue
                 if not q and len(items) > 300:
@@ -847,14 +1270,14 @@ class MapTrainersBossesView(QWidget):
                 items.append({**m, "entry_kind": "map"})
 
         self.dir_model.set_items(items)
+        def_cnt = len(self._snapshot.defeated_trainers) if self._snapshot else 0
         self.dir_summary_lbl.setText(
-            f"{len(items)} matches · {len(self.all_bosses)} Bosses · {len(self.all_trainers)} Trainers"
+            f"{len(items)} matches · {len(self.all_statics)} Statics · {len(self.all_trainers)} Trainers ({def_cnt} defeated)"
         )
 
     def _switch_to_map_containing(self, mg: int, mn: int) -> None:
         if (mg, mn) in self.placed_offsets:
             return
-        # Check which stitched mode holds (mg, mn); otherwise use single-map dungeon view.
         for mode_idx, (_, mode_key) in enumerate(VIEW_MODES[:-1]):
             prev = self.current_mode
             self.current_mode = mode_key
@@ -880,7 +1303,6 @@ class MapTrainersBossesView(QWidget):
         it = self.dir_model.item_at(current.row())
         if not it:
             return
-
         kind = it["entry_kind"]
         mg, mn = it["map_group"], it["map_num"]
         if mg < 0:
@@ -891,9 +1313,9 @@ class MapTrainersBossesView(QWidget):
         self._switch_to_map_containing(mg, mn)
         ox, oy = self.placed_offsets.get((mg, mn), (0.0, 0.0))
 
-        if kind == "boss":
-            self._show_boss_details(it)
-            self.canvas.set_selected_pin({"pin_key": ("boss", it["species_id"], it["species_name"], mg, mn, it["x"], it["y"])})
+        if kind == "static":
+            self._show_static_details(it)
+            self.canvas.set_selected_pin({"pin_key": ("static", it["species_id"], it["species_name"], mg, mn, it["x"], it["y"])})
             self.canvas.center_on_world_tile(ox + it["x"], oy + it["y"])
         elif kind in ("trainer", "special_trainer"):
             self._show_trainer_details(it)
@@ -901,13 +1323,21 @@ class MapTrainersBossesView(QWidget):
             self.canvas.center_on_world_tile(ox + it["x"], oy + it["y"])
         else:
             self._on_map_tile_clicked((mg, mn), it["width"] // 2, it["height"] // 2)
-            self.canvas.center_on_world_tile(ox + it["width"] * 0.5, oy + it["height"] * 0.5, min_zoom=6.0)
+            self.canvas.center_on_world_tile(ox + it["width"] * 0.5, oy + it["height"] * 0.5, min_zoom=8.0)
 
     def _on_pin_clicked(self, pin: Dict[str, Any]) -> None:
-        if pin["pin_kind"].startswith("boss"):
-            self._show_boss_details(pin["data"])
+        if pin["pin_kind"] == "static":
+            self._show_static_details(pin["data"])
         else:
             self._show_trainer_details(pin["data"])
+
+    def _clear_warps_box(self) -> None:
+        while self.warps_layout.count():
+            it = self.warps_layout.takeAt(0)
+            w = it.widget()
+            if w is not None:
+                w.deleteLater()
+        self.warps_box.hide()
 
     def _on_map_tile_clicked(self, map_id: Tuple[int, int], lx: int, ly: int) -> None:
         m = self.maps_by_id.get(map_id)
@@ -920,30 +1350,61 @@ class MapTrainersBossesView(QWidget):
         self.insp_sprite.clear()
         self.insp_sprite.setText(f"{m['width']}×{m['height']}")
 
-        self.insp_badge.setText(f"{m['region'].upper()}  ·  MAP ({map_id[0]},{map_id[1]})")
+        self.insp_badge.setText(f"HOENN  ·  MAP ({map_id[0]},{map_id[1]})")
+        self.insp_badge.setStyleSheet(
+            "background-color: #2b2d49; color: #f7b277; border-radius: 4px; padding: 3px 8px; font-weight: 700; font-size: 11px;"
+        )
         self.insp_title.setText(m["name"])
-        self.insp_subtitle.setText(f"Clicked Tile: ({lx}, {ly})  •  Size: {m['width']} × {m['height']} tiles")
+        self.insp_subtitle.setText(f"Tile: ({lx}, {ly})  •  Size: {m['width']} × {m['height']} tiles")
 
-        map_bosses = [b for b in self.all_bosses if (b["map_group"], b["map_num"]) == map_id]
+        # Populate clickable doorway/cave warps on this map
+        self._clear_warps_box()
+        seen_dests: Set[Tuple[int, int]] = set()
+        warp_buttons: List[Tuple[int, int, str, int, int]] = []
+        for w in m.get("warps", []):
+            dk = (w["dest_group"], w["dest_num"])
+            if dk in seen_dests or dk not in self.maps_by_id:
+                continue
+            seen_dests.add(dk)
+            warp_buttons.append((w["dest_group"], w["dest_num"], self.maps_by_id[dk]["name"], w["x"], w["y"]))
+
+        if warp_buttons:
+            w_hdr = QLabel(f"Entrances / Warps ({len(warp_buttons)} destinations):")
+            w_hdr.setStyleSheet("color: #38bdf8; font-size: 11px; font-weight: 700;")
+            self.warps_layout.addWidget(w_hdr)
+            for dg, dm, dname, wx, wy in warp_buttons[:14]:
+                wb = QPushButton(f"🚪 {dname} ({dg},{dm}) @ ({wx},{wy})")
+                wb.setStyleSheet(
+                    "QPushButton { text-align: left; padding: 4px 8px; font-size: 11px; background: #172336; "
+                    "border: 1px solid #2b4568; color: #bfe6ff; border-radius: 4px; }"
+                    "QPushButton:hover { background: #213450; }"
+                )
+                wb.clicked.connect(lambda _c, g=dg, n=dm: self.enter_warp_destination(g, n))
+                self.warps_layout.addWidget(wb)
+            self.warps_box.show()
+
+        map_statics = [s for s in self.all_statics if (s["map_group"], s["map_num"]) == map_id]
         map_trainers = [t for t in self.all_trainers if (t["map_group"], t["map_num"]) == map_id]
 
         lines = []
-        if map_bosses:
-            lines.append(f"Boss / Static Encounters ({len(map_bosses)}):")
-            for b in map_bosses:
-                tag = "UNCATCHABLE" if b["uncatchable"] else "Static"
-                lines.append(f"  • {b['species_name']} (Lv.{b['level']}, {tag}) @ ({b['x']},{b['y']})")
+        if map_statics:
+            lines.append(f"Static / Legend Encounters ({len(map_statics)}):")
+            for s in map_statics:
+                done = " ✓" if self._is_static_done(s) else ""
+                lines.append(f"  • {s['species_name']} (Lv.{s['level']}) @ ({s['x']},{s['y']}){done}")
             lines.append("")
         if map_trainers:
             lines.append(f"Trainers on This Map ({len(map_trainers)}):")
             for t in map_trainers[:18]:
-                st = "★ " if t["is_special"] else ""
-                lines.append(f"  • {st}{t['class_name']} {t['name']} @ ({t['x']},{t['y']})")
+                st = "✦ " if t["has_mega"] else ("★ " if t["is_special"] else "")
+                done = " ✓" if self._is_trainer_done(t) else ""
+                lines.append(f"  • {st}{t['class_name']} {t['name']} (Lv.{t['level_max']}) @ ({t['x']},{t['y']}){done}")
         if not lines:
-            lines.append("No scripted trainers or boss markers directly on this tilemap layer (check indoor entrances or routes).")
+            lines.append("No scripted trainers or static Pokémon directly on this floor (click any glowing doorway above/on map to inspect interiors).")
         self.insp_details.setText("\n".join(lines))
 
     def _show_trainer_details(self, tr: Dict[str, Any]) -> None:
+        self._clear_warps_box()
         self.selected_species_for_dex = None
         self.insp_action_btn.hide()
         self.insp_solo_btn.setVisible(tr["map_group"] >= 0 and self.current_mode != "single")
@@ -951,64 +1412,67 @@ class MapTrainersBossesView(QWidget):
             self.current_single_map = (tr["map_group"], tr["map_num"])
 
         first_sp = tr["party"][0]["species_id"] if tr["party"] else 0
-        pm = get_sprite_pixmap(first_sp, 0, 64) if first_sp else None
-        if pm:
-            self.insp_sprite.setPixmap(pm)
+        npc_pm = get_npc_sprite_pixmap(tr.get("object_gfx_id", -1))
+        if npc_pm is not None:
+            self.insp_sprite.setPixmap(npc_pm.scaled(56, 56, Qt.KeepAspectRatio, Qt.FastTransformation))
         else:
-            self.insp_sprite.setText("★" if tr["is_special"] else "●")
+            pm = get_sprite_pixmap(first_sp, 0, 64) if first_sp else None
+            if pm:
+                self.insp_sprite.setPixmap(pm)
+            else:
+                self.insp_sprite.setText("★" if tr["is_special"] else "●")
 
-        if tr["is_special"]:
-            self.insp_badge.setText(f"★ SPECIAL TRAINER  ·  {tr['class_name']}")
+        done = self._is_trainer_done(tr)
+        done_str = "  ·  ✓ DEFEATED" if done else ""
+        if tr["has_mega"]:
+            self.insp_badge.setText(f"✦ MEGA TRAINER  ·  {tr['class_name']}{done_str}")
+            self.insp_badge.setStyleSheet("background-color: #c084fc; color: #131523; border-radius: 4px; padding: 3px 8px; font-weight: 800; font-size: 11px;")
+        elif tr["is_special"]:
+            self.insp_badge.setText(f"★ SPECIAL TRAINER  ·  {tr['class_name']}{done_str}")
             self.insp_badge.setStyleSheet("background-color: #f7b277; color: #131523; border-radius: 4px; padding: 3px 8px; font-weight: 800; font-size: 11px;")
         else:
-            self.insp_badge.setText(f"TRAINER #{tr['trainer_id']}  ·  {tr['class_name']}")
+            self.insp_badge.setText(f"TRAINER #{tr['trainer_id']}  ·  {tr['class_name']}{done_str}")
             self.insp_badge.setStyleSheet("background-color: #2b2d49; color: #8ecae6; border-radius: 4px; padding: 3px 8px; font-weight: 700; font-size: 11px;")
 
         self.insp_title.setText(tr["name"])
         if tr["map_group"] >= 0:
-            self.insp_subtitle.setText(
-                f"{tr['map_name']} ({tr['region']})  •  Tile ({tr['x']}, {tr['y']})"
-            )
+            self.insp_subtitle.setText(f"{tr['map_name']} ({tr['region']})  •  Tile ({tr['x']}, {tr['y']})")
         else:
             self.insp_subtitle.setText("Special / Rematch Event (not bound to static overworld tile)")
 
         lines = [f"Team ({len(tr['party'])} Pokémon):"]
         for idx, mon in enumerate(tr["party"], 1):
+            sp_disp = format_species_display_name(mon["species_id"], mon["species_name"])
             item_str = f" @ {mon['item']}" if mon.get("item") else ""
             moves_str = ", ".join(mon["moves"]) if mon.get("moves") else "Default Moveset"
-            lines.append(f"\n{idx}. {mon['species_name']} (Lv.{mon['level']}{item_str})\n    Moves: {moves_str}")
+            lines.append(f"\n{idx}. {sp_disp} (Lv.{mon['level']}{item_str})\n    Moves: {moves_str}")
         self.insp_details.setText("\n".join(lines))
 
-    def _show_boss_details(self, b: Dict[str, Any]) -> None:
-        sp_id = b["species_id"]
+    def _show_static_details(self, st: Dict[str, Any]) -> None:
+        self._clear_warps_box()
+        sp_id = st["species_id"]
         self.selected_species_for_dex = sp_id if sp_id > 0 else None
         self.insp_action_btn.setVisible(sp_id > 0)
-        self.insp_solo_btn.setVisible(b["map_group"] >= 0 and self.current_mode != "single")
-        self.current_single_map = (b["map_group"], b["map_num"])
+        self.insp_solo_btn.setVisible(st["map_group"] >= 0 and self.current_mode != "single")
+        self.current_single_map = (st["map_group"], st["map_num"])
 
         pm = get_sprite_pixmap(sp_id, 0, 64) if sp_id > 0 else None
         if pm:
             self.insp_sprite.setPixmap(pm)
         else:
-            self.insp_sprite.setText("☠" if b["uncatchable"] else "◆")
+            self.insp_sprite.setText("◆")
 
-        if b["uncatchable"]:
-            self.insp_badge.setText("☠ UNCATCHABLE BOSS (DEFEAT ONLY)")
-            self.insp_badge.setStyleSheet("background-color: #eb6f7c; color: #131523; border-radius: 4px; padding: 3px 8px; font-weight: 800; font-size: 11px;")
-        else:
-            self.insp_badge.setText("◆ CATCHABLE STATIC / LEGENDARY")
-            self.insp_badge.setStyleSheet("background-color: #8dd39e; color: #131523; border-radius: 4px; padding: 3px 8px; font-weight: 800; font-size: 11px;")
-
-        self.insp_title.setText(f"{b['species_name']}  (Lv.{b['level']})")
+        done = self._is_static_done(st)
+        self.insp_badge.setText(f"◆ STATIC / LEGENDARY{' · ✓ CAUGHT' if done else ''}")
+        self.insp_badge.setStyleSheet("background-color: #8dd39e; color: #131523; border-radius: 4px; padding: 3px 8px; font-weight: 800; font-size: 11px;")
+        self.insp_title.setText(f"{st['species_name']}  (Lv.{st['level']})")
         self.insp_subtitle.setText(
-            f"{b['map_name']} ({b['region']})  •  Map ({b['map_group']},{b['map_num']}) Tile ({b['x']}, {b['y']})"
+            f"{st['map_name']} ({st['region']})  •  Map ({st['map_group']},{st['map_num']}) Tile ({st['x']}, {st['y']})"
         )
-
         notes = [
-            f"Encounter Handler: {b['kind']}",
-            f"Script Offset: {b['script_offset']}",
-            f"Totem / Boss Stat Boosts (+6): {'Yes' if b['totem_boost'] else 'Standard'}",
-            f"Catchable: {'NO — Defeat Only (No-Catch Flag Active)' if b['uncatchable'] else 'Yes'}",
+            f"Encounter Handler: {st['kind']}",
+            f"Script Offset: {st['script_offset']}",
+            f"Status: {'Caught / Flagged in Save ✓' if done else 'Available to Encounter'}",
         ]
         self.insp_details.setText("\n".join(notes))
 

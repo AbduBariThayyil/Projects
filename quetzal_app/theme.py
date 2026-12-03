@@ -11,6 +11,8 @@ DB_PATH = os.path.join(PROJECT_DIR, "quetzal_database.db")
 DEFAULT_SAV_PATH = "/home/vibecoder/Games/Console Games/GBA/Moemon Quetzal.sav"
 DEFAULT_ROM_PATH = "/home/vibecoder/Games/Console Games/GBA/Moemon Quetzal.gba"
 ASSETS_SPRITES_DIR = os.path.join(PROJECT_DIR, "assets", "sprites")
+ASSETS_MAP_TILES_DIR = os.path.join(PROJECT_DIR, "assets", "map_tiles")
+ASSETS_NPC_SPRITES_DIR = os.path.join(PROJECT_DIR, "assets", "npc_sprites")
 
 TYPE_COLORS: Dict[str, str] = {
     "Normal": "#94a3b8",
@@ -172,7 +174,7 @@ def get_form_label(
             return "Mega X"
         if species_id in (901, 913):
             return "Mega Y"
-        if species_id in (939, 940):
+        if species_id in (947, 948):
             return "Primal"
         return "Mega"
     if 949 <= species_id <= 966:
@@ -201,12 +203,36 @@ def get_form_label(
         return "Hisuian"
     if 1363 <= species_id <= 1369:
         return "Paldean"
-    if 1435 <= species_id <= 1468:
+    if 1435 <= species_id <= 1470:
         return "G-Max"
-    if 1500 <= species_id <= 1519:
+    if 1471 <= species_id <= 1519:
+        if species_id == 1497:
+            return "Mega X"
+        if species_id == 1498:
+            return "Mega Y"
+        if species_id in (1500, 1502, 1503):
+            return "Mega Z"
         return "Mega"
     clean_t = type1 if (not type2 or type2 == type1 or type2 == "None") else f"{type1}/{type2}"
     return clean_t or f"Form #{species_id}"
+
+
+MEGA_SPECIES_IDS = frozenset(list(range(899, 949)) + list(range(1471, 1520)))
+
+
+def format_species_display_name(species_id: int, base_name: str) -> str:
+    """Return human-readable Mega/Primal/Form name for trainers & UI badges."""
+    if species_id in (947, 948):
+        return f"Primal {base_name}"
+    if species_id in (900, 912, 1497):
+        return f"Mega {base_name} X"
+    if species_id in (901, 913, 1498):
+        return f"Mega {base_name} Y"
+    if species_id in (1500, 1502, 1503):
+        return f"Mega {base_name} Z"
+    if species_id in MEGA_SPECIES_IDS:
+        return f"Mega {base_name}"
+    return base_name
 
 
 def get_sprite_pixmap(species_id: int, nat_dex: int = 0, size: int = 72) -> Optional[QPixmap]:
@@ -240,3 +266,38 @@ def style_type_pill(label, tname: str) -> None:
         f"background-color: {color}; color: #ffffff; border-radius: 4px; "
         f"padding: 3px 9px; font-weight: 700; font-size: 11px;"
     )
+
+
+_NPC_SPRITE_CACHE: Dict[int, Optional[QPixmap]] = {}
+_MAP_TILE_CACHE: Dict[tuple, Optional[QPixmap]] = {}
+
+
+def get_npc_sprite_pixmap(gfx_id: int) -> Optional[QPixmap]:
+    """Load cached NPC/Trainer overworld front sprite from assets/npc_sprites."""
+    if gfx_id < 0:
+        return None
+    if gfx_id in _NPC_SPRITE_CACHE:
+        return _NPC_SPRITE_CACHE[gfx_id]
+    path = os.path.join(ASSETS_NPC_SPRITES_DIR, f"{gfx_id}.png")
+    pm: Optional[QPixmap] = None
+    if os.path.exists(path):
+        raw = QPixmap(path)
+        if not raw.isNull():
+            pm = raw
+    _NPC_SPRITE_CACHE[gfx_id] = pm
+    return pm
+
+
+def get_map_tile_pixmap(map_group: int, map_num: int) -> Optional[QPixmap]:
+    """Load cached 16x16 in-game tileset PNG for a Hoenn map."""
+    key = (map_group, map_num)
+    if key in _MAP_TILE_CACHE:
+        return _MAP_TILE_CACHE[key]
+    path = os.path.join(ASSETS_MAP_TILES_DIR, f"{map_group}_{map_num}.png")
+    pm: Optional[QPixmap] = None
+    if os.path.exists(path):
+        raw = QPixmap(path)
+        if not raw.isNull():
+            pm = raw
+    _MAP_TILE_CACHE[key] = pm
+    return pm

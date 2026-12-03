@@ -5,6 +5,7 @@ and all static/boss wild encounters from Moemon Quetzal.gba into quetzal_databas
 """
 
 import json
+import re
 import sqlite3
 import struct
 from typing import Any, Dict, List, Optional, Set, Tuple
@@ -15,6 +16,11 @@ DB_PATH = "/home/vibecoder/Projects/quetzal_database.db"
 MAP_GROUPS_PTR = 0x93ADCC
 NUM_MAP_GROUPS = 40
 REGION_MAP_ENTRIES = 0x1232A00  # {u8 x, y, w, h; u32 name_ptr_ptr}
+PERMANENT_MEGAS_OFF = 0x118DCC2  # 99 x {u16 species_id, u16 flag_id, u16 (mg<<8)|mn}
+PERMANENT_MEGAS_COUNT = 99
+MEGA_SPECIES_SET = frozenset(list(range(899, 949)) + list(range(1471, 1520)))
+MEGA_ITEM_RE = re.compile(r"ite(?:\s+[xyz])?$", re.IGNORECASE)
+NON_MEGA_ITE_ITEMS = frozenset({"eviolite", "armorite ore", "dynite ore", "lite"})
 
 TRAINER_CLASSES_BASE = 0x50ED90
 TRAINER_CLASS_STRIDE = 13
@@ -193,6 +199,16 @@ def extract_all_trainers(
                     "moves": [move_names[m] for m in moves if m and m in move_names],
                 })
 
+        level_max = max((p["level"] for p in party), default=0)
+        has_mega = 0
+        for p in party:
+            it_low = (p.get("item") or "").lower()
+            if p["species_id"] in MEGA_SPECIES_SET or it_low in ("red orb", "blue orb") or (
+                it_low not in NON_MEGA_ITE_ITEMS and bool(MEGA_ITEM_RE.search(it_low))
+            ):
+                has_mega = 1
+                break
+
         trainers.append({
             "trainer_id": tid,
             "name": t_name,
@@ -201,6 +217,8 @@ def extract_all_trainers(
             "trainer_pic": t_pic,
             "is_special": is_special,
             "party_size": len(party) or party_size,
+            "level_max": level_max,
+            "has_mega": has_mega,
             "party": party,
         })
     return trainers
@@ -400,6 +418,7 @@ def extract_to_db(rom_path: str = ROM_PATH, db_path: str = DB_PATH) -> Dict[str,
         width INTEGER,
         height INTEGER,
         connections_json TEXT,
+        warps_json TEXT,
         terrain_grid TEXT,
         UNIQUE(map_group, map_num)
     )
@@ -415,6 +434,10 @@ def extract_to_db(rom_path: str = ROM_PATH, db_path: str = DB_PATH) -> Dict[str,
         class_name TEXT,
         is_special INTEGER,
         party_size INTEGER,
+        level_max INTEGER,
+        has_mega INTEGER,
+        object_gfx_id INTEGER,
+        object_flag_id INTEGER,
         party_json TEXT,
         map_group INTEGER,
         map_num INTEGER,
@@ -435,6 +458,8 @@ def extract_to_db(rom_path: str = ROM_PATH, db_path: str = DB_PATH) -> Dict[str,
         kind TEXT,
         uncatchable INTEGER,
         totem_boost INTEGER,
+        object_gfx_id INTEGER,
+        object_flag_id INTEGER,
         map_group INTEGER,
         map_num INTEGER,
         map_name TEXT,
@@ -445,8 +470,30 @@ def extract_to_db(rom_path: str = ROM_PATH, db_path: str = DB_PATH) -> Dict[str,
     )
     """)
 
+    cur.execute("DROP TABLE IF EXISTS permanent_megas")
+    cur.execute("""
+    CREATE TABLE permanent_megas (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        idx INTEGER,
+        species_id INTEGER,
+        name TEXT,
+        display_name TEXT,
+        base_species_id INTEGER,
+        base_name TEXT,
+        type1 TEXT,
+        type2 TEXT,
+        is_za INTEGER,
+        flag_id INTEGER,
+        map_group INTEGER,
+        map_num INTEGER,
+        map_name TEXT,
+        region TEXT
+    )
+    """)
+
     map_rows = []
-    trainer_placements: Dict[int, List[Tuple[int, int, str, str, int, int]]] = {}
+    map_lookup: Dict[Tuple[int, int], Tuple[str, str]] = {}
+    trainer_placements: Dict[int, List[Tuple[int, int, str, str, int, int, int, int]]] = {}
     boss_rows = []
     seen_boss_keys: Set[Tuple[int, int, int, int, int]] = set()
 
@@ -497,52 +544,73 @@ def extract_to_db(rom_path: str = ROM_PATH, db_path: str = DB_PATH) -> Dict[str,
                                 "num": tm,
                             })
 
+            n_obj, n_warp, n_coord, _n_bg = rom[ev_off], rom[ev_off + 1], rom[ev_off + 2], rom[ev_off + 3]
+            obj_off = ptr_to_off(struct.unpack_from("<I", rom, ev_off + 4)[0], len(rom))
+            warp_off = ptr_to_off(struct.unpack_from("<I", rom, ev_off + 8)[0], len(rom))
+            coord_off = ptr_to_off(struct.unpack_from("<I", rom, ev_off + 12)[0], len(rom))
+
+            warps_list: List[Dict[str, int]] = []
+            if warp_off is not None and n_warp < 100:
+                for wi in range(n_warp):
+                    wx, wy, _welev, wid, dm, dg = struct.unpack_from("<hhBBBB", rom, warp_off + wi * 8)
+                    if 0 <= wx < w and 0 <= wy < h:
+                        warps_list.append({
+                            "x": wx,
+                            "y": wy,
+                            "warp_id": wid,
+                            "dest_group": dg,
+                            "dest_num": dm,
+                        })
+
             map_rows.append((
                 g, m, loc_name, region, ms, ms_x, ms_y, ms_w, ms_h, w, h,
-                json.dumps(conns), terrain_grid,
+                json.dumps(conns), json.dumps(warps_list), terrain_grid,
             ))
-
-            n_obj, _n_warp, n_coord, _n_bg = rom[ev_off], rom[ev_off + 1], rom[ev_off + 2], rom[ev_off + 3]
-            obj_off = ptr_to_off(struct.unpack_from("<I", rom, ev_off + 4)[0], len(rom))
-            coord_off = ptr_to_off(struct.unpack_from("<I", rom, ev_off + 12)[0], len(rom))
+            map_lookup[(g, m)] = (loc_name, region)
 
             if obj_off is not None and n_obj < 120:
                 for oi in range(n_obj):
                     obj = rom[obj_off + oi * 24 : obj_off + (oi + 1) * 24]
-                    ox, oy = struct.unpack_from("<HH", obj, 4)
+                    gfx_id = struct.unpack_from("<H", obj, 2)[0]
+                    ox, oy = struct.unpack_from("<hh", obj, 4)
+                    flag_id = struct.unpack_from("<H", obj, 20)[0]
                     sc_off = ptr_to_off(struct.unpack_from("<I", obj, 16)[0], len(rom))
                     if sc_off is None:
                         continue
                     t_hits, w_hits = scan_script_events(rom, sc_off, sp_names)
                     for tid in t_hits:
-                        trainer_placements.setdefault(tid, []).append((g, m, loc_name, region, ox, oy))
+                        trainer_placements.setdefault(tid, []).append((g, m, loc_name, region, ox, oy, gfx_id, flag_id))
                     for wh in w_hits:
+                        if wh["uncatchable"]:
+                            continue
                         bkey = (wh["species_id"], g, m, ox, oy)
                         if bkey not in seen_boss_keys:
                             seen_boss_keys.add(bkey)
                             boss_rows.append((
                                 wh["species_id"], wh["species_name"], wh["level"],
-                                wh["kind"], int(wh["uncatchable"]), int(wh["totem_boost"]),
+                                wh["kind"], 0, int(wh["totem_boost"]), gfx_id, flag_id,
                                 g, m, loc_name, region, ox, oy, hex(sc_off),
                             ))
 
             if coord_off is not None and n_coord < 120:
                 for ci in range(n_coord):
                     ce = rom[coord_off + ci * 16 : coord_off + (ci + 1) * 16]
-                    cx, cy = struct.unpack_from("<HH", ce, 0)
+                    cx, cy = struct.unpack_from("<hh", ce, 0)
                     sc_off = ptr_to_off(struct.unpack_from("<I", ce, 12)[0], len(rom))
                     if sc_off is None:
                         continue
                     t_hits, w_hits = scan_script_events(rom, sc_off, sp_names)
                     for tid in t_hits:
-                        trainer_placements.setdefault(tid, []).append((g, m, loc_name, region, cx, cy))
+                        trainer_placements.setdefault(tid, []).append((g, m, loc_name, region, cx, cy, -1, 0))
                     for wh in w_hits:
+                        if wh["uncatchable"]:
+                            continue
                         bkey = (wh["species_id"], g, m, cx, cy)
                         if bkey not in seen_boss_keys:
                             seen_boss_keys.add(bkey)
                             boss_rows.append((
                                 wh["species_id"], wh["species_name"], wh["level"],
-                                wh["kind"], int(wh["uncatchable"]), int(wh["totem_boost"]),
+                                wh["kind"], 0, int(wh["totem_boost"]), -1, 0,
                                 g, m, loc_name, region, cx, cy, hex(sc_off),
                             ))
 
@@ -555,10 +623,11 @@ def extract_to_db(rom_path: str = ROM_PATH, db_path: str = DB_PATH) -> Dict[str,
             continue
         placed_tids.add(tid)
         pjson = json.dumps(tr["party"])
-        for g, m, loc_name, region, ox, oy in locs:
+        for g, m, loc_name, region, ox, oy, gfx_id, flag_id in locs:
             trainer_rows.append((
                 tid, tr["name"], tr["trainer_class"], tr["class_name"],
-                tr["is_special"], tr["party_size"], pjson,
+                tr["is_special"], tr["party_size"], tr["level_max"], tr["has_mega"],
+                gfx_id, flag_id, pjson,
                 g, m, loc_name, region, ox, oy,
             ))
 
@@ -566,21 +635,60 @@ def extract_to_db(rom_path: str = ROM_PATH, db_path: str = DB_PATH) -> Dict[str,
         if tid not in placed_tids:
             trainer_rows.append((
                 tid, tr["name"], tr["trainer_class"], tr["class_name"],
-                tr["is_special"], tr["party_size"], json.dumps(tr["party"]),
+                tr["is_special"], tr["party_size"], tr["level_max"], tr["has_mega"],
+                -1, 0, json.dumps(tr["party"]),
                 -1, -1, "Special / Unplaced Event", "Special", 0, 0,
             ))
 
+    # Build permanent_megas table from 0x118DCC2
+    poke_meta = {
+        pid: (nm, t1, t2)
+        for pid, nm, t1, t2 in cur.execute("SELECT id, name, type1, type2 FROM pokemon").fetchall()
+    }
+    base_by_name: Dict[str, int] = {}
+    for pid in sorted(poke_meta):
+        if pid not in MEGA_SPECIES_SET and pid <= 1470:
+            nm = poke_meta[pid][0]
+            if nm not in base_by_name:
+                base_by_name[nm] = pid
+
+    mega_rows = []
+    for idx in range(PERMANENT_MEGAS_COUNT):
+        sp_id, flag_id, pmap = struct.unpack_from("<HHH", rom, PERMANENT_MEGAS_OFF + idx * 6)
+        mg, mn = (pmap >> 8), (pmap & 0xFF)
+        nm, t1, t2 = poke_meta.get(sp_id, (f"Species #{sp_id}", "Normal", "Normal"))
+        base_id = base_by_name.get(nm, sp_id)
+        if sp_id in (947, 948):
+            disp = f"Primal {nm}"
+        elif sp_id in (900, 912, 1497):
+            disp = f"Mega {nm} X"
+        elif sp_id in (901, 913, 1498):
+            disp = f"Mega {nm} Y"
+        elif sp_id in (1500, 1502, 1503):
+            disp = f"Mega {nm} Z"
+        else:
+            disp = f"Mega {nm}"
+        m_name, m_reg = map_lookup.get((mg, mn), (f"Map ({mg},{mn})", "Hoenn"))
+        mega_rows.append((
+            idx, sp_id, nm, disp, base_id, nm, t1, t2,
+            int(sp_id >= 1471), flag_id, mg, mn, m_name, m_reg,
+        ))
+
     cur.executemany(
-        "INSERT INTO maps (map_group, map_num, name, region, mapsec, mapsec_x, mapsec_y, mapsec_w, mapsec_h, width, height, connections_json, terrain_grid) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO maps (map_group, map_num, name, region, mapsec, mapsec_x, mapsec_y, mapsec_w, mapsec_h, width, height, connections_json, warps_json, terrain_grid) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         map_rows,
     )
     cur.executemany(
-        "INSERT INTO trainers_full (trainer_id, name, trainer_class, class_name, is_special, party_size, party_json, map_group, map_num, map_name, region, x, y) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO trainers_full (trainer_id, name, trainer_class, class_name, is_special, party_size, level_max, has_mega, object_gfx_id, object_flag_id, party_json, map_group, map_num, map_name, region, x, y) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         trainer_rows,
     )
     cur.executemany(
-        "INSERT INTO boss_pokemon (species_id, species_name, level, kind, uncatchable, totem_boost, map_group, map_num, map_name, region, x, y, script_offset) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO boss_pokemon (species_id, species_name, level, kind, uncatchable, totem_boost, object_gfx_id, object_flag_id, map_group, map_num, map_name, region, x, y, script_offset) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         boss_rows,
+    )
+    cur.executemany(
+        "INSERT INTO permanent_megas (idx, species_id, name, display_name, base_species_id, base_name, type1, type2, is_za, flag_id, map_group, map_num, map_name, region) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        mega_rows,
     )
 
     conn.commit()
@@ -588,10 +696,12 @@ def extract_to_db(rom_path: str = ROM_PATH, db_path: str = DB_PATH) -> Dict[str,
 
     return {
         "maps": len(map_rows),
-        "trainers_placed": sum(1 for r in trainer_rows if r[7] >= 0),
+        "trainers_placed": sum(1 for r in trainer_rows if r[11] >= 0),
         "trainers_total_rows": len(trainer_rows),
+        "mega_trainers": sum(1 for r in trainer_rows if r[7] == 1),
         "special_trainers": sum(1 for r in trainer_rows if r[4] == 1),
-        "boss_pokemon": len(boss_rows),
+        "static_pokemon": len(boss_rows),
+        "permanent_megas": len(mega_rows),
     }
 
 

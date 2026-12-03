@@ -12,6 +12,7 @@ from PySide6.QtCore import (
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QCheckBox,
     QComboBox,
     QFrame,
     QGridLayout,
@@ -23,6 +24,7 @@ from PySide6.QtWidgets import (
     QProgressBar,
     QPushButton,
     QScrollArea,
+    QSpinBox,
     QSplitter,
     QTableWidget,
     QTableWidgetItem,
@@ -305,6 +307,13 @@ class PokedexTrackerView(QWidget):
         self.storage_lbl.setWordWrap(True)
         title_col.addWidget(self.storage_lbl)
 
+        self.storage_chips_bar = QWidget()
+        self.storage_chips_bar.setStyleSheet("background: transparent;")
+        self.storage_chips_layout = QHBoxLayout(self.storage_chips_bar)
+        self.storage_chips_layout.setContentsMargins(0, 2, 0, 0)
+        self.storage_chips_layout.setSpacing(6)
+        title_col.addWidget(self.storage_chips_bar)
+
         top_row.addLayout(title_col, 1)
 
         self.toggle_caught_btn = QPushButton("Mark Caught")
@@ -320,6 +329,32 @@ class PokedexTrackerView(QWidget):
         self.forms_layout.setContentsMargins(0, 2, 0, 0)
         self.forms_layout.setSpacing(6)
         hdr_v.addWidget(self.forms_bar)
+
+        # Live PC Box & Party Mon Inspector drawer
+        self.box_inspector_card = QFrame()
+        self.box_inspector_card.setStyleSheet(
+            "QFrame { background: #141926; border: 1px solid #35415c; border-radius: 8px; }"
+        )
+        ins_lay = QVBoxLayout(self.box_inspector_card)
+        ins_lay.setContentsMargins(12, 10, 12, 10)
+        ins_lay.setSpacing(5)
+        self.inspector_title = QLabel("Live PC / Party Inspector")
+        self.inspector_title.setStyleSheet("font-size: 12px; font-weight: 700; color: #6ee7b7; border: none;")
+        self.inspector_meta = QLabel("")
+        self.inspector_meta.setWordWrap(True)
+        self.inspector_meta.setStyleSheet("font-size: 12px; color: #e2e8f0; border: none;")
+        self.inspector_spread = QLabel("")
+        self.inspector_spread.setWordWrap(True)
+        self.inspector_spread.setStyleSheet("font-size: 11px; color: #93c5fd; border: none;")
+        self.inspector_moves = QLabel("")
+        self.inspector_moves.setWordWrap(True)
+        self.inspector_moves.setStyleSheet("font-size: 11px; color: #fcd34d; border: none;")
+        ins_lay.addWidget(self.inspector_title)
+        ins_lay.addWidget(self.inspector_meta)
+        ins_lay.addWidget(self.inspector_spread)
+        ins_lay.addWidget(self.inspector_moves)
+        self.box_inspector_card.hide()
+        hdr_v.addWidget(self.box_inspector_card)
 
         right_layout.addWidget(header_card)
 
@@ -414,6 +449,67 @@ class PokedexTrackerView(QWidget):
         st_layout.addWidget(self.bst_lbl)
 
         right_layout.addWidget(stats_card)
+
+        # Interactive Catch-Rate & Ball Advisor card
+        self.catch_calc_card = QFrame()
+        self.catch_calc_card.setObjectName("PanelCard")
+        cc_lay = QVBoxLayout(self.catch_calc_card)
+        cc_lay.setContentsMargins(16, 14, 16, 14)
+        cc_lay.setSpacing(8)
+
+        cc_hdr = QHBoxLayout()
+        cc_title = QLabel("Catch-Rate & Poké Ball Advisor")
+        cc_title.setStyleSheet("font-size: 15px; font-weight: 700; color: #f7b277;")
+        self.cc_rate_lbl = QLabel("Base Catch Rate: —")
+        self.cc_rate_lbl.setStyleSheet("font-size: 12px; color: #cbd5e1;")
+        cc_hdr.addWidget(cc_title)
+        cc_hdr.addStretch()
+        cc_hdr.addWidget(self.cc_rate_lbl)
+        cc_lay.addLayout(cc_hdr)
+
+        ctrl_row = QHBoxLayout()
+        ctrl_row.setSpacing(10)
+        self.cc_hp_combo = QComboBox()
+        self.cc_hp_combo.addItem("False Swipe (1 HP)", 0.01)
+        self.cc_hp_combo.addItem("Red HP (~15%)", 0.15)
+        self.cc_hp_combo.addItem("Yellow HP (~40%)", 0.40)
+        self.cc_hp_combo.addItem("Full HP (100%)", 1.00)
+        self.cc_hp_combo.currentIndexChanged.connect(self._recompute_catch_odds)
+
+        self.cc_status_combo = QComboBox()
+        self.cc_status_combo.addItem("No Status (1.0x)", 1.0)
+        self.cc_status_combo.addItem("Sleep / Freeze (2.5x)", 2.5)
+        self.cc_status_combo.addItem("Paralyze / Burn / Poison (1.5x)", 1.5)
+        self.cc_status_combo.setCurrentIndex(1)
+        self.cc_status_combo.currentIndexChanged.connect(self._recompute_catch_odds)
+
+        self.cc_cave_chk = QCheckBox("Cave / Night")
+        self.cc_cave_chk.toggled.connect(self._recompute_catch_odds)
+
+        turn_lbl = QLabel("Turn:")
+        turn_lbl.setStyleSheet("color: #94a3b8; font-size: 12px;")
+        self.cc_turn_spin = QSpinBox()
+        self.cc_turn_spin.setRange(1, 50)
+        self.cc_turn_spin.setValue(1)
+        self.cc_turn_spin.valueChanged.connect(self._recompute_catch_odds)
+
+        ctrl_row.addWidget(self.cc_hp_combo)
+        ctrl_row.addWidget(self.cc_status_combo)
+        ctrl_row.addWidget(self.cc_cave_chk)
+        ctrl_row.addWidget(turn_lbl)
+        ctrl_row.addWidget(self.cc_turn_spin)
+        ctrl_row.addStretch()
+        cc_lay.addLayout(ctrl_row)
+
+        self.cc_results_lbl = QLabel("")
+        self.cc_results_lbl.setWordWrap(True)
+        self.cc_results_lbl.setStyleSheet(
+            "background: #141926; border: 1px solid #2b344d; border-radius: 6px; "
+            "padding: 8px 10px; font-size: 12px; color: #e2e8f0;"
+        )
+        cc_lay.addWidget(self.cc_results_lbl)
+
+        right_layout.addWidget(self.catch_calc_card)
 
         # Learnset card
         learn_card = QFrame()
@@ -573,24 +669,46 @@ class PokedexTrackerView(QWidget):
 
         # Storage location details for this species and sibling forms
         held_here = self.snapshot.held_locations.get(species_id, [])
+        held_objs = self.snapshot.held_instances.get(species_id, [])
         all_forms = self.nat_to_forms.get(nat, [])
         other_held = [
             f"{f['form_label']}: {', '.join(self.snapshot.held_locations[f['id']][:2])}"
             for f in all_forms
             if f["id"] != species_id and f["id"] in self.snapshot.held_locations
         ]
+        self._clear_layout(self.storage_chips_layout)
         if held_here:
-            msg = f"In Storage: {', '.join(held_here[:4])}"
+            msg = f"In Storage ({len(held_here)}): {', '.join(held_here[:3])}"
             if other_held:
                 msg += f"  |  Other Forms: {'; '.join(other_held)}"
             self.storage_lbl.setText(msg)
             self.storage_lbl.setStyleSheet("color: #34d399; font-size: 12px; font-weight: 600;")
+            for idx_inst, inst in enumerate(held_objs[:5]):
+                star = "★ " if inst.get("shiny") else ""
+                chip = QPushButton(f"{star}{inst['loc']}")
+                chip.setCheckable(True)
+                chip.setChecked(idx_inst == 0)
+                chip.setStyleSheet(
+                    "QPushButton { background: #17272e; border: 1px solid #2d6658; color: #8ff0cc; "
+                    "padding: 2px 8px; border-radius: 5px; font-size: 11px; font-weight: 600; }"
+                    "QPushButton:checked { background: #26594c; border-color: #5eead4; color: #ffffff; }"
+                )
+                chip.clicked.connect(lambda _c, ins=inst, b=chip: self._inspect_instance(ins, b))
+                self.storage_chips_layout.addWidget(chip)
+            self.storage_chips_layout.addStretch()
+            self.storage_chips_bar.show()
+            if held_objs:
+                self._inspect_instance(held_objs[0], None)
         elif other_held:
             self.storage_lbl.setText(f"Other form in Storage: {'; '.join(other_held)}")
             self.storage_lbl.setStyleSheet("color: #38bdf8; font-size: 12px;")
+            self.storage_chips_bar.hide()
+            self.box_inspector_card.hide()
         else:
             self.storage_lbl.setText("Not currently in Party or PC Boxes")
             self.storage_lbl.setStyleSheet("color: #94a3b8; font-size: 12px;")
+            self.storage_chips_bar.hide()
+            self.box_inspector_card.hide()
 
         # Form switcher buttons
         self._clear_layout(self.forms_layout)
@@ -623,8 +741,69 @@ class PokedexTrackerView(QWidget):
         ha_part = f" • Hidden: {mon['hidden_ability']}" if mon["hidden_ability"] and mon["hidden_ability"] != "None" else ""
         self.abilities_lbl.setText(f"Abilities: {mon['abilities']}{ha_part}")
         self.bst_lbl.setText(f"Base Stat Total: {mon['bst']}  •  Catch Rate: {mon['catch_rate']}")
+        self._recompute_catch_odds()
 
         self._load_obtainability_and_learnset(species_id)
+
+    def _inspect_instance(self, inst: Dict[str, Any], active_btn: Optional[QPushButton]) -> None:
+        if active_btn is not None:
+            for i in range(self.storage_chips_layout.count()):
+                w = self.storage_chips_layout.itemAt(i).widget()
+                if isinstance(w, QPushButton):
+                    w.setChecked(w is active_btn)
+        shiny_tag = "★ SHINY" if inst.get("shiny") else "Normal"
+        nick = inst.get("nickname") or "—"
+        prot = "  •  PROTECTED" if inst.get("is_protected") else ""
+        self.inspector_title.setText(f"{inst['loc']}  •  Lv.{inst.get('level', '?')}  •  {shiny_tag}  •  \"{nick}\"{prot}")
+        self.inspector_meta.setText(
+            f"Nature: {inst.get('nature', 'Hardy')}   •   Ability: {inst.get('ability', '—')}   •   Held Item: {inst.get('item', 'None')}"
+        )
+        ivs = inst.get("ivs") or [0] * 6
+        evs = inst.get("evs") or [0] * 6
+        self.inspector_spread.setText(
+            f"IVs (HP/Atk/Def/Spe/SpA/SpD): {'/'.join(str(v) for v in ivs)}   •   "
+            f"EVs: {'/'.join(str(v) for v in evs)}"
+        )
+        moves = inst.get("moves") or []
+        self.inspector_moves.setText("Moves: " + ("  ·  ".join(moves) if moves else "None"))
+        self.box_inspector_card.show()
+
+    def _recompute_catch_odds(self) -> None:
+        mon = self.by_species_id.get(getattr(self, "current_species_id", 0))
+        if not mon:
+            return
+        rate = max(1, int(mon.get("catch_rate") or 3))
+        self.cc_rate_lbl.setText(f"Base Catch Rate: {rate} / 255")
+
+        hp_frac = float(self.cc_hp_combo.currentData() or 0.01)
+        status_mult = float(self.cc_status_combo.currentData() or 1.0)
+        is_dark = self.cc_cave_chk.isChecked()
+        turn = int(self.cc_turn_spin.value())
+        already_caught = int(mon.get("national_dex_num") or 0) in self.snapshot.nat_caught
+        types = {mon.get("type1"), mon.get("type2")}
+
+        balls: List[Tuple[str, float, str]] = [
+            ("Quick Ball", 5.0 if turn == 1 else 1.0, "Turn 1 = 5.0x" if turn == 1 else "Turn >1 = 1.0x"),
+            ("Dusk Ball", 3.0 if is_dark else 1.0, "Cave/Night = 3.0x" if is_dark else "Day = 1.0x"),
+            ("Timer Ball", min(4.0, round(1.0 + 0.3 * max(0, turn - 1), 2)), f"Turn {turn} = {min(4.0, 1.0 + 0.3 * max(0, turn - 1)):.1f}x"),
+            ("Net Ball", 3.5 if ("Water" in types or "Bug" in types) else 1.0, "Water/Bug = 3.5x" if ("Water" in types or "Bug" in types) else "Other = 1.0x"),
+            ("Repeat Ball", 3.5 if already_caught else 1.0, "Owned = 3.5x" if already_caught else "New = 1.0x"),
+            ("Ultra Ball", 2.0, "2.0x"),
+            ("Great Ball", 1.5, "1.5x"),
+            ("Poké Ball", 1.0, "1.0x"),
+        ]
+
+        hp_term = max(0.05, (3.0 - 2.0 * hp_frac) / 3.0)
+        scored: List[Tuple[float, str, str]] = []
+        for bname, bmult, note in balls:
+            a = hp_term * rate * bmult * status_mult
+            prob = 100.0 if a >= 255.0 else min(100.0, ((a / 255.0) ** 0.75) * 100.0)
+            scored.append((prob, bname, note))
+        scored.sort(key=lambda x: (-x[0], x[1]))
+
+        top_lines = [f"Best Throw -> {scored[0][1]} ({scored[0][0]:.1f}% per ball)"]
+        chips = [f"{name}: {pct:.1f}% ({note})" for pct, name, note in scored[:6]]
+        self.cc_results_lbl.setText(top_lines[0] + "\n" + "   |   ".join(chips))
 
     def _clear_layout(self, layout: QHBoxLayout) -> None:
         while layout.count():

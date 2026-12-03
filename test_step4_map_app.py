@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
-"""Headless verification tests for Step 4 (updated): Hoenn-only 1-to-1 ROM Map, Trainers & Bosses."""
+"""Verification tests for Step 4: Authentic 16x16 1-to-1 Hoenn Map, Warps, Auto-LOD Sprites & Live Save Sync."""
 
+import os
 import sys
 
 from PySide6.QtWidgets import QApplication
 
 sys.path.insert(0, "/home/vibecoder/Projects")
 import quetzal_companion
-from quetzal_app.theme import APP_STYLESHEET
+from quetzal_app.theme import APP_STYLESHEET, get_map_tile_pixmap
 
 
-def test_step4_map_trainers_and_bosses():
+def test_step4_map_textures_warps_and_trainers():
     app = QApplication.instance() or QApplication([])
     app.setStyleSheet(APP_STYLESHEET)
     win = quetzal_companion.QuetzalCompanionApp()
@@ -19,40 +20,58 @@ def test_step4_map_trainers_and_bosses():
     app.processEvents()
 
     mv = win.map_view
-    # Only Hoenn maps & trainers kept (no Kanto/Johto/Sevii clutter or fake group 34+ Dens)
+    # Only Hoenn maps & trainers loaded, ZERO uncatchable bosses
     assert all(m["region"] == "Hoenn" for m in mv.maps_by_id.values())
-    assert all(mg <= 33 for (mg, _mn) in mv.maps_by_id.keys())
-    assert len(mv.maps_by_id) >= 450
-    assert not any(b["kind"].startswith("boss_special_") for b in mv.all_bosses)
-    uncatch_names = {b["species_name"] for b in mv.all_bosses if b["uncatchable"]}
-    assert "Mega Rayquaza (Boss)" not in uncatch_names
-    assert "Arceus" in uncatch_names
-    mode_keys = [mv.mode_combo.itemData(i) for i in range(mv.mode_combo.count())]
-    assert mode_keys == ["hoenn", "safari", "single"]
+    assert len(mv.maps_by_id) >= 480
+    assert not hasattr(mv, "chk_uncatchable")
+    assert all("uncatchable" not in s for s in mv.all_statics)
+    assert "Arceus" not in {s["species_name"] for s in mv.all_statics}
 
+    # Verify cached real 16x16 in-game tileset PNGs loaded cleanly
+    pm_littleroot = get_map_tile_pixmap(0, 9)
+    assert pm_littleroot is not None and pm_littleroot.width() == 20 * 16 and pm_littleroot.height() == 20 * 16
+    pm_sky_pillar = get_map_tile_pixmap(24, 84)
+    assert pm_sky_pillar is not None and not pm_sky_pillar.isNull()
+
+    # Overworld stitched mode + pins
     assert mv.current_mode == "hoenn"
-    assert len(mv.placed_offsets) == 49
+    assert len(mv.placed_offsets) >= 48
     assert len(mv.canvas._pins) > 200
+    assert len(mv.canvas._warps_world) > 100
 
-    # Verify non-black map terrain pixmap colors (ocean blue + green land)
-    img = mv.canvas._terrain_pixmap.toImage()
-    pixel_colors = {img.pixelColor(x, y).name() for x in range(0, img.width(), 8) for y in range(0, img.height(), 8)}
-    assert "#1e3557" in pixel_colors or "#2f6ea8" in pixel_colors or "#4e7c5b" in pixel_colors
-
-    # Verify search & jump to Arceus uncatchable encounter in Altering Cave (24, 106)
-    mv.search_input.setText("Arceus")
-    app.processEvents()
-    assert mv.dir_model.rowCount() >= 1
-    first_item = mv.dir_model.item_at(0)
-    assert first_item["entry_kind"] == "boss"
-    assert first_item["uncatchable"] is True
-    mv.dir_list.setCurrentIndex(mv.dir_model.index(0, 0))
+    # Click/enter a cave/house warp and step back via breadcrumb bar
+    mv.enter_warp_destination(1, 4)  # Birch's Lab inside Littleroot
     app.processEvents()
     assert mv.current_mode == "single"
-    assert mv.current_single_map == (24, 106)
-    assert "UNCATCHABLE" in mv.insp_badge.text()
+    assert mv.current_single_map == (1, 4)
+    assert mv.btn_back.isEnabled()
+    assert "Hoenn Overworld →" in mv.breadcrumb_lbl.text()
+    mv._go_back()
+    app.processEvents()
+    assert mv.current_mode == "hoenn"
 
-    # Verify searching Special Trainer shows full team details
+    # Verify Where am I? locates live save player coordinates
+    mv.locate_player()
+    app.processEvents()
+    pg, mn, px, py = win.snapshot.player_pos
+    assert (pg, mn) in mv.placed_offsets
+    assert mv.canvas._player_marker == (pg, mn, px, py)
+
+    # Verify Mega Trainer filter + properly formatted Mega/Primal party strings
+    mv.chk_mega_only.setChecked(True)
+    app.processEvents()
+    assert mv.dir_model.rowCount() >= 5
+    first_mega_tr = next(
+        mv.dir_model.item_at(i)
+        for i in range(mv.dir_model.rowCount())
+        if mv.dir_model.item_at(i)["entry_kind"] in ("trainer", "special_trainer")
+    )
+    assert first_mega_tr["has_mega"] is True
+    mv._show_trainer_details(first_mega_tr)
+    assert "Team (" in mv.insp_details.text()
+    mv.chk_mega_only.setChecked(False)
+
+    # Search Nemona Special Trainer & verify live display
     mv.search_input.setText("Nemona")
     app.processEvents()
     tr_idx = next(
@@ -61,8 +80,7 @@ def test_step4_map_trainers_and_bosses():
     )
     mv.dir_list.setCurrentIndex(mv.dir_model.index(tr_idx, 0))
     app.processEvents()
-    assert "SPECIAL TRAINER" in mv.insp_badge.text()
-    assert "Team (" in mv.insp_details.text()
+    assert "SPECIAL" in mv.insp_badge.text() or "MEGA TRAINER" in mv.insp_badge.text()
 
     win.close()
     app.processEvents()

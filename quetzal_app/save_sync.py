@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 import os
 import sqlite3
 import time
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from PySide6.QtCore import QFileSystemWatcher, QObject, QTimer, Signal
 
@@ -28,6 +28,10 @@ class SaveSnapshot:
     party_count: int = 0
     box_count: int = 0
     synced_at: str = ""
+    player_pos: Tuple[int, int, int, int] = (0, 9, 10, 10)
+    defeated_trainers: Set[int] = field(default_factory=set)
+    set_flags: Set[int] = field(default_factory=set)
+    held_instances: Dict[int, List[Dict[str, Any]]] = field(default_factory=dict)
 
 
 class SaveSyncController(QObject):
@@ -86,31 +90,91 @@ class SaveSyncController(QObject):
         nat_seen = parser.get_pokedex_bitfield_seen_natdex()
         caught_sp = parser.get_all_caught_species()
         seen_sp = parser.get_all_seen_species()
-
-        held_locations: Dict[int, List[str]] = {}
-        protected_locs: Set[str] = set()
-        for mon in party:
-            sid = mon.get("species_id")
-            if sid:
-                loc = f"Party Slot {mon['slot']} (Lv.{mon.get('level', '?')})"
-                held_locations.setdefault(sid, []).append(loc)
-                if mon.get("level", 0) >= 100:
-                    protected_locs.add(loc)
-        for mon in boxes:
-            sid = mon.get("species_id")
-            if sid:
-                loc = f"Box {mon['box']} Slot {mon['slot']}"
-                held_locations.setdefault(sid, []).append(loc)
-                if mon.get("box") == 45 or mon.get("exp", 0) >= 1059860:
-                    protected_locs.add(loc)
+        player_pos = parser.get_player_location()
+        set_flags = parser.get_set_flags()
+        defeated_trainers = {f - 0x500 for f in set_flags if 0x500 <= f < 0x500 + 1024}
 
         conn = sqlite3.connect(self.db_path, timeout=15.0)
         try:
             quetzal_save_reader.update_database_user_pokedex(
                 self.save_path, self.db_path, existing_conn=conn
             )
+            cur = conn.cursor()
+            move_names = dict(cur.execute("SELECT id, name FROM moves").fetchall())
+            item_names = dict(cur.execute("SELECT id, name FROM items").fetchall())
+            sp_abilities = {
+                pid: (ab or "", hab or "")
+                for pid, ab, hab in cur.execute("SELECT id, abilities, hidden_ability FROM pokemon").fetchall()
+            }
         finally:
             conn.close()
+
+        def _resolve_ability(sp_id: int, ab_num: int) -> str:
+            ab_str, hab = sp_abilities.get(sp_id, ("", ""))
+            parts = [a.strip() for a in ab_str.split("/") if a.strip()]
+            if not parts:
+                parts = [a.strip() for a in ab_str.split(",") if a.strip()]
+            if ab_num == 2 and hab and hab not in ("None", "-", ""):
+                return f"{hab} (HA)"
+            if 0 <= ab_num < len(parts):
+                return parts[ab_num]
+            if hab and ab_num >= len(parts) and hab not in ("None", "-", ""):
+                return f"{hab} (HA)"
+            return parts[0] if parts else f"Slot {ab_num}"
+
+        held_locations: Dict[int, List[str]] = {}
+        held_instances: Dict[int, List[Dict[str, Any]]] = {}
+        protected_locs: Set[str] = set()
+        for mon in party:
+            sid = mon.get("species_id")
+            if sid:
+                loc = f"Party Slot {mon['slot']} (Lv.{mon.get('level', '?')})"
+                held_locations.setdefault(sid, []).append(loc)
+                is_prot = mon.get("level", 0) >= 100
+                if is_prot:
+                    protected_locs.add(loc)
+                iid = int(mon.get("item_id") or 0)
+                held_instances.setdefault(sid, []).append({
+                    "loc": loc,
+                    "species_id": sid,
+                    "nickname": mon.get("nickname") or "",
+                    "level": mon.get("level", 1),
+                    "exp": mon.get("exp", 0),
+                    "shiny": bool(mon.get("shiny", False)),
+                    "nature": mon.get("nature_name") or "Hardy",
+                    "ability": _resolve_ability(sid, int(mon.get("ability_num", 0))),
+                    "item": item_names.get(iid, "") if iid else "None",
+                    "ivs": list(mon.get("ivs") or [0] * 6),
+                    "evs": list(mon.get("evs") or [0] * 6),
+                    "moves": [move_names.get(m, f"Move #{m}") for m in (mon.get("moves") or []) if m],
+                    "is_protected": is_prot,
+                    "is_party": True,
+                })
+        for mon in boxes:
+            sid = mon.get("species_id")
+            if sid:
+                loc = f"Box {mon['box']} Slot {mon['slot']}"
+                held_locations.setdefault(sid, []).append(loc)
+                is_prot = mon.get("box") == 45 or mon.get("exp", 0) >= 1059860
+                if is_prot:
+                    protected_locs.add(loc)
+                iid = int(mon.get("item_id") or 0)
+                held_instances.setdefault(sid, []).append({
+                    "loc": loc,
+                    "species_id": sid,
+                    "nickname": mon.get("nickname") or "",
+                    "level": mon.get("level", 1),
+                    "exp": mon.get("exp", 0),
+                    "shiny": bool(mon.get("shiny", False)),
+                    "nature": mon.get("nature_name") or "Hardy",
+                    "ability": _resolve_ability(sid, int(mon.get("ability_num", 0))),
+                    "item": item_names.get(iid, "") if iid else "None",
+                    "ivs": list(mon.get("ivs") or [0] * 6),
+                    "evs": list(mon.get("evs") or [0] * 6),
+                    "moves": [move_names.get(m, f"Move #{m}") for m in (mon.get("moves") or []) if m],
+                    "is_protected": is_prot,
+                    "is_party": False,
+                })
 
         snap = SaveSnapshot(
             player_name=player.get("name", "Player"),
@@ -125,6 +189,10 @@ class SaveSyncController(QObject):
             party_count=len(party),
             box_count=len(boxes),
             synced_at=time.strftime("%H:%M:%S"),
+            player_pos=player_pos,
+            defeated_trainers=defeated_trainers,
+            set_flags=set_flags,
+            held_instances=held_instances,
         )
         self.snapshot_updated.emit(snap)
         return snap

@@ -28,8 +28,8 @@ from PySide6.QtWidgets import (
 
 from quetzal_app.legendaries_view import LegendariesTrackerView
 from quetzal_app.map_view import MapTrainersBossesView
+from quetzal_app.megas_view import PermanentMegasView
 from quetzal_app.pokedex_view import PokedexTrackerView
-from quetzal_app.routes_view import PlansRoutesView
 from quetzal_app.save_sync import SaveSnapshot, SaveSyncController
 from quetzal_app.theme import APP_STYLESHEET, DB_PATH, DEFAULT_SAV_PATH
 
@@ -53,7 +53,7 @@ class QuetzalCompanionApp(QMainWindow):
         if os.path.exists(icon_path):
             self.setWindowIcon(QIcon(icon_path))
         self.resize(1340, 860)
-        self.setMinimumSize(1020, 680)
+        self.setMinimumSize(640, 500)
 
         self._build_ui()
         self.sync_controller = SaveSyncController(save_path=save_path, db_path=db_path, parent=self)
@@ -72,11 +72,11 @@ class QuetzalCompanionApp(QMainWindow):
         header.setObjectName("HeaderBar")
         header.setFixedHeight(60)
         h_layout = QHBoxLayout(header)
-        h_layout.setContentsMargins(16, 8, 16, 8)
-        h_layout.setSpacing(12)
+        h_layout.setContentsMargins(10, 6, 10, 6)
+        h_layout.setSpacing(6)
 
         brand = QLabel("Pokedex")
-        brand.setStyleSheet("font-size: 17px; font-weight: 800; color: #f8fafc;")
+        brand.setStyleSheet("font-size: 15px; font-weight: 800; color: #f8fafc;")
         h_layout.addWidget(brand)
 
         # Navigation buttons
@@ -84,26 +84,29 @@ class QuetzalCompanionApp(QMainWindow):
         nav_labels = [
             "Pokédex",
             "Legendaries",
-            "Plans && Routes",
-            "1:1 Map && Bosses",
+            "Permanent Megas",
+            "1:1 Map",
         ]
         for idx, text in enumerate(nav_labels):
             btn = QPushButton(text)
             btn.setCheckable(True)
             btn.setChecked(idx == 0)
-            btn.setFixedHeight(34)
+            btn.setFixedHeight(32)
+            btn.setStyleSheet("padding: 4px 10px; font-size: 12px;")
             btn.clicked.connect(lambda _c, i=idx: self.switch_tab(i))
             self.nav_buttons.append(btn)
             h_layout.addWidget(btn)
 
-        h_layout.addStretch()
+        h_layout.addStretch(1)
 
         self.telemetry_lbl = QLabel("Loading save...")
-        self.telemetry_lbl.setStyleSheet("color: #cbd5e1; font-size: 12px; font-weight: 600;")
+        self.telemetry_lbl.setStyleSheet("color: #cbd5e1; font-size: 11px; font-weight: 600;")
+        self.telemetry_lbl.setMinimumWidth(80)
         h_layout.addWidget(self.telemetry_lbl)
 
-        self.sync_btn = QPushButton("↻ Sync Save")
-        self.sync_btn.setFixedHeight(32)
+        self.sync_btn = QPushButton("↻ Sync")
+        self.sync_btn.setFixedHeight(30)
+        self.sync_btn.setStyleSheet("padding: 4px 10px; font-size: 12px;")
         self.sync_btn.clicked.connect(lambda: self.sync_controller.refresh_now(force=True))
         h_layout.addWidget(self.sync_btn)
 
@@ -118,16 +121,16 @@ class QuetzalCompanionApp(QMainWindow):
         self.legendaries_view.manual_catch_changed.connect(self._on_manual_catch)
         self.legendaries_view.open_in_pokedex.connect(self._open_species_in_pokedex)
 
-        self.routes_view = PlansRoutesView(db_path=self.db_path)
-        self.routes_view.open_in_pokedex.connect(self._open_species_in_pokedex)
-        self.routes_view.show_on_map.connect(self._open_location_on_map)
+        self.megas_view = PermanentMegasView(db_path=self.db_path)
+        self.megas_view.open_species_in_pokedex.connect(self._open_species_in_pokedex)
+        self.megas_view.navigate_to_map.connect(self._open_map_coords)
 
         self.map_view = MapTrainersBossesView(db_path=self.db_path)
         self.map_view.open_in_pokedex.connect(self._open_species_in_pokedex)
 
         self.stack.addWidget(self.pokedex_view)
         self.stack.addWidget(self.legendaries_view)
-        self.stack.addWidget(self.routes_view)
+        self.stack.addWidget(self.megas_view)
         self.stack.addWidget(self.map_view)
         root.addWidget(self.stack, 1)
 
@@ -144,12 +147,17 @@ class QuetzalCompanionApp(QMainWindow):
         self.switch_tab(3)
         self.map_view.focus_location(query_name)
 
+    def _open_map_coords(self, mg: int, mn: int) -> None:
+        self.switch_tab(3)
+        self.map_view.focus_location("", mg, mn)
+
     def _on_snapshot_updated(self, snap: SaveSnapshot) -> None:
         self.snapshot = snap
         self._refresh_header_telemetry()
         self.pokedex_view.set_snapshot(snap)
         self.legendaries_view.set_snapshot(snap)
-        self.routes_view.set_snapshot(snap)
+        self.megas_view.update_save_snapshot(snap)
+        self.map_view.set_snapshot(snap)
 
     def _refresh_header_telemetry(self) -> None:
         s = self.snapshot
@@ -193,7 +201,8 @@ class QuetzalCompanionApp(QMainWindow):
         self._refresh_header_telemetry()
         self.pokedex_view.set_snapshot(self.snapshot)
         self.legendaries_view.set_snapshot(self.snapshot)
-        self.routes_view.set_snapshot(self.snapshot)
+        self.megas_view.update_save_snapshot(self.snapshot)
+        self.map_view.set_snapshot(self.snapshot)
 
 
 def main() -> int:
