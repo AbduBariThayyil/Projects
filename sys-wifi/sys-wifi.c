@@ -837,7 +837,7 @@ static void refresh_wifi_state(gboolean rescan) {
     };
     const char *argv_list[] = {
         "nmcli", "-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY,BARS",
-        "dev", "wifi", "list", "--rescan", rescan ? "yes" : "auto", NULL
+        "dev", "wifi", "list", "--rescan", rescan ? "yes" : "no", NULL
     };
 
     run_nmcli_async(argv_radio, on_radio_query_done, batch);
