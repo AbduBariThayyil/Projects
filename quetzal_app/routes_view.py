@@ -21,227 +21,417 @@ from PySide6.QtWidgets import (
 from .save_sync import SaveSnapshot
 from .theme import DB_PATH
 
-# Optimal Hoenn-focused multi-catch Legendaries sweeps tailored for Slot 6 empty
-# (unless fixed-slot events require 6) and preserving Lv.100 / Box 45 movesets.
+FOSSIL_NAMES = {
+    "Omanyte", "Omastar", "Kabuto", "Kabutops", "Aerodactyl", "Lileep", "Cradily",
+    "Anorith", "Armaldo", "Cranidos", "Rampardos", "Shieldon", "Bastiodon",
+    "Tirtouga", "Carracosta", "Archen", "Archeops", "Tyrunt", "Tyrantrum",
+    "Amaura", "Aurorus", "Dracozolt", "Arctozolt", "Dracovish", "Arctovish",
+}
+
+
+def _gen_of(nat: int, name: str) -> int:
+    if "-Alola" in name or "Alolan" in name:
+        return 7
+    if "-Galar" in name or "Galarian" in name or "-Hisui" in name or "Hisuian" in name:
+        return 8
+    if "-Paldea" in name or "Paldean" in name:
+        return 9
+    if nat <= 151:
+        return 1
+    if nat <= 251:
+        return 2
+    if nat <= 386:
+        return 3
+    if nat <= 493:
+        return 4
+    if nat <= 649:
+        return 5
+    if nat <= 721:
+        return 6
+    if nat <= 809:
+        return 7
+    if nat <= 905:
+        return 8
+    return 9
+
+
+# Optimal Hoenn-focused multi-catch sweeps with concrete slot specs (Slot 6 stays empty unless
+# strictly forced by an event rule; zero moves edited on Lv.100 / Box 45 Pokémon).
 SWEEP_PLANS: List[Dict[str, Any]] = [
     {
         "id": "sweep_1_psychic_utility",
         "title": "Sweep 1 · Psychic, Moonlight, Sing & Tera",
-        "subtitle": "Catches 6 Legendaries using Psychic + Moonlight + Sing + Tera Blast on 5 safe slots (Slot 6 empty).",
-        "slot_rule": "5 Pokémon + Slot 6 Empty (zero Lv.100/Box 45 move edits)",
-        "team_plan": [
-            "Slot 1–5 Core: Pick 5 Psychic/Normal/Water safe PC mons (e.g. Slowpoke [Box 16 S2], Exeggcute [Box 9 S25], Natu [Box 9 S12], Meditite [Box 12 S10], Munna [Box 15 S19]) OR re-catch Mew / Celebi / Deoxys / Lugia via Altering Cave.",
-            "Wild Move Shortcut (Moonlight): Wild Lunatone (Meteor Falls Lv.19–37 / Rusturf Tunnel Lv.5) already knows Moonlight at Lv.1!",
-            "Wild Move Shortcut (Sing): Wild Jigglypuff / Igglybuff (Meteor Falls / Rusturf Tunnel) already know Sing at Lv.1!",
-            "Tera Blast / Missing Moves: Teach via Summary Screen -> Moves on low-level PC picks only.",
+        "subtitle": "Clears Uxie, Mesprit, Azelf, Cresselia, Meloetta, and Terapagos with one core team.",
+        "slot_rule": "5 Pokémon + Slot 6 Empty (zero edits to Lv.100 / Box 45)",
+        "squad_legs": [
+            {
+                "label": "Core 5 (Uxie → Mesprit → Azelf → Cresselia → Terapagos)",
+                "slot6": "LEAVE EMPTY",
+                "slots": [
+                    {"wild_move": "Moonlight", "type": "Psychic", "action": "Knows Moonlight natively @ Lv.1 · Summary → Moves: Tera Blast"},
+                    {"type": "Psychic", "action": "Summary → Moves: Tera Blast"},
+                    {"type": "Psychic", "action": "Summary → Moves: Tera Blast"},
+                    {"type": "Psychic", "action": "Summary → Moves: Tera Blast"},
+                    {"type": "Psychic", "action": "Summary → Moves: Tera Blast"},
+                ],
+            },
+            {
+                "label": "Quick Swap for Step 5 (Meloetta @ Rustboro City — BF Unlocked)",
+                "slot6": "LEAVE EMPTY",
+                "slots": [
+                    {"wild_move": "Sing", "action": "Already knows Sing natively @ Lv.1 (keep any 4 safe picks from Core 5 in Slots 2–5)"},
+                ],
+            },
         ],
-        "wild_moves": ["Moonlight", "Sing", "Tera Blast"],
-        "pc_types": ["Psychic"],
-        "recatch_helps": ["Mew", "Celebi", "Deoxys", "Lugia", "Tapu Lele"],
         "steps": [
-            {"name": "Uxie", "map": "ROUTE 120", "note": "Northern bridge lake · 5 Psychic-types (Slot 6 empty)."},
-            {"name": "Mesprit", "map": "ROUTE 120", "note": "Southern lake · Same 5 Psychic-types."},
-            {"name": "Azelf", "map": "ROUTE 120", "note": "Western lake · Same 5 Psychic-types."},
-            {"name": "Cresselia", "map": "METEOR FALLS", "note": "Deepest room past waterfall · Moonlight on active party (Lunatone/Clefairy/Summary)."},
-            {"name": "Meloetta", "map": "RUSTBORO CITY", "note": "BF unlocked (Scott) · Sing on active 5 (Igglybuff/Jigglypuff/Summary)."},
-            {"name": "Terapagos", "map": "CAVE OF ORIGIN", "note": "Sootopolis · Tera Blast on 5 active party Pokémon."},
+            {"name": "Uxie", "map": "ROUTE 120", "note": "Northern bridge lake · Bring Core 5 (Slot 6 empty)."},
+            {"name": "Mesprit", "map": "ROUTE 120", "note": "Southern lake · Same Core 5."},
+            {"name": "Azelf", "map": "ROUTE 120", "note": "Western lake · Same Core 5."},
+            {"name": "Cresselia", "map": "METEOR FALLS", "note": "Deepest room past waterfall · Same Core 5 (Lunatone has Moonlight)."},
+            {"name": "Meloetta", "map": "RUSTBORO CITY", "note": "Scott BF check · Put Jigglypuff (Sing Lv.1) in Slot 1."},
+            {"name": "Terapagos", "map": "CAVE OF ORIGIN", "note": "Sootopolis · Same Core 5 (all 5 know Tera Blast)."},
         ],
     },
     {
         "id": "sweep_2_poison_pecha",
         "title": "Sweep 2 · Poison, Toxic, Grass & Pecha Chain",
-        "subtitle": "Single Poison-core clears Poipole (+Naganadel), Loyal Three, Ogerpon, and Pecharunt right in Hoenn.",
-        "slot_rule": "5 Pokémon + Slot 6 Empty (Pecharunt uses slots 1–3 + 2 Poison)",
-        "team_plan": [
-            "Core 5 Poison-types: Use safe PC picks (Oddish, Ivysaur, Skorupi, Venipede, Shroodle [Box 11 S15], Nidoking/Nidoqueen) + Eternatus re-catch if needed.",
-            "Wild Move Shortcut (Toxic): Wild Oddish (Route 118 Lv.26) & Hidden Rare Nidoqueen / Nidoking / Breloom already know Toxic!",
-            "Re-Catch Legend Shortcut (Ogerpon): After catching Okidogi/Munkidori/Fezandipiti (Slots 1–3), fill Slots 4–5 with re-caught Shaymin + Tapu Bulu (or Oddish/Ivysaur Grass-types).",
-            "Pecharunt Prep: Give Pecha Berries to Okidogi (1), Munkidori (2), Fezandipiti (3) + 2 Poison-types in Mt. Pyre.",
+        "subtitle": "Clears Poipole, Naganadel, Loyal Three, Ogerpon, and Pecharunt right in Hoenn.",
+        "slot_rule": "5 Pokémon + Slot 6 Empty (zero edits to Lv.100 / Box 45)",
+        "squad_legs": [
+            {
+                "label": "Leg A: Poison + Toxic Squad (Poipole → Naganadel → Loyal Three)",
+                "slot6": "LEAVE EMPTY",
+                "slots": [
+                    {"wild_move": "Toxic", "type": "Poison", "action": "Knows Toxic natively @ Lv.26"},
+                    {"type": "Poison", "action": "Summary → Moves: Toxic"},
+                    {"type": "Poison", "action": "Summary → Moves: Toxic"},
+                    {"type": "Poison", "action": "Summary → Moves: Toxic"},
+                    {"type": "Poison", "action": "Summary → Moves: Toxic"},
+                ],
+            },
+            {
+                "label": "Leg B: Ogerpon & Pecharunt Finishers",
+                "slot6": "LEAVE EMPTY",
+                "slots": [
+                    {"fixed": "Okidogi", "action": "Caught in Leg A · Give Pecha Berry for Pecharunt"},
+                    {"fixed": "Munkidori", "action": "Caught in Leg A · Give Pecha Berry for Pecharunt"},
+                    {"fixed": "Fezandipiti", "action": "Caught in Leg A · Give Pecha Berry for Pecharunt"},
+                    {"recatch_or_type": ("Shaymin", "Grass"), "action": "Swap to any Poison for Pecharunt"},
+                    {"recatch_or_type": ("Tapu Bulu", "Grass"), "action": "Swap to any Poison for Pecharunt"},
+                ],
+            },
         ],
-        "wild_moves": ["Toxic"],
-        "pc_types": ["Poison", "Grass"],
-        "recatch_helps": ["Shaymin", "Tapu Bulu", "Eternatus"],
         "steps": [
-            {"name": "Poipole", "map": "METEOR FALLS", "note": "Entrance chamber (24,0) · 5–6 different Poison-types."},
-            {"name": "Naganadel", "map": "METEOR FALLS", "note": "Evolve Poipole using Odd Incense."},
-            {"name": "Munkidori", "map": "ROUTE 104", "note": "Near Petalburg Woods · 5 Poison-types knowing Toxic."},
-            {"name": "Okidogi", "map": "SAFARI ZONE", "note": "Safari Zone entrance · Same 5 Poison+Toxic team."},
-            {"name": "Fezandipiti", "map": "METEOR FALLS", "note": "Meteor Falls entrance · Same 5 Poison+Toxic team."},
-            {"name": "Ogerpon", "map": "ROUTE 103", "note": "Okidogi (1), Munkidori (2), Fezandipiti (3) + 2 Grass (re-caught Shaymin/Tapu Bulu or Oddish/Ivysaur)."},
-            {"name": "Pecharunt", "map": "MT. PYRE", "note": "Mt. Pyre interior (24,21) · Okidogi/Munkidori/Fezandipiti holding Pecha Berries + Poison-types."},
+            {"name": "Poipole", "map": "METEOR FALLS", "note": "Entrance chamber · Bring Leg A (5 Poison)."},
+            {"name": "Naganadel", "map": "METEOR FALLS", "note": "Give Poipole Odd Incense and level up."},
+            {"name": "Munkidori", "map": "ROUTE 104", "note": "Near Petalburg Woods · Leg A (all 5 know Toxic)."},
+            {"name": "Okidogi", "map": "SAFARI ZONE", "note": "Safari Zone entrance · Leg A (all 5 know Toxic)."},
+            {"name": "Fezandipiti", "map": "METEOR FALLS", "note": "Meteor Falls entrance · Leg A (all 5 know Toxic)."},
+            {"name": "Ogerpon", "map": "ROUTE 103", "note": "Leg B: Okidogi, Munkidori, Fezandipiti + Shaymin & Tapu Bulu (or Grass PC)."},
+            {"name": "Pecharunt", "map": "MT. PYRE", "note": "Interior (24,21) · Hold Pecha Berries on Okidogi/Munkidori/Fezandipiti + 2 Poison."},
         ],
     },
     {
         "id": "sweep_3_regi_chain",
         "title": "Sweep 3 · Sealed Chamber & Full Regi Titan Chain",
-        "subtitle": "Unlocks all 6 Regis in one progression chain using re-caught Electric & Dragon Legendaries.",
-        "slot_rule": "6 slots for Sealed Chamber (Wailord 1 + Relicanth 6); 5 slots for Regieleki/Regidrago & Regigigas",
-        "team_plan": [
-            "Sealed Chamber Opener: Wailord (Slot 1) + Relicanth (Slot 6) + Dig + Surf + Dive -> Route 134 Trench.",
-            "Chamber Utility: Bring Rock Smash (Regirock), Surf (Regice clockwise walk), and Flash (Registeel center room).",
-            "Re-Catch Legend Shortcut (No PC Hunting!): For Regieleki, put Regirock(1), Regice(2), Registeel(3) + re-caught Zapdos + Raikou/Tapu Koko.",
-            "Re-Catch Legend Shortcut (Dragon): For Regidrago, swap slots 4–5 to re-caught Rayquaza + Latios/Latias/Eternatus.",
+        "subtitle": "Unlocks all 6 Regis in one straight progression using exact Altering Cave / PC slots.",
+        "slot_rule": "Sealed Chamber uses Wailord (1) + Relicanth (6); Regieleki/Regidrago/Regigigas use 5 slots",
+        "squad_legs": [
+            {
+                "label": "Leg A: Sealed Chamber + Regirock / Regice / Registeel",
+                "slot6": "Relicanth (Strictly Required by Sealed Chamber)",
+                "slots": [
+                    {"species": "Wailord", "action": "Put strictly in Slot 1 (evolve Wailmer Lv.40 if needed)"},
+                    {"type": "Ground", "action": "Teach Dig + Rock Smash"},
+                    {"type": "Water", "action": "Teach Surf + Dive"},
+                    {"type": "Electric", "action": "Teach Flash"},
+                    {"species": "Relicanth", "action": "Move to Slot 6 inside Sealed Chamber"},
+                ],
+            },
+            {
+                "label": "Leg B: Regieleki (Slots 1–5)",
+                "slot6": "LEAVE EMPTY",
+                "slots": [
+                    {"fixed": "Regirock", "action": "Caught in Leg A"},
+                    {"fixed": "Regice", "action": "Caught in Leg A"},
+                    {"fixed": "Registeel", "action": "Caught in Leg A"},
+                    {"recatch_or_type": ("Zapdos", "Electric"), "action": "Electric unlock slot 4"},
+                    {"recatch_or_type": ("Raikou", "Electric"), "action": "Electric unlock slot 5"},
+                ],
+            },
+            {
+                "label": "Leg C: Regidrago → Regigigas",
+                "slot6": "LEAVE EMPTY",
+                "slots": [
+                    {"fixed": "Regirock", "action": "Level to 100 for Regigigas"},
+                    {"fixed": "Regice", "action": "Level to 100 for Regigigas"},
+                    {"fixed": "Registeel", "action": "Level to 100 for Regigigas"},
+                    {"recatch_or_type": ("Rayquaza", "Dragon"), "action": "Swap to Lv.100 Regieleki after catching it"},
+                    {"recatch_or_type": ("Latios", "Dragon"), "action": "Swap to Lv.100 Regidrago after catching it"},
+                ],
+            },
         ],
-        "wild_moves": [],
-        "pc_types": ["Electric", "Dragon"],
-        "recatch_helps": ["Zapdos", "Raikou", "Tapu Koko", "Rayquaza", "Latios", "Latias", "Eternatus"],
         "steps": [
             {"name": "Regirock", "map": "ROUTE 111", "note": "Desert Ruins · 2 left, 2 down, Rock Smash."},
             {"name": "Regice", "map": "ROUTE 105", "note": "Island Cave · Read inscription, walk flush clockwise, read again."},
-            {"name": "Registeel", "map": "ROUTE 120", "note": "Ancient Tomb · Stand center of chamber, use Flash."},
-            {"name": "Regieleki", "map": "ROUTE 111", "note": "Desert Ruins · Regis Trio (1–3) + Zapdos + Raikou/Tapu Koko."},
-            {"name": "Regidrago", "map": "ROUTE 111", "note": "Desert Ruins · Regis Trio (1–3) + Rayquaza + Latios/Eternatus."},
-            {"name": "Regigigas", "map": "ROUTE 133", "note": "Deep trench (Dive) · All 5 Regis at Lv.100 in Slots 1–5."},
+            {"name": "Registeel", "map": "ROUTE 120", "note": "Ancient Tomb · Center room, use Flash."},
+            {"name": "Regieleki", "map": "ROUTE 111", "note": "Desert Ruins · Bring Leg B."},
+            {"name": "Regidrago", "map": "ROUTE 111", "note": "Desert Ruins · Bring Leg C."},
+            {"name": "Regigigas", "map": "ROUTE 133", "note": "Deep trench (Dive) · All 5 Regis Lv.100 in Slots 1–5."},
         ],
     },
     {
         "id": "sweep_4_fire_water_fossil_theft",
-        "title": "Sweep 4 · Fire/Water Utility, Victini, Thief & Ghosts",
-        "subtitle": "Zero-waste utility route clearing Fire/Water/Ghost/Fossil checks & wild Bombirdier Thief shortcut.",
-        "slot_rule": "5 Pokémon + Slot 6 Empty",
-        "team_plan": [
-            "Re-Catch Legend Shortcut (Victini 5 Fire): Use 4 Fire Legendaries you already unlocked (Moltres, Ho-Oh, Entei, Heatran) + 1 Fire PC mon (keep >1M Poké Dollars!).",
-            "Water Dual Team (Manaphy -> Volcanion): Hatch 30 Eggs -> 5 Water-types (e.g. Tapu Fini/Kyogre + Tentacruel/Pelipper) -> teach Scald for Volcanion.",
-            "Wild Move Shortcut (Hoopa Thief): Catch wild Bombirdier (Route 120 Lv.34 / Jagged Pass Lv.22) — already knows Thief at Lv.7!",
-            "Fossils & Carbink: 5 Fossil Pokémon -> Devon Corp (Genesect); 5 Carbink -> Granite Cave (Diancie).",
+        "title": "Sweep 4 · Fire/Water/Thief/Fossil/Ghost Utility",
+        "subtitle": "Exact 5-mon squads for Victini, Manaphy, Volcanion, Hoopa, Genesect, Diancie & Marshadow.",
+        "slot_rule": "5 Pokémon + Slot 6 Empty (zero edits to Lv.100 / Box 45)",
+        "squad_legs": [
+            {
+                "label": "Victini (Slateport Lighthouse · Keep 1,000,000+ Money)",
+                "slot6": "LEAVE EMPTY",
+                "slots": [
+                    {"recatch_or_type": ("Moltres", "Fire"), "action": "Fire Slot 1"},
+                    {"recatch_or_type": ("Ho-Oh", "Fire"), "action": "Fire Slot 2"},
+                    {"recatch_or_type": ("Entei", "Fire"), "action": "Fire Slot 3"},
+                    {"recatch_or_type": ("Heatran", "Fire"), "action": "Fire Slot 4"},
+                    {"type": "Fire", "action": "Fire Slot 5"},
+                ],
+            },
+            {
+                "label": "Manaphy → Volcanion (Water + Scald; hatch 30 Eggs first)",
+                "slot6": "LEAVE EMPTY",
+                "slots": [
+                    {"type": "Water", "action": "Summary → Moves: Scald"},
+                    {"type": "Water", "action": "Summary → Moves: Scald"},
+                    {"type": "Water", "action": "Summary → Moves: Scald"},
+                    {"type": "Water", "action": "Summary → Moves: Scald"},
+                    {"type": "Water", "action": "Summary → Moves: Scald"},
+                ],
+            },
+            {
+                "label": "Hoopa (Thief Squad @ Abandoned Ship)",
+                "slot6": "LEAVE EMPTY",
+                "slots": [
+                    {"species": "Bombirdier", "action": "Catch 5× Bombirdier @ ROUTE 120 (all know Thief natively @ Lv.7!)"},
+                ],
+            },
+            {
+                "label": "Genesect / Diancie / Marshadow",
+                "slot6": "LEAVE EMPTY",
+                "slots": [
+                    {"fossil": 5, "action": "Genesect @ Devon Corp HQ (5 Fossils from PC/Mirage Tower)"},
+                    {"species": "Carbink", "action": "Diancie @ Granite Cave: Catch 5× Carbink"},
+                    {"type": "Ghost", "action": "Marshadow @ Mt. Pyre: 5 Ghost picks"},
+                ],
+            },
         ],
-        "wild_moves": ["Thief", "Scald"],
-        "pc_types": ["Fire", "Water", "Ghost"],
-        "recatch_helps": ["Moltres", "Ho-Oh", "Entei", "Heatran", "Kyogre", "Tapu Fini"],
         "steps": [
-            {"name": "Victini", "map": "SLATEPORT CITY", "note": "Lighthouse · 1,000,000 Money + Moltres/Ho-Oh/Entei/Heatran + 1 Fire."},
-            {"name": "Manaphy", "map": "SOOTOPOLIS CITY", "note": "Underwater chamber · 30 Eggs hatched + 5 Water-types."},
-            {"name": "Phione", "map": "ROUTE 117", "note": "Day Care · Breed Manaphy + Ditto."},
-            {"name": "Volcanion", "map": "LAVARIDGE TOWN", "note": "Hot springs · Teach Scald to 5 Water-types."},
-            {"name": "Hoopa", "map": "ABANDONED SHIP", "note": "Storage Room · 5 mons knowing Thief (wild Bombirdier Lv.7+ learns Thief)."},
+            {"name": "Victini", "map": "SLATEPORT CITY", "note": "Lighthouse · 1M Money + Victini 5-Fire squad."},
+            {"name": "Manaphy", "map": "SOOTOPOLIS CITY", "note": "Underwater chamber · 30 Eggs hatched + 5 Water."},
+            {"name": "Phione", "map": "ROUTE 117", "note": "Day Care · Breed Manaphy + Ditto (Desert Underpass)."},
+            {"name": "Volcanion", "map": "LAVARIDGE TOWN", "note": "Hot springs · Same 5 Water knowing Scald."},
+            {"name": "Hoopa", "map": "ABANDONED SHIP", "note": "Storage Room · 5× Bombirdier (Thief Lv.7)."},
             {"name": "Genesect", "map": "RUSTBORO CITY", "note": "Devon Corp HQ · 5 Fossil Pokémon."},
-            {"name": "Diancie", "map": "GRANITE CAVE", "note": "Steven's room · 5 Carbink."},
-            {"name": "Marshadow", "map": "MT. PYRE", "note": "Top interior gravestone · 5 Ghost-types (reuse for Spectrier!)."},
+            {"name": "Diancie", "map": "GRANITE CAVE", "note": "Steven's room · 5× Carbink."},
+            {"name": "Marshadow", "map": "MT. PYRE", "note": "Top interior gravestone · 5 Ghost Pokémon."},
         ],
     },
     {
         "id": "sweep_5_regional_generations",
-        "title": "Sweep 5 · Sinnoh, Unova, Kalos & Galar Regional Trios",
-        "subtitle": "Uses your unlocked Gen 4 Legendaries + Avatar swaps (Lucas, N, Calem/Serena) for rapid trio chains.",
-        "slot_rule": "5–6 Regional Pokémon per Avatar check",
-        "team_plan": [
-            "ZERO Grinding Gen 4 Shortcut: You ALREADY unlocked Heatran & Shaymin, plus Sweep 1 gives Uxie, Mesprit, Azelf = 5 Gen 4 Legendaries! Switch avatar to Lucas/Dawn/Cynthia for Dialga -> Palkia -> Giratina.",
-            "Enamorus (Ever Grande City): Put Tornadus (1), Thundurus (2), Landorus (3) + re-caught Tapu Lele / Tapu Fini / Zacian (Fairy-types).",
-            "Unova & Kalos Avatars: Avatar = N (Reshiram, Zekrom, Kyurem); Avatar = Calem/Serena (Xerneas, Yveltal, Zygarde).",
-            "Galar Steeds -> Calyrex: 5 Gen 8 Ice -> Glastrier; 5 Gen 8 Ghost -> Spectrier; Glastrier(1) + Spectrier(2) + 3 Gen 8 Psychic -> Calyrex.",
+        "title": "Sweep 5 · Sinnoh, Unova, Kalos & Galar Trios",
+        "subtitle": "Exact Gen 4–8 teams paired with required Trainer Avatars (Lucas, N, Calem).",
+        "slot_rule": "5 Pokémon + Slot 6 Empty (Zygarde forces 6 Gen 6 Pokémon)",
+        "squad_legs": [
+            {
+                "label": "Sinnoh Trio (Dialga/Palkia/Giratina) · Set Avatar: Lucas / Dawn / Cynthia",
+                "slot6": "LEAVE EMPTY",
+                "slots": [
+                    {"recatch_or_type": ("Heatran", "Fire", 4), "action": "Already unlocked"},
+                    {"recatch_or_type": ("Shaymin", "Grass", 4), "action": "Already unlocked"},
+                    {"fixed": "Uxie", "action": "From Sweep 1"},
+                    {"fixed": "Mesprit", "action": "From Sweep 1"},
+                    {"fixed": "Azelf", "action": "From Sweep 1"},
+                ],
+            },
+            {
+                "label": "Unova Swords (Cobalion / Terrakion / Virizion) + Keldeo + Weather Trio",
+                "slot6": "LEAVE EMPTY",
+                "slots": [
+                    {"gen": 5, "type": "Steel", "action": "5× Gen 5 Steel → Cobalion (@ Route 115)"},
+                    {"gen": 5, "type": "Rock", "action": "5× Gen 5 Rock → Terrakion (@ Route 111)"},
+                    {"gen": 5, "type": "Grass", "action": "5× Gen 5 Grass → Virizion (@ Route 123)"},
+                    {"gen": 5, "type": "Flying", "action": "5× Gen 5 Flying → Tornadus (@ Route 119)"},
+                    {"gen": 5, "type": "Electric", "action": "5× Gen 5 Electric → Thundurus (@ Route 119)"},
+                ],
+            },
+            {
+                "label": "Enamorus (@ Ever Grande City)",
+                "slot6": "LEAVE EMPTY",
+                "slots": [
+                    {"fixed": "Tornadus", "action": "Caught above"},
+                    {"fixed": "Thundurus", "action": "Caught above"},
+                    {"fixed": "Landorus", "action": "5× Gen 5 Ground + 100 Berries (@ Route 123)"},
+                    {"recatch_or_type": ("Tapu Lele", "Fairy"), "action": "Fairy Slot 4"},
+                    {"recatch_or_type": ("Tapu Fini", "Fairy"), "action": "Fairy Slot 5"},
+                ],
+            },
+            {
+                "label": "Galar Steeds (Glastrier → Spectrier → Calyrex)",
+                "slot6": "LEAVE EMPTY",
+                "slots": [
+                    {"gen": 8, "type": "Ice", "action": "5× Gen 8 Ice → Glastrier (@ Shoal Cave)"},
+                    {"gen": 8, "type": "Ghost", "action": "5× Gen 8 Ghost → Spectrier (@ Mt. Pyre)"},
+                    {"gen": 8, "type": "Psychic", "action": "Glastrier(1)+Spectrier(2) + 3× Gen 8 Psychic → Calyrex"},
+                ],
+            },
         ],
-        "wild_moves": [],
-        "pc_types": ["Ice", "Ghost", "Steel", "Rock"],
-        "recatch_helps": ["Heatran", "Shaymin", "Tapu Lele", "Tapu Fini", "Zacian"],
         "steps": [
-            {"name": "Dialga", "map": "MT. PYRE", "note": "Summit · Avatar Lucas/Dawn/Cynthia + Heatran, Shaymin, Uxie, Mesprit, Azelf."},
-            {"name": "Palkia", "map": "MT. PYRE", "note": "Summit · Same 5 Gen 4 Legendaries."},
-            {"name": "Giratina", "map": "MT. PYRE", "note": "Top floor · Dialga/Palkia + Sinnoh avatar + Gen 4 team."},
-            {"name": "Cobalion", "map": "ROUTE 115", "note": "Mach Bike slope · 5 Gen 5 Steel-types."},
-            {"name": "Terrakion", "map": "ROUTE 111", "note": "Desert Mach Bike · Gen 5 Rock-types."},
-            {"name": "Virizion", "map": "ROUTE 123", "note": "Route 123 · Gen 5 Grass-types."},
-            {"name": "Keldeo", "map": "SAFARI ZONE", "note": "Cobalion(1), Terrakion(2), Virizion(3) + Gen 5 Water-types."},
-            {"name": "Tornadus", "map": "ROUTE 119", "note": "Riverbank · 5 Gen 5 Flying-types."},
-            {"name": "Thundurus", "map": "ROUTE 119", "note": "Acro Bike rails · 5 Gen 5 Electric-types."},
-            {"name": "Landorus", "map": "ROUTE 123", "note": "Berry Master garden · 100 Berries + 5 Gen 5 Ground-types."},
-            {"name": "Enamorus", "map": "EVER GRANDE CITY", "note": "Ever Grande lobby (16,10) · Tornadus(1), Thundurus(2), Landorus(3) + Tapu Lele/Fini/Zacian."},
+            {"name": "Dialga", "map": "MT. PYRE", "note": "Summit · Avatar Lucas/Dawn/Cynthia + 5 Gen 4 Legends."},
+            {"name": "Palkia", "map": "MT. PYRE", "note": "Summit · Same Sinnoh 5."},
+            {"name": "Giratina", "map": "MT. PYRE", "note": "Top floor · Dialga/Palkia + Sinnoh Avatar."},
+            {"name": "Cobalion", "map": "ROUTE 115", "note": "Mach Bike slope · 5× Gen 5 Steel."},
+            {"name": "Terrakion", "map": "ROUTE 111", "note": "Desert Mach Bike · 5× Gen 5 Rock."},
+            {"name": "Virizion", "map": "ROUTE 123", "note": "Route 123 · 5× Gen 5 Grass."},
+            {"name": "Keldeo", "map": "SAFARI ZONE", "note": "Cobalion, Terrakion, Virizion + 2× Gen 5 Water."},
+            {"name": "Tornadus", "map": "ROUTE 119", "note": "Riverbank · 5× Gen 5 Flying."},
+            {"name": "Thundurus", "map": "ROUTE 119", "note": "Acro Bike rails · 5× Gen 5 Electric."},
+            {"name": "Landorus", "map": "ROUTE 123", "note": "Berry Master garden · 100 Berries + 5× Gen 5 Ground."},
+            {"name": "Enamorus", "map": "EVER GRANDE CITY", "note": "Lobby (16,10) · Tornadus, Thundurus, Landorus + Tapu Lele & Tapu Fini."},
             {"name": "Reshiram", "map": "SKY PILLAR", "note": "Summit · Avatar N + 5 Gen 5 Pokémon."},
             {"name": "Zekrom", "map": "SKY PILLAR", "note": "Summit · Avatar N + 5 Gen 5 Pokémon."},
             {"name": "Kyurem", "map": "SHOAL CAVE", "note": "After Reshiram/Zekrom · 5 Gen 5 Pokémon."},
             {"name": "Xerneas", "map": "SAFARI ZONE", "note": "Avatar Calem/Serena + 5 Gen 6 Pokémon."},
             {"name": "Yveltal", "map": "MT. PYRE", "note": "Summit · Avatar Calem/Serena + 5 Gen 6 Pokémon."},
             {"name": "Zygarde", "map": "BATTLE FRONTIER", "note": "Z-Crystal Cave · Avatar Calem/Serena + 6 Gen 6 Pokémon."},
-            {"name": "Glastrier", "map": "SHOAL CAVE", "note": "5 Gen 8 Ice-types (e.g. Cetoddle, Arctovish, Eiscue, Frosmoth, Mr. Rime)."},
-            {"name": "Spectrier", "map": "MT. PYRE", "note": "Summit hole · 5 Gen 8 Ghost-types (Dreepy line, Sinistea, Corsola-G)."},
-            {"name": "Calyrex", "map": "ROUTE 116", "note": "Glastrier(1), Spectrier(2) + 3 Gen 8 Psychic-types."},
+            {"name": "Glastrier", "map": "SHOAL CAVE", "note": "5× Gen 8 Ice Pokémon."},
+            {"name": "Spectrier", "map": "MT. PYRE", "note": "Summit hole · 5× Gen 8 Ghost Pokémon."},
+            {"name": "Calyrex", "map": "ROUTE 116", "note": "Glastrier(1) + Spectrier(2) + 3× Gen 8 Psychic."},
         ],
     },
     {
         "id": "sweep_6_alola_ub_necrozma",
-        "title": "Sweep 6 · Cosmog, Ultra Beasts, Blacephalon & Necrozma",
-        "subtitle": "Uses Tapu re-catches + wild Pineco/Metagross Explosion shortcut for Blacephalon & full UB clear.",
-        "slot_rule": "Cosmog/Evo lead + Alolan dual-types (5 mons + Slot 6 empty)",
-        "team_plan": [
-            "Cosmog Shortcut: Avatar Elio/Selene + Alolan Decidueye (1), Incineroar (2), Primarina (3) + re-caught Tapu Koko & Tapu Lele (Gen 7!).",
-            "Re-Catch Electric Shortcut (Xurkitree & Zeraora): Re-caught Tapu Koko is Alolan Electric-type!",
-            "Wild Move Shortcut (Blacephalon @ Fiery Path): Wild Pineco (Altering Cave/Rt 118 Lv.22+ knows Self-Destruct at Lv.6) or Sky Pillar Hidden Rare Metagross (knows Explosion Lv.1) + Cosmog Slot 1!",
-            "Opposite Evolution Trick: Evolve Cosmoem with Sun/Shiny Stone (Solgaleo) or Moon/Dusk Stone (Lunala), then Altering Cave for the other.",
+        "title": "Sweep 6 · Cosmog, Ultra Beasts & Necrozma",
+        "subtitle": "Exact Gen 7 squad using Tapu re-catches + Pineco Self-Destruct for Blacephalon.",
+        "slot_rule": "Cosmog lead in Slot 1 + Slot 6 Empty (Necrozma uses 6 Ultra Beasts)",
+        "squad_legs": [
+            {
+                "label": "Step 1: Cosmog Unlock Squad (Faraway Island · Avatar Elio/Selene)",
+                "slot6": "LEAVE EMPTY",
+                "slots": [
+                    {"recatch_or_type": ("Tapu Koko", "Electric", 7), "action": "Alolan/Gen 7 Slot 1 (also clears Xurkitree/Zeraora)"},
+                    {"recatch_or_type": ("Tapu Lele", "Psychic", 7), "action": "Alolan/Gen 7 Slot 2"},
+                    {"gen": 7, "action": "Gen 7 Slot 3"},
+                    {"gen": 7, "action": "Gen 7 Slot 4"},
+                    {"gen": 7, "action": "Gen 7 Slot 5"},
+                ],
+            },
+            {
+                "label": "Blacephalon Finisher (Fiery Path @ 24,14)",
+                "slot6": "LEAVE EMPTY",
+                "slots": [
+                    {"fixed": "Cosmog", "action": "Put Cosmog in Slot 1"},
+                    {"wild_move": "Self-Destruct", "action": "Already knows Self-Destruct natively @ Lv.6"},
+                ],
+            },
         ],
-        "wild_moves": ["Self-Destruct", "Explosion"],
-        "pc_types": ["Electric", "Bug", "Steel", "Dark", "Dragon"],
-        "recatch_helps": ["Tapu Koko", "Tapu Lele", "Tapu Bulu", "Tapu Fini"],
         "steps": [
-            {"name": "Cosmog", "map": "FARAWAY ISLAND", "note": "Old Sea Map · Elio/Selene + Alolan Trio (1–3) + Tapu Koko & Tapu Lele."},
-            {"name": "Cosmoem", "map": "FARAWAY ISLAND", "note": "Level Cosmog to Lv.43 (catch a 2nd Cosmog in Altering Cave after clearing UBs!)."},
-            {"name": "Solgaleo", "map": "ALTERING CAVE", "note": "Sun/Shiny Stone on Cosmoem."},
-            {"name": "Lunala", "map": "ALTERING CAVE", "note": "Moon/Dusk Stone on 2nd Cosmoem."},
+            {"name": "Cosmog", "map": "FARAWAY ISLAND", "note": "Old Sea Map · Avatar Elio/Selene + Step 1 squad."},
+            {"name": "Cosmoem", "map": "FARAWAY ISLAND", "note": "Level Cosmog to Lv.43 (re-catch 2nd Cosmog in Altering Cave after UBs)."},
+            {"name": "Solgaleo", "map": "ALTERING CAVE", "note": "Use Sun/Shiny Stone on Cosmoem."},
+            {"name": "Lunala", "map": "ALTERING CAVE", "note": "Use Moon/Dusk Stone on 2nd Cosmoem."},
             {"name": "Nihilego", "map": "ROUTE 134", "note": "Cosmog lead + Alolan Rock/Poison."},
-            {"name": "Buzzwole", "map": "ROUTE 120", "note": "Cut tree w/ 3 Berry trees · Cosmog lead + Alolan Bug/Fighting."},
+            {"name": "Buzzwole", "map": "ROUTE 120", "note": "Cut tree near 3 berries · Cosmog lead + Alolan Bug/Fighting."},
             {"name": "Pheromosa", "map": "ROUTE 111", "note": "Desert · Cosmog lead + Alolan Bug/Fighting."},
-            {"name": "Xurkitree", "map": "NEW MAUVILLE", "note": "Generator · Cosmog lead + Alolan Electric (Tapu Koko + Alolan Raichu/Golem)."},
-            {"name": "Celesteela", "map": "MOSSDEEP CITY", "note": "Space Center front · Cosmog lead + Alolan Steel/Flying."},
-            {"name": "Kartana", "map": "ROUTE 102", "note": "Cosmog lead + Alolan Grass/Steel (Tapu Bulu / Kartana)."},
+            {"name": "Xurkitree", "map": "NEW MAUVILLE", "note": "Generator · Cosmog lead + Tapu Koko + Alolan Electric."},
+            {"name": "Celesteela", "map": "MOSSDEEP CITY", "note": "Space Center · Cosmog lead + Alolan Steel/Flying."},
+            {"name": "Kartana", "map": "ROUTE 102", "note": "Cosmog lead + Tapu Bulu + Alolan Grass/Steel."},
             {"name": "Guzzlord", "map": "ABANDONED SHIP", "note": "Cosmog lead + Alolan Dark/Dragon."},
-            {"name": "Stakataka", "map": "CAVE OF ORIGIN", "note": "Hoenn Cave of Origin (24,37 @ 9,8) · Cosmog/UB check."},
-            {"name": "Blacephalon", "map": "FIERY PATH", "note": "Hoenn Fiery Path (24,14 @ 7,30) · Cosmog lead + Pineco/Metagross (Self-Destruct/Explosion)."},
-            {"name": "Zeraora", "map": "ROUTE 103", "note": "Cut tree past Snorlax · Alolan Electric-types (Tapu Koko + Alolan Electrics)."},
-            {"name": "Necrozma", "map": "BIRTH ISLAND", "note": "Aurora Ticket · 6 Ultra Beasts in party."},
+            {"name": "Stakataka", "map": "CAVE OF ORIGIN", "note": "Hoenn Cave of Origin (24,37 @ 9,8) · Cosmog/UB lead."},
+            {"name": "Blacephalon", "map": "FIERY PATH", "note": "Hoenn Fiery Path (24,14 @ 7,30) · Cosmog lead + Pineco (Self-Destruct)."},
+            {"name": "Zeraora", "map": "ROUTE 103", "note": "Cut tree past Snorlax · Tapu Koko + Alolan Electric."},
+            {"name": "Necrozma", "map": "BIRTH ISLAND", "note": "Aurora Ticket · Any 6 Ultra Beasts."},
         ],
     },
     {
         "id": "sweep_7_paldea_paradox",
-        "title": "Sweep 7 · Paldea Ruins & Past/Future Paradox Engines",
-        "subtitle": "Clears all 4 Treasures of Ruin + all 8 Paradox Legendaries by rotating ONLY Slot 1.",
-        "slot_rule": "Fixed Paradox Core in Slots 2–5; rotate ONLY Slot 1 (+ Slot 6 empty!)",
-        "team_plan": [
-            "Past Paradox Engine (Slots 2–5): Great Tusk, Scream Tail, Flutter Mane, Brute Bonnet (you already have Box 13 Cyclizar + PC Raikou/Entei/Suicune!).",
-            "Zero Hunting Slot 1: Use Cyclizar [Box 13 S9] -> Koraidon, then your already-caught Entei -> Gouging Fire, Raikou -> Raging Bolt, Suicune -> Walking Wake.",
-            "Future Paradox Engine (Slots 2–5): Iron Treads, Iron Bundle, Iron Hands, Iron Jugulis.",
-            "Future Slot 1: Cyclizar -> Miraidon, Virizion -> Iron Leaves, Terrakion -> Iron Boulder, Cobalion -> Iron Crown.",
+        "title": "Sweep 7 · Paldea Ruins & Paradox Engines",
+        "subtitle": "Clears all 4 Ruins + 8 Paradox Legends by keeping fixed Slots 2–5 and swapping ONLY Slot 1.",
+        "slot_rule": "Rotate ONLY Slot 1 across Paradox Legends (Slot 6 stays empty)",
+        "squad_legs": [
+            {
+                "label": "Ruins Trio Check Squads (Avatar: Florian / Juliana)",
+                "slot6": "LEAVE EMPTY",
+                "slots": [
+                    {"gen": 9, "type": "Grass", "action": "5× Paldean Grass → Wo-Chien (@ Petalburg Woods)"},
+                    {"gen": 9, "type": "Ice", "action": "5× Paldean Ice → Chien-Pao (@ Shoal Cave)"},
+                    {"gen": 9, "type": "Ground", "action": "5× Paldean Ground → Ting-Lu (@ Route 111)"},
+                    {"gen": 9, "type": "Fire", "action": "5× Paldean Fire → Chi-Yu (@ Magma Hideout)"},
+                ],
+            },
+            {
+                "label": "Past & Future Paradox Slot-1 Rotation (Hold Cyclizar in Slot 1 first)",
+                "slot6": "LEAVE EMPTY",
+                "slots": [
+                    {"species": "Cyclizar", "action": "Slot 1 for Koraidon/Miraidon → swap to Entei, Raikou, Suicune, Virizion, Terrakion, Cobalion"},
+                ],
+            },
         ],
-        "wild_moves": [],
-        "pc_types": ["Grass", "Ice", "Ground", "Fire"],
-        "recatch_helps": ["Entei", "Raikou", "Suicune"],
         "steps": [
-            {"name": "Wo-Chien", "map": "PETALBURG WOODS", "note": "Avatar Florian/Juliana + 5 Paldean Grass-types (Smoliv/Capsakid/Sprigatito/etc.)."},
-            {"name": "Chien-Pao", "map": "SHOAL CAVE", "note": "Bridge · 5 Paldean Ice-types (Cetoddle/Frigibax line)."},
-            {"name": "Ting-Lu", "map": "ROUTE 111", "note": "North of Regi cave · 5 Paldean Ground-types (Wiglett/Toedscool/Clodsire)."},
-            {"name": "Chi-Yu", "map": "MAGMA HIDEOUT", "note": "Groudon chamber · 5 Paldean Fire-types."},
+            {"name": "Wo-Chien", "map": "PETALBURG WOODS", "note": "Avatar Florian/Juliana + 5× Paldean Grass."},
+            {"name": "Chien-Pao", "map": "SHOAL CAVE", "note": "Bridge · 5× Paldean Ice."},
+            {"name": "Ting-Lu", "map": "ROUTE 111", "note": "North of Regi cave · 5× Paldean Ground."},
+            {"name": "Chi-Yu", "map": "MAGMA HIDEOUT", "note": "Groudon chamber · 5× Paldean Fire."},
             {"name": "Koraidon", "map": "ROUTE 110", "note": "Cycling Road · Cyclizar (1) + 4 Past Paradoxes."},
-            {"name": "Gouging Fire", "map": "FIERY PATH", "note": "Swap ONLY Slot 1 -> Entei."},
-            {"name": "Raging Bolt", "map": "SAFARI ZONE", "note": "Swap ONLY Slot 1 -> Raikou."},
-            {"name": "Walking Wake", "map": "SAFARI ZONE", "note": "Swap ONLY Slot 1 -> Suicune."},
+            {"name": "Gouging Fire", "map": "FIERY PATH", "note": "Swap Slot 1 → Entei (Altering Cave/PC)."},
+            {"name": "Raging Bolt", "map": "SAFARI ZONE", "note": "Swap Slot 1 → Raikou (Altering Cave/PC)."},
+            {"name": "Walking Wake", "map": "SAFARI ZONE", "note": "Swap Slot 1 → Suicune (Altering Cave/PC)."},
             {"name": "Miraidon", "map": "ROUTE 110", "note": "Cycling Road · Cyclizar (1) + 4 Future Paradoxes."},
-            {"name": "Iron Leaves", "map": "SAFARI ZONE", "note": "Swap ONLY Slot 1 -> Virizion."},
-            {"name": "Iron Boulder", "map": "SAFARI ZONE", "note": "Swap ONLY Slot 1 -> Terrakion."},
-            {"name": "Iron Crown", "map": "ROUTE 114", "note": "Waterfall · Swap ONLY Slot 1 -> Cobalion."},
+            {"name": "Iron Leaves", "map": "SAFARI ZONE", "note": "Swap Slot 1 → Virizion (from Sweep 5)."},
+            {"name": "Iron Boulder", "map": "SAFARI ZONE", "note": "Swap Slot 1 → Terrakion (from Sweep 5)."},
+            {"name": "Iron Crown", "map": "ROUTE 114", "note": "Waterfall · Swap Slot 1 → Cobalion (from Sweep 5)."},
         ],
     },
     {
         "id": "sweep_8_final_arceus_vaults",
-        "title": "Sweep 8 · Zarude, Kubfu, Darkrai, Vaults & Arceus Climax",
-        "subtitle": "Finishes remaining solos/vaults (Aqua Hideout Type: Null & Desert Underpass Meltan) -> Arceus Lv.100.",
-        "slot_rule": "Zarude re-uses Celebi/Shaymin/Tapu Bulu; Arceus requires specific 6 Lv.100 then 1 Lv.100 Bidoof",
-        "team_plan": [
-            "Zarude Re-Catch Shortcut: Celebi (Slot 1) + Shaymin + Tapu Bulu (all unlocked!) + 2 Grass.",
-            "Wild Rest Shortcut (Darkrai): Use 5 Dark-types knowing Rest + battle/use Rest (don't heal before speaking to Grandma on Rt 113!).",
-            "Hoenn Hidden Vaults: Type: Null in Aqua Hideout (24,24 -> Lv.36 Silvally), Meltan in Desert Underpass (24,98 -> Lv.42 Melmetal), 5 Klink -> Magearna (Rt 114).",
-            "Arceus Mythical Slots: Re-catch 3 Mythicals you ALREADY unlocked (Shaymin, Jirachi, Celebi/Mew/Deoxys) + Origin Dialga/Palkia/Giratina at Lv.100!",
+        "title": "Sweep 8 · Zarude, Kubfu, Darkrai, Vaults & Arceus",
+        "subtitle": "Finishes every remaining Vault, Mythical, and Arceus Lv.100 finale.",
+        "slot_rule": "Zarude/Kubfu/Darkrai keep Slot 6 Empty; Arceus uses Origin Trio + 3 Mythicals then Solo Bidoof",
+        "squad_legs": [
+            {
+                "label": "Zarude / Kubfu / Darkrai / Magearna Exact Catches",
+                "slot6": "LEAVE EMPTY",
+                "slots": [
+                    {"recatch_or_type": ("Celebi", "Grass"), "action": "Zarude Slot 1 (re-catch @ Altering Cave)"},
+                    {"recatch_or_type": ("Shaymin", "Grass"), "action": "Zarude Slot 2"},
+                    {"type": "Fighting", "action": "Kubfu (@ Fiery Path): 5 Fighting picks"},
+                    {"type": "Dark", "action": "Darkrai (@ Rt 113): Teach Rest, battle until ALL Asleep"},
+                    {"species": "Klink", "action": "Magearna (@ Rt 114): Catch 5× Klink"},
+                ],
+            },
+            {
+                "label": "Arceus Climax (Step 1: Mt. Pyre → Step 2: Altering Cave)",
+                "slot6": "Mythical Slot 6 (Strictly 6 Lv.100 for Step 1, then Solo Bidoof Lv.100)",
+                "slots": [
+                    {"fixed": "Dialga", "action": "Lv.100 Origin Form (Adamant Crystal)"},
+                    {"fixed": "Palkia", "action": "Lv.100 Origin Form (Lustrous Globe)"},
+                    {"fixed": "Giratina", "action": "Lv.100 Origin Form (Griseous Core)"},
+                    {"recatch_or_type": ("Shaymin", "Grass"), "action": "Level to Lv.100 (Mythical 1)"},
+                    {"recatch_or_type": ("Jirachi", "Psychic"), "action": "Level to Lv.100 (Mythical 2) + Celebi (Slot 6)"},
+                    {"species": "Bidoof", "action": "After Step 1: bring ONLY 1 Lv.100 Bidoof into Altering Cave"},
+                ],
+            },
         ],
-        "wild_moves": ["Rest"],
-        "pc_types": ["Fighting", "Dark", "Grass"],
-        "recatch_helps": ["Celebi", "Shaymin", "Tapu Bulu", "Jirachi", "Mew", "Deoxys"],
         "steps": [
-            {"name": "Zarude", "map": "PETALBURG WOODS", "note": "Celebi (1) + Shaymin/Tapu Bulu/Grass-types."},
-            {"name": "Kubfu", "map": "FIERY PATH", "note": "Side tunnel · 5–6 Fighting-types (Altering Cave for 2nd Kubfu)."},
-            {"name": "Urshifu", "map": "FIERY PATH", "note": "Use Scroll of Waters or Scroll of Darkness on Kubfu."},
-            {"name": "Darkrai", "map": "ROUTE 113", "note": "Grandma's Rest House · Dark-types ALL Asleep via Rest."},
-            {"name": "Magearna", "map": "ROUTE 114", "note": "Fallarbor PC girl -> Rt 114 house -> return with 5 Klink."},
+            {"name": "Zarude", "map": "PETALBURG WOODS", "note": "Celebi (1), Shaymin (2) + 3 Grass picks."},
+            {"name": "Kubfu", "map": "FIERY PATH", "note": "Side tunnel · 5 Fighting picks (Altering Cave for 2nd Kubfu)."},
+            {"name": "Urshifu", "map": "FIERY PATH", "note": "Use Scroll of Waters or Darkness on Kubfu."},
+            {"name": "Darkrai", "map": "ROUTE 113", "note": "Grandma's Rest House · 5 Dark picks ALL Asleep via Rest."},
+            {"name": "Magearna", "map": "ROUTE 114", "note": "Fallarbor PC girl → Rt 114 house → 5× Klink."},
             {"name": "Type: Null", "map": "AQUA HIDEOUT", "note": "Hoenn Aqua Hideout (24,24 @ 27,10)."},
             {"name": "Silvally", "map": "AQUA HIDEOUT", "note": "Level Type: Null to Lv.36."},
             {"name": "Meltan", "map": "DESERT UNDERPASS", "note": "Hoenn Desert Underpass (24,98 @ 132,10)."},
             {"name": "Melmetal", "map": "DESERT UNDERPASS", "note": "Level Meltan to Lv.42."},
-            {"name": "Arceus", "map": "ALTERING CAVE", "note": "1) NatDex complete + Leaf Poké Flute -> Mt. Pyre w/ Lucas/Dawn + Lv.100 Origin Dialga/Palkia/Giratina + 3 Mythicals. 2) Altering Cave as single Lv.100 Bidoof."},
+            {"name": "Arceus", "map": "ALTERING CAVE", "note": "NatDex complete + Leaf Poké Flute → Mt. Pyre w/ Lucas/Dawn, then solo Lv.100 Bidoof in Altering Cave."},
         ],
     },
 ]
@@ -289,7 +479,7 @@ class PlanListModel(QAbstractListModel):
 
 
 class PlansRoutesView(QWidget):
-    """Route & Sweep Planner combining Legendaries multi-catches and Pokédex cleanup."""
+    """Exact shopping-list Legendaries sweeps and Hoenn NatDex cleanup routes."""
 
     open_in_pokedex = Signal(int)
     show_on_map = Signal(str)
@@ -302,8 +492,11 @@ class PlansRoutesView(QWidget):
 
         self.legendary_by_name: Dict[str, Dict[str, Any]] = {}
         self.pokemon_lookup: Dict[int, Dict[str, Any]] = {}
-        self.wild_move_cache: Dict[str, List[str]] = {}
+        self.pokemon_by_name: Dict[str, int] = {}
+        self.hoenn_encounters_all: List[Dict[str, Any]] = []
+        self.wild_move_best: Dict[Tuple[str, Optional[str]], Dict[str, Any]] = {}
         self.hoenn_route_encounters: Dict[str, List[Dict[str, Any]]] = {}
+        self.evo_targets: Dict[int, List[str]] = {}
 
         self._load_planner_data()
         self._build_ui()
@@ -322,7 +515,14 @@ class PlansRoutesView(QWidget):
                 "nat": nat or pid,
                 "type1": t1 or "Normal",
                 "type2": t2 or t1 or "Normal",
+                "gen": _gen_of(nat or pid, nm),
             }
+            self.pokemon_by_name.setdefault(nm, pid)
+
+        for from_id, to_name, method in cur.execute(
+            "SELECT pokemon_id, target_name, method_desc FROM evolutions"
+        ).fetchall():
+            self.evo_targets.setdefault(from_id, []).append(f"{to_name} ({method})")
 
         for lname, sp_id, loc, syn, req in cur.execute(
             "SELECT name, species_id, location, synergy, requirements FROM legendaries"
@@ -337,21 +537,32 @@ class PlansRoutesView(QWidget):
                 "requirements": req or "",
             }
 
-        for mv in ("Moonlight", "Sing", "Toxic", "Thief", "Rest", "Self-Destruct", "Explosion", "Sweet Scent", "Wish"):
+        for mv in ("Moonlight", "Sing", "Toxic", "Thief", "Rest", "Self-Destruct", "Explosion", "Scald"):
             rows = cur.execute(
                 """
-                SELECT DISTINCT e.species_name, e.location_name, e.min_level, e.max_level, l.level
+                SELECT e.species_id, e.species_name, e.location_name, e.method,
+                       e.chance, e.min_level, e.max_level, l.level
                 FROM encounters e
                 JOIN learnsets l ON e.species_id = l.pokemon_id
                 WHERE e.region = 'Hoenn' AND LOWER(l.move_name) = LOWER(?) AND l.level <= e.max_level
                 ORDER BY l.level ASC, e.chance DESC
-                LIMIT 3
                 """,
                 (mv,),
             ).fetchall()
-            self.wild_move_cache[mv] = [
-                f"{r[0]} ({r[1]} Lv.{r[2]}–{r[3]}, knows @ Lv.{r[4]})" for r in rows
-            ]
+            for r in rows:
+                info = self.pokemon_lookup.get(r[0], {})
+                rec = {
+                    "species_id": r[0],
+                    "species_name": r[1],
+                    "location": r[2],
+                    "method": r[3],
+                    "chance": r[4],
+                    "learn_lv": r[7],
+                }
+                self.wild_move_best.setdefault((mv, None), rec)
+                for tp in {info.get("type1"), info.get("type2")}:
+                    if tp:
+                        self.wild_move_best.setdefault((mv, tp), rec)
 
         for loc, method, chance, min_l, max_l, sid, sname in cur.execute(
             """
@@ -361,19 +572,25 @@ class PlansRoutesView(QWidget):
             JOIN pokemon p ON e.species_id = p.id
             WHERE e.region = 'Hoenn' AND p.national_dex_num > 0
             GROUP BY e.location_name, e.method, e.species_id
-            ORDER BY e.location_name ASC, MAX(e.chance) DESC
+            ORDER BY MAX(e.chance) DESC, e.location_name ASC
             """
         ).fetchall():
-            nat = self.pokemon_lookup.get(sid, {}).get("nat", sid)
-            self.hoenn_route_encounters.setdefault(loc, []).append({
+            info = self.pokemon_lookup.get(sid, {})
+            entry = {
                 "species_id": sid,
                 "species_name": sname,
-                "nat": nat,
+                "nat": info.get("nat", sid),
+                "type1": info.get("type1", "Normal"),
+                "type2": info.get("type2", "Normal"),
+                "gen": info.get("gen", 3),
+                "location": loc,
                 "method": method,
                 "chance": chance,
                 "min_lv": min_l,
                 "max_lv": max_l,
-            })
+            }
+            self.hoenn_encounters_all.append(entry)
+            self.hoenn_route_encounters.setdefault(loc, []).append(entry)
 
         conn.close()
 
@@ -409,7 +626,7 @@ class PlansRoutesView(QWidget):
         l_lay.addLayout(mode_row)
 
         self.search_input = QLineEdit()
-        self.search_input.setPlaceholderText("Filter sweeps, Pokémon, moves, or Hoenn route...")
+        self.search_input.setPlaceholderText("Filter sweeps, Pokémon, or Hoenn route...")
         self.search_input.setClearButtonEnabled(True)
         self.search_input.textChanged.connect(self._refresh_list)
         l_lay.addWidget(self.search_input)
@@ -456,17 +673,17 @@ class PlansRoutesView(QWidget):
         hdr_lay.addWidget(self.plan_rule_lbl)
         self.right_layout.addWidget(hdr_card)
 
-        # Optimal Team & Live PC / Wild Shortcuts Card
+        # Exact Shopping List Card (zero vagueness — concrete Party Picks / Catches only)
         self.prep_card = QFrame()
         self.prep_card.setObjectName("PanelCard")
         prep_lay = QVBoxLayout(self.prep_card)
         prep_lay.setContentsMargins(16, 14, 16, 14)
         prep_lay.setSpacing(8)
-        prep_hdr = QLabel("Optimal Party & Shortcuts (Wild Moves · Re-Catch Legends · Safe PC)")
+        prep_hdr = QLabel("Exact Pokémon to Put in Your Party (Zero Guessing)")
         prep_hdr.setStyleSheet("font-size: 15px; font-weight: 700; color: #f7b277;")
         self.prep_body_lbl = QLabel("")
         self.prep_body_lbl.setWordWrap(True)
-        self.prep_body_lbl.setStyleSheet("color: #f3e6dc; font-size: 12px; line-height: 1.45;")
+        self.prep_body_lbl.setStyleSheet("color: #f3e6dc; font-size: 12px; line-height: 1.5;")
         prep_lay.addWidget(prep_hdr)
         prep_lay.addWidget(self.prep_body_lbl)
         self.right_layout.addWidget(self.prep_card)
@@ -500,6 +717,189 @@ class PlansRoutesView(QWidget):
         self.btn_leg_mode.setChecked(mode == "legendaries")
         self.btn_dex_mode.setChecked(mode == "pokedex")
         self._refresh_list()
+
+    def _safe_pc_picks(
+        self,
+        req_type: Optional[str] = None,
+        req_gen: Optional[int] = None,
+        exact_name: Optional[str] = None,
+        fossils_only: bool = False,
+        exclude_names: Optional[Set[str]] = None,
+    ) -> List[Tuple[str, str]]:
+        """Return safe (species_name, box_location) picks sorted cleanly, skipping Lv.100/Box 45."""
+        used = set(exclude_names or ())
+        out: List[Tuple[str, str]] = []
+        for sid, locs in sorted(self.snapshot.held_locations.items()):
+            info = self.pokemon_lookup.get(sid)
+            if not info:
+                continue
+            nm = info["name"]
+            if nm in used:
+                continue
+            if exact_name and nm != exact_name:
+                continue
+            if fossils_only and nm not in FOSSIL_NAMES:
+                continue
+            if req_type and info["type1"] != req_type and info["type2"] != req_type:
+                continue
+            if req_gen and info["gen"] != req_gen:
+                continue
+            for loc in locs:
+                if loc not in self.snapshot.protected_species_locs:
+                    out.append((nm, loc))
+                    used.add(nm)
+                    break
+        return out
+
+    def _best_wild_catch(
+        self,
+        req_type: Optional[str] = None,
+        req_gen: Optional[int] = None,
+        exact_name: Optional[str] = None,
+        exclude_names: Optional[Set[str]] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """Pick the single highest-encounter-rate Hoenn wild target matching constraints."""
+        used = exclude_names or set()
+        for e in self.hoenn_encounters_all:
+            nm = e["species_name"]
+            if nm in used:
+                continue
+            if exact_name and nm != exact_name:
+                continue
+            if req_type and e["type1"] != req_type and e["type2"] != req_type:
+                continue
+            if req_gen and e["gen"] != req_gen:
+                continue
+            return e
+        return None
+
+    def _resolve_slot_instruction(
+        self,
+        spec: Dict[str, Any],
+        used_names: Set[str],
+    ) -> str:
+        """Resolve one concrete party slot to an exact PC mon, Altering Cave re-catch, or Hoenn catch."""
+        action = spec.get("action", "")
+        act_sfx = f"  ({action})" if action else ""
+
+        if "fixed" in spec:
+            nm = spec["fixed"]
+            used_names.add(nm)
+            pc = self._safe_pc_picks(exact_name=nm)
+            if pc:
+                return f"{nm}  —  GET FROM PC [{pc[0][1]}]{act_sfx}"
+            return f"{nm}  —  Caught during this Sweep{act_sfx}"
+
+        if "wild_move" in spec:
+            mv = spec["wild_move"]
+            tp = spec.get("type")
+            rec = self.wild_move_best.get((mv, tp)) or self.wild_move_best.get((mv, None))
+            if rec:
+                used_names.add(rec["species_name"])
+                pc = self._safe_pc_picks(exact_name=rec["species_name"])
+                if pc:
+                    return f"{rec['species_name']}  —  IN PC [{pc[0][1]}]{act_sfx}"
+                return (
+                    f"CATCH {rec['species_name']}  @  {rec['location']} "
+                    f"({rec['method']} {rec['chance']}%){act_sfx}"
+                )
+
+        if "recatch_or_type" in spec:
+            tup = spec["recatch_or_type"]
+            leg_nm, fb_type = tup[0], tup[1]
+            fb_gen = tup[2] if len(tup) > 2 else None
+            nat = self.legendary_by_name.get(leg_nm, {}).get("nat", 0)
+            pc_leg = self._safe_pc_picks(exact_name=leg_nm, exclude_names=used_names)
+            if pc_leg:
+                used_names.add(leg_nm)
+                return f"{leg_nm}  —  IN PC [{pc_leg[0][1]}]{act_sfx}"
+            if nat and nat in self.snapshot.nat_caught:
+                used_names.add(leg_nm)
+                return f"{leg_nm}  —  RE-CATCH @ ALTERING CAVE{act_sfx}"
+            spec = {"type": fb_type, **({"gen": fb_gen} if fb_gen else {}), "action": action}
+
+        if "fossil" in spec:
+            need_n = spec["fossil"]
+            picks = self._safe_pc_picks(fossils_only=True)[:need_n]
+            names_str = ", ".join(f"{n} [{l}]" for n, l in picks)
+            short = need_n - len(picks)
+            if short <= 0:
+                return f"Take {need_n} Fossils from PC: {names_str}{act_sfx}"
+            return f"Take {names_str} + revive/catch {short} more in MIRAGE TOWER{act_sfx}"
+
+        # Batch Gen+Type checks (e.g. "5x Gen 5 Steel" -> list exact PC picks + exact wild catches)
+        if ("gen" in spec and ("5×" in action or "6 Gen" in action)) or spec.get("species") in ("Bombirdier", "Carbink", "Klink"):
+            sp_nm = spec.get("species")
+            if sp_nm:
+                w = self._best_wild_catch(exact_name=sp_nm)
+                loc_txt = f"{w['location']} ({w['method']} {w['chance']}%)" if w else "Hoenn wild"
+                return f"CATCH 5× {sp_nm}  @  {loc_txt}{act_sfx}"
+
+            req_g = spec.get("gen")
+            req_t = spec.get("type")
+            need_total = 6 if "6 Gen" in action else 5
+            picks = self._safe_pc_picks(req_type=req_t, req_gen=req_g)
+            chosen = picks[:need_total]
+            parts = [f"{n} [{l}]" for n, l in chosen]
+            used_local = {n for n, _l in chosen}
+            while len(parts) < need_total:
+                w = self._best_wild_catch(req_type=req_t, req_gen=req_g, exclude_names=used_local)
+                if not w:
+                    break
+                used_local.add(w["species_name"])
+                parts.append(f"CATCH {w['species_name']} @ {w['location']} ({w['chance']}%)")
+            return f"{';  '.join(parts)}{act_sfx}"
+
+        # Single concrete slot pick (PC first -> Exact Hoenn wild catch)
+        req_sp = spec.get("species")
+        req_t = spec.get("type")
+        req_g = spec.get("gen")
+        picks = self._safe_pc_picks(
+            req_type=req_t,
+            req_gen=req_g,
+            exact_name=req_sp,
+            exclude_names=used_names,
+        )
+        if picks:
+            nm, loc = picks[0]
+            used_names.add(nm)
+            return f"{nm}  —  IN PC [{loc}]{act_sfx}"
+
+        w = self._best_wild_catch(
+            req_type=req_t,
+            req_gen=req_g,
+            exact_name=req_sp,
+            exclude_names=used_names,
+        )
+        if w:
+            used_names.add(w["species_name"])
+            return (
+                f"CATCH {w['species_name']}  @  {w['location']} "
+                f"({w['method']} {w['chance']}%){act_sfx}"
+            )
+
+        return f"Any safe {req_t or 'Gen ' + str(req_g)} pick{act_sfx}"
+
+    def _build_shopping_list_text(self, sweep: Dict[str, Any]) -> str:
+        blocks: List[str] = []
+        for leg in sweep.get("squad_legs", []):
+            blocks.append(f"▸ {leg['label']}")
+            used: Set[str] = set()
+            is_batch = any(
+                ("5×" in s.get("action", "") or "6 Gen" in s.get("action", "") or "fossil" in s)
+                for s in leg["slots"]
+            )
+            for idx, sp in enumerate(leg["slots"], 1):
+                line = self._resolve_slot_instruction(sp, used)
+                if is_batch:
+                    blocks.append(f"   • {line}")
+                else:
+                    blocks.append(f"   Slot {idx}:  {line}")
+            if not is_batch and len(leg["slots"]) < 6:
+                blocks.append(f"   Slot 6:  {leg['slot6']}")
+            elif is_batch:
+                blocks.append(f"   Rule:  {leg['slot6']}")
+        return "\n".join(blocks)
 
     def _compute_sweep_entries(self, query: str) -> List[Dict[str, Any]]:
         entries: List[Dict[str, Any]] = []
@@ -543,11 +943,10 @@ class PlansRoutesView(QWidget):
         q = self.search_input.text().strip().lower()
         if self.plan_mode == "legendaries":
             entries = self._compute_sweep_entries(q)
-            self.list_summary_lbl.setText(f"{len(entries)} optimal sweeps · Slot 6 kept open")
+            self.list_summary_lbl.setText(f"{len(entries)} sweeps · Exact party per sweep")
         else:
             entries = self._compute_dex_route_entries(q)
-            total_routes = len(entries)
-            self.list_summary_lbl.setText(f"{total_routes} Hoenn routes with missing Pokédex species")
+            self.list_summary_lbl.setText(f"{len(entries)} Hoenn routes with missing Pokédex species")
 
         self.plan_model.set_entries(self.plan_mode, entries)
         if entries:
@@ -577,45 +976,9 @@ class PlansRoutesView(QWidget):
             self.prep_card.show()
             self.plan_title_lbl.setText(f"{it['title']}  ({it['caught_cnt']}/{it['total_cnt']} Caught)")
             self.plan_sub_lbl.setText(it["subtitle"])
-            self.plan_rule_lbl.setText(f"Rule: {it['slot_rule']}  ·  Zero edits to Lv.100 / Box 45 Pokémon")
-            self.steps_hdr.setText(f"Sweep Catch Order ({it['total_cnt']} Legendaries)")
-
-            lines = [f"• {txt}" for txt in it["team_plan"]]
-
-            # Live wild move sources from ROM DB
-            for mv in it.get("wild_moves", []):
-                w_hits = self.wild_move_cache.get(mv, [])
-                if w_hits:
-                    lines.append(f"• Wild {mv} Sources: {', '.join(w_hits[:2])}")
-
-            # Live safe PC matches for required types
-            safe_picks = []
-            req_types = set(it.get("pc_types", []))
-            if req_types:
-                for sid, locs in sorted(self.snapshot.held_locations.items()):
-                    info = self.pokemon_lookup.get(sid)
-                    if not info:
-                        continue
-                    if info["type1"] not in req_types and info["type2"] not in req_types:
-                        continue
-                    for loc in locs:
-                        if loc not in self.snapshot.protected_species_locs:
-                            safe_picks.append(f"{info['name']} [{loc}]")
-                if safe_picks:
-                    shown = ", ".join(safe_picks[:8])
-                    extra = f" (+{len(safe_picks) - 8} more)" if len(safe_picks) > 8 else ""
-                    lines.append(f"• Safe PC Box Matches ({'/'.join(sorted(req_types))}): {shown}{extra}")
-
-            # Already-caught re-catchable legendaries available via Altering Cave
-            recatch_ready = []
-            for rname in it.get("recatch_helps", []):
-                nat = self.legendary_by_name.get(rname, {}).get("nat", 0)
-                if nat and nat in self.snapshot.nat_caught:
-                    recatch_ready.append(rname)
-            if recatch_ready:
-                lines.append(f"• Already Unlocked for Re-Catch (Altering Cave): {', '.join(recatch_ready)}")
-
-            self.prep_body_lbl.setText("\n".join(lines))
+            self.plan_rule_lbl.setText(f"Rule: {it['slot_rule']}")
+            self.steps_hdr.setText(f"Catch Order ({it['total_cnt']} Legendaries)")
+            self.prep_body_lbl.setText(self._build_shopping_list_text(it))
 
             for idx, st in enumerate(it["steps"], 1):
                 leg_meta = self.legendary_by_name.get(st["name"], {})
@@ -634,24 +997,29 @@ class PlansRoutesView(QWidget):
                 )
         else:
             loc = it["location_name"]
-            self.prep_card.hide()
-            self.plan_title_lbl.setText(f"{loc}  —  {it['missing_count']} Missing Pokédex Species")
-            self.plan_sub_lbl.setText("Wild encounters on this Hoenn map you have not caught yet (sorted by encounter %).")
-            self.plan_rule_lbl.setText("Tip: Check each entry in Pokédex to see if evolving it unlocks 1–2 extra Dex numbers too.")
-            self.steps_hdr.setText("Missing Wild Species Here")
+            self.prep_card.show()
+            self.plan_title_lbl.setText(f"{loc}  —  Catch These {it['missing_count']} Missing Species")
+            self.plan_sub_lbl.setText(f"Go directly to {loc} and catch each Pokémon listed below:")
+            self.plan_rule_lbl.setText("Catch an extra copy whenever a species shows an evolution line below.")
+            self.steps_hdr.setText("Exact Wild Shopping List")
 
+            summary_lines = []
             for idx, mon in enumerate(it["missing_list"], 1):
                 lvl = str(mon["min_lv"]) if mon["min_lv"] == mon["max_lv"] else f"{mon['min_lv']}–{mon['max_lv']}"
+                evos = self.evo_targets.get(mon["species_id"], [])
+                evo_txt = f"  ·  Evolves into {', '.join(evos[:2])}" if evos else ""
+                summary_lines.append(f"• Catch {mon['species_name']} ({mon['method']} · {mon['chance']}%){evo_txt}")
                 self.steps_rows_layout.addWidget(
                     self._make_step_row(
                         index=idx,
                         title=f"#{mon['nat']:04d} {mon['species_name']}",
-                        subtitle=f"{mon['method']} · Lv.{lvl} · {mon['chance']}% encounter chance",
+                        subtitle=f"{mon['method']} · Lv.{lvl} · {mon['chance']}%{evo_txt}",
                         is_done=False,
                         species_id=mon["species_id"],
                         map_query=loc,
                     )
                 )
+            self.prep_body_lbl.setText("\n".join(summary_lines[:12]))
 
     def _make_step_row(
         self,

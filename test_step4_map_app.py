@@ -19,9 +19,14 @@ def test_step4_map_trainers_and_bosses():
     app.processEvents()
 
     mv = win.map_view
-    # Only Hoenn maps & trainers kept (no Kanto/Johto/Sevii clutter)
+    # Only Hoenn maps & trainers kept (no Kanto/Johto/Sevii clutter or fake group 34+ Dens)
     assert all(m["region"] == "Hoenn" for m in mv.maps_by_id.values())
-    assert len(mv.maps_by_id) >= 650
+    assert all(mg <= 33 for (mg, _mn) in mv.maps_by_id.keys())
+    assert len(mv.maps_by_id) >= 450
+    assert not any(b["kind"].startswith("boss_special_") for b in mv.all_bosses)
+    uncatch_names = {b["species_name"] for b in mv.all_bosses if b["uncatchable"]}
+    assert "Mega Rayquaza (Boss)" in uncatch_names
+    assert "Arceus" in uncatch_names
     mode_keys = [mv.mode_combo.itemData(i) for i in range(mv.mode_combo.count())]
     assert mode_keys == ["hoenn", "safari", "single"]
 

@@ -29,8 +29,9 @@ VIEW_MODES = [
     ("Single Map / Hoenn Dungeons", "single"),
 ]
 
-# Special Hoenn interior maps whose ROM mapsec placeholder sits >=195
-HOENN_INCLUDED_MAPS = {(24, 24), (24, 98)}
+# True Hoenn map groups (0..33; groups 34..37 are added Kanto/Johto/Sevii maps whose
+# header mapsec IDs occasionally collide with Hoenn names like Meteor Falls / Rusturf Tunnel).
+MAX_HOENN_MAP_GROUP = 33
 
 
 class DirectoryListModel(QAbstractListModel):
@@ -61,12 +62,9 @@ class DirectoryListModel(QAbstractListModel):
 
         if role == Qt.DisplayRole:
             if kind == "boss":
-                if it["kind"].startswith("boss_special_"):
-                    label_nm = f"☠ Boss Den (Lv.{it['level']})"
-                else:
-                    tag = "☠" if it["uncatchable"] else "◆"
-                    label_nm = f"{tag} {it['species_name']} (Lv.{it['level']})"
-                return f"{label_nm} · {it['map_name']}"
+                tag = "☠" if it["uncatchable"] else "◆"
+                aura = " [+6 Boss]" if (it["uncatchable"] and it["totem_boost"] and "Boss" not in it["species_name"]) else ""
+                return f"{tag} {it['species_name']}{aura} (Lv.{it['level']}) · {it['map_name']}"
             if kind == "special_trainer":
                 return f"★ {it['name']} ({it['class_name']}) · {it['map_name']}"
             if kind == "trainer":
@@ -455,7 +453,9 @@ class MapTrainersBossesView(QWidget):
             """
         ).fetchall():
             mg, mn, reg = row[0], row[1], row[3]
-            if reg != "Hoenn" and (mg, mn) not in HOENN_INCLUDED_MAPS:
+            if mg > MAX_HOENN_MAP_GROUP:
+                continue
+            if reg != "Hoenn" and mg != 24:
                 continue
             self.maps_by_id[(mg, mn)] = {
                 "map_group": mg,

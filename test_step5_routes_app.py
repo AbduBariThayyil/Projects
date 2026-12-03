@@ -22,17 +22,22 @@ def test_step5_plans_and_routes_workspace():
     assert rv.plan_mode == "legendaries"
     assert rv.plan_model.rowCount() == 8
 
-    # Sweep 1 includes wild Lunatone Moonlight / Jigglypuff Sing shortcuts + Safe PC Psychic picks
-    assert "Lunatone" in rv.prep_body_lbl.text()
-    assert "Sing" in rv.prep_body_lbl.text()
-    assert "Safe PC Box Matches" in rv.prep_body_lbl.text()
+    # Sweep 1 locks in an exact 5-mon squad with Slot 6 empty (no vague "e.g." / "+more" options)
+    body1 = rv.prep_body_lbl.text()
+    assert "Slot 1:" in body1 and "Slot 5:" in body1
+    assert "Slot 6:  LEAVE EMPTY" in body1
+    assert "e.g." not in body1
+    assert "more)" not in body1
+    assert "Lunatone" in body1
+    assert "Sing" in body1
 
-    # Sweep 2 covers Hoenn Poipole, Loyal Three, Ogerpon, Pecharunt with Shaymin/Tapu Bulu re-catch note
+    # Sweep 2 locks in concrete slots including Altering Cave re-catches (Shaymin / Tapu Bulu)
     rv.plan_list.setCurrentIndex(rv.plan_model.index(1, 0))
     app.processEvents()
+    body2 = rv.prep_body_lbl.text()
     assert "Poipole" in rv.plan_sub_lbl.text() or "Pecharunt" in rv.plan_sub_lbl.text()
-    assert "Altering Cave" in rv.prep_body_lbl.text()
-    assert "Oddish" in rv.prep_body_lbl.text() or "Toxic" in rv.prep_body_lbl.text()
+    assert "ALTERING CAVE" in body2
+    assert "Oddish" in body2 or "Toxic" in body2
 
     # Switch to Phase 2: Wild Dex Cleanup Routes
     rv.set_plan_mode("pokedex")
@@ -40,6 +45,7 @@ def test_step5_plans_and_routes_workspace():
     assert rv.plan_model.rowCount() >= 20
     top_route = rv.plan_model.item_at(0)
     assert top_route["missing_count"] > 0
+    assert "Catch " in rv.prep_body_lbl.text()
 
     win.close()
     app.processEvents()
