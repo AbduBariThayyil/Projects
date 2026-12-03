@@ -7,11 +7,13 @@ Workspace modules:
   3. 1-to-1 World Map, All Trainers & Boss Pokémon (Step 4)
 """
 
+import os
 import sqlite3
 import sys
 from typing import Optional
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QApplication,
     QFrame,
@@ -66,7 +68,10 @@ class QuetzalCompanionApp(QMainWindow):
         self.db_path = db_path
         self.snapshot = SaveSnapshot()
 
-        self.setWindowTitle("Pokémon Quetzal Companion")
+        self.setWindowTitle("Pokedex")
+        icon_path = "/home/vibecoder/Projects/assets/quetzal_icon.png"
+        if os.path.exists(icon_path):
+            self.setWindowIcon(QIcon(icon_path))
         self.resize(1340, 860)
         self.setMinimumSize(1020, 680)
 
@@ -90,7 +95,7 @@ class QuetzalCompanionApp(QMainWindow):
         h_layout.setContentsMargins(16, 8, 16, 8)
         h_layout.setSpacing(12)
 
-        brand = QLabel("Quetzal Companion")
+        brand = QLabel("Pokedex")
         brand.setStyleSheet("font-size: 17px; font-weight: 800; color: #f8fafc;")
         h_layout.addWidget(brand)
 

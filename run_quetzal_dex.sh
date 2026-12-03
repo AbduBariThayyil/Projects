@@ -1,4 +1,4 @@
 #!/usr/bin/env bash
-# Quick launcher for Pokémon Quetzal Master Pokédex & Encounter Explorer
-cd /home/vibecoder/Projects
-python3 quetzal_dex_gui.py "$@" > /dev/null 2>&1 &
+# Launcher for Pokedex (Pokémon Quetzal Companion)
+cd /home/vibecoder/Projects || exit 1
+nohup python3 quetzal_companion.py "$@" > /dev/null 2>&1 &
