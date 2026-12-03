@@ -665,6 +665,10 @@ def get_form_badge(species_id: int, national_dex_num: int, base_species_id: int,
     if 1435 <= species_id <= 1468:
         return "G-Max"
 
+    # Extended Z-A / DLC Mega Forms
+    if 1500 <= species_id <= 1519:
+        return "Mega"
+
     # Generic fallback based on typing
     t_clean = type1 if (type1 == type2 or not type2 or type2 == "None") else f"{type1}/{type2}"
     return f"[{t_clean}]"
@@ -2971,6 +2975,7 @@ class QuetzalMasterApp(QMainWindow):
         self.nat_to_sps = {}
         self.nat_base_species = {}
         self.nat_dex_to_forms = {}
+        self.total_pokemon_count = len(rows) or 1528
 
         for pid, nat, name, t1, t2 in rows:
             nat = nat if nat is not None else pid
@@ -3064,7 +3069,8 @@ class QuetzalMasterApp(QMainWindow):
         save_col.setSpacing(2)
         save_col.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
 
-        self.save_status_lbl = QLabel(f"💾 Player: NIG • Caught: {len(self.caught_species)} / 1,499 ({len(self.caught_species)/1499*100:.1f}%)")
+        self.save_status_lbl = QLabel("")
+        self.update_stats_header()
         save_col.addWidget(self.save_status_lbl, alignment=Qt.AlignRight)
 
         self.live_watcher_badge = QLabel("🟢 Live Save Sync Active (Auto-Refreshes On In-Game Save)")
@@ -4507,11 +4513,7 @@ class QuetzalMasterApp(QMainWindow):
             self.inspector_drawer.set_caught_state(is_caught)
 
         # Update summary badge
-        pct = (len(self.caught_species) / 1499 * 100) if 1499 > 0 else 0
-        if is_retro():
-            self.save_status_lbl.setText(f"💾 SAVE: NIG | POKéDEX: {len(self.caught_species)}/1,499 ({pct:.1f}%)")
-        else:
-            self.save_status_lbl.setText(f"💾 Player: NIG • Caught: {len(self.caught_species)} / 1,499 ({pct:.1f}%)")
+        self.update_stats_header()
 
         # Update route stats
         self.update_route_completion_badge()
@@ -5304,11 +5306,7 @@ class QuetzalMasterApp(QMainWindow):
 
         self.update_pokedex_caught_btn(not is_c)
         self.refresh_pokedex_list_tags()
-        pct = (len(self.caught_species) / 1499 * 100) if 1499 > 0 else 0
-        if is_retro():
-            self.save_status_lbl.setText(f"💾 SAVE: NIG | POKéDEX: {len(self.caught_species)}/1,499 ({pct:.1f}%)")
-        else:
-            self.save_status_lbl.setText(f"💾 Player: NIG • Caught: {len(self.caught_species)} / 1,499 ({pct:.1f}%)")
+        self.update_stats_header()
 
     def update_pokedex_caught_btn(self, is_caught: bool):
         if is_retro():
@@ -5678,19 +5676,25 @@ class QuetzalMasterApp(QMainWindow):
     def update_stats_header(self):
         if not hasattr(self, 'save_status_lbl'):
             return
-        pct = (len(self.caught_species) / 1499 * 100) if 1499 > 0 else 0
+        total = getattr(self, "total_pokemon_count", 1528) or 1528
+        pct = (len(self.caught_species) / total * 100) if total > 0 else 0
         if is_retro():
-            self.save_status_lbl.setText(f"💾 SAVE: NIG | POKéDEX: {len(self.caught_species)}/1,499 ({pct:.1f}%)")
+            self.save_status_lbl.setText(f"💾 SAVE: NIG | POKéDEX: {len(self.caught_species)}/{total:,} ({pct:.1f}%)")
         else:
-            self.save_status_lbl.setText(f"💾 Player: NIG • Caught: {len(self.caught_species)} / 1,499 ({pct:.1f}%)")
+            self.save_status_lbl.setText(f"💾 Player: NIG • Caught: {len(self.caught_species)} / {total:,} ({pct:.1f}%)")
 
     def populate_legendaries_cards(self):
         self.cur.execute("""
             SELECT l.name, l.generation, l.level, l.location, l.requirements, l.synergy, l.notes,
-                    MIN(p.id), p.type1, p.type2, p.hp, p.atk, p.def, p.spa, p.spd, p.spe, p.bst, p.catch_rate,
-                    p.abilities, p.hidden_ability, p.national_dex_num
+                    COALESCE(l.species_id, MIN(p.id)) AS resolved_id,
+                    p.type1, p.type2, p.hp, p.atk, p.def, p.spa, p.spd, p.spe, p.bst, p.catch_rate,
+                    p.abilities, p.hidden_ability, p.national_dex_num, l.species_ids
             FROM legendaries l
-            LEFT JOIN pokemon p ON LOWER(l.name) = LOWER(p.name)
+            LEFT JOIN pokemon p
+              ON p.id = COALESCE(
+                  l.species_id,
+                  (SELECT p2.id FROM pokemon p2 WHERE LOWER(p2.name) = LOWER(l.name) ORDER BY p2.id ASC LIMIT 1)
+              )
             GROUP BY l.name
             ORDER BY l.name ASC
         """)
@@ -5700,7 +5704,9 @@ class QuetzalMasterApp(QMainWindow):
             name, gen, lvl, loc, req, syn, notes = r[:7]
             sp_id, t1, t2, hp, atk, df, spa, spd, spe, bst, cr, ab, ha = r[7:20]
             sp_id = sp_id if sp_id else 0
-            is_caught = sp_id in self.caught_species if sp_id else False
+            raw_ids = r[21] if len(r) > 21 and r[21] else (str(sp_id) if sp_id else "")
+            id_list = [int(x) for x in raw_ids.split(",") if x.strip().isdigit()]
+            is_caught = bool(id_list) and all(sid in self.caught_species for sid in id_list)
 
             nat_dex = r[20] if len(r) > 20 and r[20] is not None else self.sp_to_nat.get(sp_id, sp_id)
             base_id = self.nat_base_species.get(nat_dex, sp_id)

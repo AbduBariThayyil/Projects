@@ -126,9 +126,11 @@ class QuetzalSaveParser:
                 with open(rom_path, "rb") as f:
                     rom_data = f.read()
                 off = 0x548f24
-                for sp in range(1, 1500):
+                for sp in range(1, 1529):
                     if off + sp * 2 + 2 <= len(rom_data):
                         nat = struct.unpack_from("<H", rom_data, off + sp * 2)[0]
+                        if nat == 0:
+                            continue
                         sp_to_nat[sp] = nat
                         nat_to_sps.setdefault(nat, []).append(sp)
             except Exception:
@@ -417,6 +419,12 @@ class QuetzalSaveParser:
                 seen.add(nat)
         return seen
 
+    def get_held_species_ids(self) -> Set[int]:
+        """Return exact species IDs physically present in Party and PC Boxes."""
+        held = {m["species_id"] for m in self.get_party_pokemon() if m.get("species_id")}
+        held.update(m["species_id"] for m in self.get_box_pokemon() if m.get("species_id"))
+        return held
+
 
 def get_caught_species(save_path: str = DEFAULT_SAVE_PATH) -> Set[int]:
     """Public helper returning set of all caught species IDs."""
@@ -479,7 +487,7 @@ def update_database_user_pokedex(save_path: str = DEFAULT_SAVE_PATH, db_path: st
     cur.execute("SELECT id FROM pokemon")
     db_species = [row[0] for row in cur.fetchall()]
     if not db_species:
-        db_species = list(range(1, 1500))
+        db_species = list(range(1, 1529))
 
     # Also sync caught_pokemon table used by quetzal_dex_gui.py
     cur.execute("""
@@ -501,7 +509,8 @@ def update_database_user_pokedex(save_path: str = DEFAULT_SAVE_PATH, db_path: st
             seen = excluded.seen
         """, (sp_id, c, s))
 
-    # Populate caught_pokemon with all caught species
+    # Refresh caught_pokemon cleanly to drop any stale or out-of-range fallback IDs
+    cur.execute("DELETE FROM caught_pokemon")
     for sp_id in sorted(caught_set):
         cur.execute("SELECT name FROM pokemon WHERE id=?", (sp_id,))
         row = cur.fetchone()
@@ -509,8 +518,6 @@ def update_database_user_pokedex(save_path: str = DEFAULT_SAVE_PATH, db_path: st
         cur.execute("""
         INSERT INTO caught_pokemon (species_id, species_name)
         VALUES (?, ?)
-        ON CONFLICT(species_id) DO UPDATE SET
-            species_name = excluded.species_name
         """, (sp_id, name))
 
     conn.commit()
