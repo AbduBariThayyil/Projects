@@ -558,7 +558,7 @@ class MapTrainersBossesView(QWidget):
         l_lay.addLayout(mode_row)
 
         self.search_input = QLineEdit()
-        self.search_input.setPlaceholderText("Find Trainer, Boss (Mega Rayquaza), or Map...")
+        self.search_input.setPlaceholderText("Find Trainer, Legend/Static, or Map...")
         self.search_input.setClearButtonEnabled(True)
         self.search_input.textChanged.connect(self._rebuild_directory)
         l_lay.addWidget(self.search_input)
@@ -1010,10 +1010,6 @@ class MapTrainersBossesView(QWidget):
             f"Totem / Boss Stat Boosts (+6): {'Yes' if b['totem_boost'] else 'Standard'}",
             f"Catchable: {'NO — Defeat Only (No-Catch Flag Active)' if b['uncatchable'] else 'Yes'}",
         ]
-        if b["kind"].startswith("boss_special_"):
-            notes.append(
-                "\nNote: Overworld Boss / Raid Dens spawn high-tier/Mega bosses (such as Wild Mega Rayquaza) that must be defeated rather than caught."
-            )
         self.insp_details.setText("\n".join(notes))
 
     def _open_selected_species(self) -> None:

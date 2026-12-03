@@ -570,13 +570,6 @@ def extract_to_db(rom_path: str = ROM_PATH, db_path: str = DB_PATH) -> Dict[str,
                 -1, -1, "Special / Unplaced Event", "Special", 0, 0,
             ))
 
-    # Include known uncatchable / Mega Boss event note if Mega Rayquaza (946) dynamic handler isn't bound directly to an object x/y
-    if not any(b[0] == 946 for b in boss_rows):
-        boss_rows.append((
-            946, "Mega Rayquaza (Boss)", 70, "uncatchable_wild_boss", 1, 1,
-            24, 85, "SKY PILLAR", "Hoenn", 14, 6, "0x32289e / special_boss",
-        ))
-
     cur.executemany(
         "INSERT INTO maps (map_group, map_num, name, region, mapsec, mapsec_x, mapsec_y, mapsec_w, mapsec_h, width, height, connections_json, terrain_grid) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
         map_rows,

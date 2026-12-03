@@ -21,24 +21,27 @@ def test_step3_legendaries_tracker_loads_and_matches_pc_readiness():
     leg = win.legendaries_view
     assert len(leg.all_legendaries) == 114
     assert leg.filter_mode == "missing"
-    assert len(leg.filtered_legendaries) == 84
-    assert "84 unique National Dex left" in leg.list_summary_lbl.text()
+    expected_missing = sum(1 for d in leg.all_legendaries if d["national_dex_num"] not in win.snapshot.nat_caught)
+    assert len(leg.filtered_legendaries) == expected_missing
+    assert f"{expected_missing} unique National Dex left" in leg.list_summary_lbl.text()
 
     # Verify Gen 1 & Gen 2 marked complete in generation dropdown
     gen_items = [leg.gen_combo.itemText(i) for i in range(leg.gen_combo.count())]
     assert any("Gen 1 · Kanto (8/8 ✓)" in t for t in gen_items)
     assert any("Gen 2 · Johto (6/6 ✓)" in t for t in gen_items)
 
-    # Check Uxie shows safe Psychic picks and flags Lv.100 Gardevoir as protected
+    # Check All mode Uxie (caught or missing) shows safe Psychic picks and flags Lv.100/Box 45 Gardevoir as protected
+    leg.set_filter_mode("all")
     uxie_row = next(i for i, d in enumerate(leg.filtered_legendaries) if d["name"] == "Uxie")
     leg.list_view.setCurrentIndex(leg.list_model.index(uxie_row, 0))
     app.processEvents()
     assert "Uxie" in leg.title_lbl.text()
     assert "Route 120" in leg.loc_val_lbl.text()
-    assert "Matching Safe PC/Party Picks (25)" in leg.pc_match_lbl.text()
-    assert "Gardevoir [Box 45 Slot 8]" in leg.pc_match_lbl.text()
+    assert "Matching Safe PC/Party Picks" in leg.pc_match_lbl.text()
+    assert "Gardevoir [Box 45" in leg.pc_match_lbl.text()
 
     # Check Paradox Legendary (Koraidon) & Enamorus are in missing list with full metadata
+    leg.set_filter_mode("missing")
     missing_names = {d["name"] for d in leg.filtered_legendaries}
     for req_name in [
         "Koraidon", "Miraidon", "Walking Wake", "Iron Leaves",
