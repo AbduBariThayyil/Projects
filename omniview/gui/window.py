@@ -92,6 +92,8 @@ class OmniViewWindow(Adw.ApplicationWindow):
             on_position_save=save_resume_state,
             on_eof_reached=self._on_player_eof,
             on_mode_change=self._on_player_mode_change,
+            on_cast_cmd=self.playback_mgr.send_cast_command,
+            on_cast_status=self.playback_mgr.get_cast_status,
         )
         self.playback_mgr.set_player_view(self.player_view)
         self.root_stack.add_named(self.player_view, "player")
@@ -341,7 +343,8 @@ class OmniViewWindow(Adw.ApplicationWindow):
         # resume_pos < 0 signals "switch back from Cast to local laptop player"
         if resume_pos < 0:
             local_dev = {"name": "This Device", "id": "local", "ip": "127.0.0.1", "is_local": True}
-            self.playback_mgr.handoff_playback_target(local_dev, 0.0)
+            cast_pos = self.player_view.get_cast_position()
+            self.playback_mgr.handoff_playback_target(local_dev, cast_pos)
             return
 
         cast_dev = self.ensure_cast_device_or_prompt()

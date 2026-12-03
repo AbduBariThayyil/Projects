@@ -26,6 +26,7 @@ import movies_engine
 
 RESUME_FILE = os.path.expanduser("~/.local/state/omniview/resume_state.json")
 LEGACY_RESUME_FILE = os.path.expanduser("~/.local/state/ani-cast/resume_state.json")
+CAST_CTL_FILE = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "omniview_cast_ctl.json")
 LOCAL_HLS = os.path.abspath(os.path.join(LIB_DIR, "hls_streamer.py"))
 HLS_STREAMER_PY = LOCAL_HLS if os.path.exists(LOCAL_HLS) else os.path.expanduser("~/Videos/Anime/hls_streamer.py")
 
@@ -98,6 +99,44 @@ class PlaybackManager:
             return True
         return self.current_process is not None and self.current_process.poll() is None
 
+    def get_cast_control_port(self):
+        if os.path.exists(CAST_CTL_FILE):
+            try:
+                with open(CAST_CTL_FILE, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                return int(data.get("port", 0))
+            except Exception:
+                pass
+        return 0
+
+    def send_cast_command(self, cmd: str, val=None):
+        port = self.get_cast_control_port()
+        if not port:
+            return
+        def _send():
+            try:
+                import urllib.request, urllib.parse
+                url = f"http://127.0.0.1:{port}/control?cmd={urllib.parse.quote(cmd)}"
+                if val is not None:
+                    url += f"&val={urllib.parse.quote(str(val))}"
+                urllib.request.urlopen(url, timeout=1.5).read()
+            except Exception:
+                pass
+        threading.Thread(target=_send, daemon=True).start()
+
+    def get_cast_status(self, callback):
+        port = self.get_cast_control_port()
+        if not port:
+            return
+        def _poll():
+            try:
+                import urllib.request
+                data = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{port}/status", timeout=1.0).read().decode("utf-8"))
+                GLib.idle_add(callback, data)
+            except Exception:
+                pass
+        threading.Thread(target=_poll, daemon=True).start()
+
     def stop_playback(self):
         self._stop_requested = True
         if self.current_proc_type == "embedded" and self.player_view:
@@ -105,12 +144,17 @@ class PlaybackManager:
         if self.current_process and self.current_process.poll() is None:
             try:
                 self.current_process.terminate()
-                self.current_process.wait(timeout=1.5)
+                self.current_process.wait(timeout=1.8)
             except Exception:
                 try:
                     self.current_process.kill()
                 except Exception:
                     pass
+        try:
+            if os.path.exists(CAST_CTL_FILE):
+                os.remove(CAST_CTL_FILE)
+        except Exception:
+            pass
         self.current_process = None
         self.current_proc_type = None
         if self.on_status_change:
@@ -180,9 +224,10 @@ class PlaybackManager:
 
         def _worker():
             try:
-                # 1. Resolve stream across Miruro/AnimePahe + HiAnime
+                season_title = f"{base_anime} Season {season_num}" if season_num > 1 else base_anime
+                # 1. Resolve stream across Miruro/AnimePahe + HiAnime (preserving season title)
                 stream_info = anicast_engine.resolve_stream(
-                    ep_id, mode=mode, preferred_quality=quality, anime_title=base_anime
+                    ep_id, mode=mode, preferred_quality=quality, anime_title=season_title
                 )
                 if not stream_info:
                     if self.on_status_change:
@@ -206,7 +251,7 @@ class PlaybackManager:
                 nxt_ep_obj = self._find_next_ep_obj()
                 if nxt_ep_obj:
                     anicast_engine.prefetch_stream_async(
-                        nxt_ep_obj["id"], mode=mode, preferred_quality=quality, anime_title=base_anime
+                        nxt_ep_obj["id"], mode=mode, preferred_quality=quality, anime_title=season_title
                     )
 
                 # 2. Determine start time
@@ -664,6 +709,7 @@ class PlaybackManager:
     def _play_chromecast(self, master_url, referer, sub_url, title, start_time, target_device, origin=""):
         env = os.environ.copy()
         dev_name = target_device.get("name", "TV")
+        env["OMNIVIEW_GUI"] = "1"
         env["ANI_CAST_DEVICE"] = dev_name
         env["ANI_CAST_QUALITY"] = self.current_quality
         env["OMNIVIEW_QUALITY"] = self.current_quality

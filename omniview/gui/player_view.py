@@ -41,6 +41,8 @@ class NetflixPlayerView(Gtk.Box):
         on_position_save=None,
         on_eof_reached=None,
         on_mode_change=None,
+        on_cast_cmd=None,
+        on_cast_status=None,
     ):
         super().__init__(orientation=Gtk.Orientation.VERTICAL)
         self.add_css_class("player-root")
@@ -55,6 +57,8 @@ class NetflixPlayerView(Gtk.Box):
         self.on_position_save = on_position_save
         self.on_eof_reached = on_eof_reached
         self.on_mode_change = on_mode_change
+        self.on_cast_cmd = on_cast_cmd
+        self.on_cast_status = on_cast_status
 
         self._title = ""
         self._subtitle_text = ""
@@ -70,6 +74,11 @@ class NetflixPlayerView(Gtk.Box):
         self._next_countdown = 0
         self._next_timer_id = 0
         self._hide_timer_id = 0
+        self._cast_poll_id = 0
+        self._cast_seeking = False
+        self._cast_vol_updating = False
+        self._cast_pos = 0.0
+        self._cast_dur = 0.0
         self._last_save_pos = -10.0
         self._popover_open = False
         self._cast_mode = False
@@ -369,33 +378,135 @@ class NetflixPlayerView(Gtk.Box):
         card.add_css_class("card")
         card.add_css_class("hero-card")
         inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
-        inner.set_margin_top(28)
-        inner.set_margin_bottom(28)
-        inner.set_margin_start(36)
-        inner.set_margin_end(36)
-        inner.set_size_request(460, -1)
+        inner.set_margin_top(26)
+        inner.set_margin_bottom(26)
+        inner.set_margin_start(32)
+        inner.set_margin_end(32)
+        inner.set_size_request(540, -1)
 
+        hdr_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
         tv_icon = Gtk.Image.new_from_icon_name("tv-symbolic")
-        tv_icon.set_pixel_size(56)
+        tv_icon.set_pixel_size(40)
         tv_icon.add_css_class("accent")
-        inner.append(tv_icon)
+        hdr_row.append(tv_icon)
 
+        hdr_text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        hdr_text.set_hexpand(True)
         self.cast_header_lbl = Gtk.Label(label="Casting to TV")
-        self.cast_header_lbl.add_css_class("title-2")
-        inner.append(self.cast_header_lbl)
+        self.cast_header_lbl.add_css_class("title-3")
+        self.cast_header_lbl.set_halign(Gtk.Align.START)
+        hdr_text.append(self.cast_header_lbl)
 
         self.cast_title_lbl = Gtk.Label(label="")
         self.cast_title_lbl.add_css_class("heading")
+        self.cast_title_lbl.set_halign(Gtk.Align.START)
         self.cast_title_lbl.set_wrap(True)
-        inner.append(self.cast_title_lbl)
+        hdr_text.append(self.cast_title_lbl)
+        hdr_row.append(hdr_text)
 
-        self.cast_status_lbl = Gtk.Label(label="Streaming via local HLS proxy...")
-        self.cast_status_lbl.add_css_class("dim-label")
-        inner.append(self.cast_status_lbl)
+        self.cast_status_lbl = Gtk.Label(label="Connecting...")
+        self.cast_status_lbl.add_css_class("badge-progress")
+        self.cast_status_lbl.set_valign(Gtk.Align.START)
+        hdr_row.append(self.cast_status_lbl)
+        inner.append(hdr_row)
 
+        # TV Scrub timeline
+        scrub = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        self.cast_pos_lbl = Gtk.Label(label="00:00")
+        self.cast_pos_lbl.add_css_class("player-time-lbl")
+        scrub.append(self.cast_pos_lbl)
+
+        self.cast_seek_adj = Gtk.Adjustment(value=0, lower=0, upper=100, step_increment=10, page_increment=30)
+        self.cast_seek_scale = Gtk.Scale(orientation=Gtk.Orientation.HORIZONTAL, adjustment=self.cast_seek_adj)
+        self.cast_seek_scale.set_hexpand(True)
+        self.cast_seek_scale.set_draw_value(False)
+        self.cast_seek_scale.add_css_class("netflix-slider")
+        self.cast_seek_scale.connect("change-value", self._on_cast_seek_changed)
+        scrub.append(self.cast_seek_scale)
+
+        self.cast_dur_lbl = Gtk.Label(label="00:00")
+        self.cast_dur_lbl.add_css_class("player-time-lbl")
+        scrub.append(self.cast_dur_lbl)
+        inner.append(scrub)
+
+        # TV Transport buttons
+        ctrl = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        ctrl.set_halign(Gtk.Align.CENTER)
+
+        prev_btn = Gtk.Button(icon_name="media-skip-backward-symbolic")
+        prev_btn.add_css_class("osd-circle-btn")
+        prev_btn.set_tooltip_text("Previous Episode")
+        prev_btn.connect("clicked", lambda b: self.on_prev_ep and self.on_prev_ep())
+        ctrl.append(prev_btn)
+
+        b30_btn = Gtk.Button(label="-30s")
+        b30_btn.add_css_class("osd-pill-btn")
+        b30_btn.connect("clicked", lambda b: self._send_cast("seek_back_30"))
+        ctrl.append(b30_btn)
+
+        b10_btn = Gtk.Button(icon_name="media-seek-backward-symbolic")
+        b10_btn.add_css_class("osd-circle-btn")
+        b10_btn.set_tooltip_text("Back 10s")
+        b10_btn.connect("clicked", lambda b: self._send_cast("seek_back"))
+        ctrl.append(b10_btn)
+
+        self.cast_play_btn = Gtk.Button(icon_name="media-playback-pause-symbolic")
+        self.cast_play_btn.add_css_class("osd-play-btn")
+        self.cast_play_btn.set_tooltip_text("Play / Pause on TV (Space)")
+        self.cast_play_btn.connect("clicked", lambda b: self._send_cast("pause"))
+        ctrl.append(self.cast_play_btn)
+
+        f10_btn = Gtk.Button(icon_name="media-seek-forward-symbolic")
+        f10_btn.add_css_class("osd-circle-btn")
+        f10_btn.set_tooltip_text("Forward 10s")
+        f10_btn.connect("clicked", lambda b: self._send_cast("seek_fwd"))
+        ctrl.append(f10_btn)
+
+        f30_btn = Gtk.Button(label="+30s")
+        f30_btn.add_css_class("osd-pill-btn")
+        f30_btn.connect("clicked", lambda b: self._send_cast("seek_fwd_30"))
+        ctrl.append(f30_btn)
+
+        nxt_btn = Gtk.Button(icon_name="media-skip-forward-symbolic")
+        nxt_btn.add_css_class("osd-circle-btn")
+        nxt_btn.set_tooltip_text("Next Episode")
+        nxt_btn.connect("clicked", lambda b: self.on_next_ep and self.on_next_ep())
+        ctrl.append(nxt_btn)
+        inner.append(ctrl)
+
+        # TV Volume controls
+        vol_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        vol_row.set_halign(Gtk.Align.CENTER)
+
+        self.cast_mute_btn = Gtk.Button(icon_name="audio-volume-high-symbolic")
+        self.cast_mute_btn.add_css_class("osd-circle-btn")
+        self.cast_mute_btn.set_tooltip_text("Mute / Unmute TV (M)")
+        self.cast_mute_btn.connect("clicked", lambda b: self._send_cast("mute"))
+        vol_row.append(self.cast_mute_btn)
+
+        vdn_btn = Gtk.Button(label="-")
+        vdn_btn.add_css_class("osd-circle-btn")
+        vdn_btn.connect("clicked", lambda b: self._send_cast("vol_down"))
+        vol_row.append(vdn_btn)
+
+        self.cast_vol_adj = Gtk.Adjustment(value=50, lower=0, upper=100, step_increment=5, page_increment=10)
+        self.cast_vol_scale = Gtk.Scale(orientation=Gtk.Orientation.HORIZONTAL, adjustment=self.cast_vol_adj)
+        self.cast_vol_scale.set_size_request(180, -1)
+        self.cast_vol_scale.set_draw_value(False)
+        self.cast_vol_scale.add_css_class("netflix-slider")
+        self.cast_vol_scale.connect("change-value", self._on_cast_vol_changed)
+        vol_row.append(self.cast_vol_scale)
+
+        vup_btn = Gtk.Button(label="+")
+        vup_btn.add_css_class("osd-circle-btn")
+        vup_btn.connect("clicked", lambda b: self._send_cast("vol_up"))
+        vol_row.append(vup_btn)
+        inner.append(vol_row)
+
+        # Action footer
         btn_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
         btn_row.set_halign(Gtk.Align.CENTER)
-        btn_row.set_margin_top(8)
+        btn_row.set_margin_top(6)
 
         watch_local_btn = Gtk.Button(label="Switch to Laptop Screen")
         watch_local_btn.add_css_class("suggested-action")
@@ -480,11 +591,84 @@ class NetflixPlayerView(Gtk.Box):
     def show_cast_remote(self, title: str, device_name: str):
         self._cast_mode = True
         self._cast_device_name = device_name
+        self._cast_pos = 0.0
+        self._cast_dur = 0.0
         self.canvas.stop()
         self.cast_header_lbl.set_label(f"Casting to {device_name}")
         self.cast_title_lbl.set_label(title)
-        self.cast_status_lbl.set_label("Playing via local zero-buffer HLS proxy")
+        self.cast_status_lbl.set_label("Connecting...")
+        self.cast_pos_lbl.set_label("00:00")
+        self.cast_dur_lbl.set_label("00:00")
+        self.cast_seek_adj.set_value(0)
         self.mode_stack.set_visible_child_name("cast")
+        self._start_cast_poller()
+        self.grab_focus()
+
+    def get_cast_position(self) -> float:
+        return self._cast_pos
+
+    def _send_cast(self, cmd: str, val=None):
+        if self.on_cast_cmd:
+            self.on_cast_cmd(cmd, val)
+
+    def _on_cast_seek_changed(self, _scale, _scroll_type, val):
+        self._cast_seeking = True
+        self.cast_pos_lbl.set_label(format_seconds(val))
+        self._send_cast("seek_to", round(float(val), 1))
+        GLib.timeout_add(500, self._clear_cast_seeking)
+        return False
+
+    def _clear_cast_seeking(self):
+        self._cast_seeking = False
+        return False
+
+    def _on_cast_vol_changed(self, _scale, _scroll_type, val):
+        v = max(0, min(100, int(round(val))))
+        self._send_cast("set_vol", v)
+        return False
+
+    def _start_cast_poller(self):
+        if self._cast_poll_id:
+            GLib.source_remove(self._cast_poll_id)
+            self._cast_poll_id = 0
+
+        def _tick():
+            if not self._cast_mode:
+                self._cast_poll_id = 0
+                return False
+            if self.on_cast_status:
+                self.on_cast_status(self._on_cast_status_update)
+            return True
+
+        self._cast_poll_id = GLib.timeout_add(800, _tick)
+
+    def _on_cast_status_update(self, st: dict):
+        if not (self._cast_mode and isinstance(st, dict)):
+            return
+        pos = float(st.get("pos") or 0.0)
+        dur = float(st.get("dur") or 0.0)
+        paused = bool(st.get("paused", False))
+        vol = float(st.get("volume") or 0.5)
+        muted = bool(st.get("muted", False))
+        ready = bool(st.get("ready", False))
+
+        self._cast_pos = pos
+        self._cast_dur = dur
+
+        self.cast_status_lbl.set_label("Paused" if paused else ("Playing" if ready else "Connecting..."))
+        self.cast_play_btn.set_icon_name(
+            "media-playback-start-symbolic" if paused else "media-playback-pause-symbolic"
+        )
+        self.cast_mute_btn.set_icon_name(
+            "audio-volume-muted-symbolic" if muted else "audio-volume-high-symbolic"
+        )
+        if dur > 0:
+            self.cast_seek_adj.set_upper(dur)
+            self.cast_dur_lbl.set_label(format_seconds(dur))
+        if not self._cast_seeking:
+            self.cast_seek_adj.set_value(pos)
+            self.cast_pos_lbl.set_label(format_seconds(pos))
+        self.cast_vol_adj.set_value(max(0.0, min(100.0, vol * 100.0)))
 
     def stop_local(self):
         self._cancel_timers()
@@ -795,8 +979,35 @@ class NetflixPlayerView(Gtk.Box):
         if self._next_timer_id:
             GLib.source_remove(self._next_timer_id)
             self._next_timer_id = 0
+        if self._cast_poll_id:
+            GLib.source_remove(self._cast_poll_id)
+            self._cast_poll_id = 0
 
     def _on_key_pressed(self, _ctrl, keyval, _keycode, _state):
+        if self._cast_mode:
+            if keyval in (Gdk.KEY_space, Gdk.KEY_k, Gdk.KEY_K):
+                self._send_cast("pause")
+                return True
+            if keyval in (Gdk.KEY_Left, Gdk.KEY_j, Gdk.KEY_J):
+                self._send_cast("seek_back")
+                return True
+            if keyval in (Gdk.KEY_Right, Gdk.KEY_l, Gdk.KEY_L):
+                self._send_cast("seek_fwd")
+                return True
+            if keyval == Gdk.KEY_Up:
+                self._send_cast("vol_up")
+                return True
+            if keyval == Gdk.KEY_Down:
+                self._send_cast("vol_down")
+                return True
+            if keyval in (Gdk.KEY_m, Gdk.KEY_M):
+                self._send_cast("mute")
+                return True
+            if keyval == Gdk.KEY_Escape:
+                self._handle_back()
+                return True
+            return False
+
         self._show_osd()
         if keyval in (Gdk.KEY_space, Gdk.KEY_k, Gdk.KEY_K):
             self.canvas.toggle_pause()

@@ -606,6 +606,10 @@ class AnimeNetflixView(Gtk.Stack):
             eps = anicast_engine.get_episodes(slug) if slug else []
             seasons = anicast_engine.get_related_seasons(slug, anilist_id=aid)
             _, s_num, _ = anicast_engine.parse_anime_title(playable.get("title", ""))
+            if seasons and aid:
+                matched_s = next((s for s in seasons if s.get("anilist_id") == aid), None)
+                if matched_s:
+                    s_num = matched_s.get("season", s_num)
 
             def _ui():
                 self.current_anime = playable
@@ -879,13 +883,35 @@ class AnimeNetflixView(Gtk.Stack):
             self.current_episodes = eps
             _, s_num, _ = anicast_engine.parse_anime_title(playable.get("title", ""))
             self.current_season_num = s_num
-            GLib.idle_add(self.play_ep, eps[0], force_local)
+
+            # Resume latest watched episode for this anime if one exists
+            target_ep = eps[0]
+            cont = anicast_engine.resolve_continue_target(playable.get("title"))
+            if cont and cont.get("season") == s_num:
+                matched_ep = next(
+                    (e for e in eps if int(float(e["number"])) == int(cont["episode"])),
+                    None,
+                )
+                if matched_ep:
+                    target_ep = matched_ep
+            GLib.idle_add(self.play_ep, target_ep, force_local)
 
         threading.Thread(target=_worker, daemon=True).start()
 
     def _play_first_or_resumed(self, force_local: bool = True):
-        if self.current_episodes:
-            self.play_ep(self.current_episodes[0], force_local=force_local)
+        if not self.current_episodes:
+            return
+        target_ep = self.current_episodes[0]
+        base_title, _, _ = anicast_engine.parse_anime_title(self.current_anime.get("title", ""))
+        cont = anicast_engine.resolve_continue_target(base_title)
+        if cont and cont.get("season") == self.current_season_num:
+            matched_ep = next(
+                (e for e in self.current_episodes if int(float(e["number"])) == int(cont["episode"])),
+                None,
+            )
+            if matched_ep:
+                target_ep = matched_ep
+        self.play_ep(target_ep, force_local=force_local)
 
     def play_ep(self, ep_obj: dict, force_local: bool = True):
         if force_local:
@@ -932,17 +958,24 @@ class AnimeNetflixView(Gtk.Stack):
         self.win.show_toast(f"Resuming {anime_base} E{target_ep}...")
 
         def _worker():
-            res = anicast_engine.search_anime(search_q) or anicast_engine.search_anime(anime_base)
-            if not res:
-                GLib.idle_add(self.win.show_toast, f"Could not find {anime_base}")
+            res = anicast_engine.search_anime(search_q)
+            match = anicast_engine._pick_matching_season_result(res, search_q)
+            if not match and season == 1:
+                res = anicast_engine.search_anime(anime_base)
+                match = anicast_engine._pick_matching_season_result(res, anime_base)
+            if not match:
+                GLib.idle_add(self.win.show_toast, f"Could not find {search_q}")
                 return
-            slug = res[0].get("miruro_id") or res[0].get("slug")
+            slug = match.get("miruro_id") or match.get("slug")
             eps = anicast_engine.get_episodes(slug)
             if not eps:
-                GLib.idle_add(self.win.show_toast, f"Could not load episodes for {anime_base}")
+                GLib.idle_add(self.win.show_toast, f"Could not load episodes for {search_q}")
                 return
-            target_obj = next((e for e in eps if int(float(e["number"])) == target_ep), eps[-1])
-            self.current_anime = res[0]
+            target_obj = next((e for e in eps if int(float(e["number"])) == target_ep), None)
+            if not target_obj:
+                GLib.idle_add(self.win.show_toast, f"{search_q} Episode {target_ep} is not released yet.")
+                return
+            self.current_anime = match
             self.current_episodes = eps
             self.current_season_num = season
             GLib.idle_add(

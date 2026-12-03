@@ -422,13 +422,46 @@ def resolve_stream_hianime(episode_id, mode="sub", preferred_quality="1080p", st
         return None
 
 
+def _pick_matching_season_result(results: list, season_title: str):
+    """Picks a search result matching both the base anime name and the requested season number."""
+    if not results:
+        return None
+    base, req_season, _ = parse_anime_title(season_title or "")
+    base_words = [w for w in re.findall(r"[a-z0-9]+", base.lower()) if len(w) >= 3]
+
+    def _title_matches_base(cand_title: str) -> bool:
+        if not base_words:
+            return True
+        c_low = (cand_title or "").lower()
+        hits = sum(1 for w in base_words if w in c_low)
+        return hits >= max(1, (len(base_words) + 1) // 2)
+
+    matching_base = [r for r in results if _title_matches_base(r.get("title"))]
+    if not matching_base:
+        return None
+
+    if req_season <= 1:
+        for r in matching_base:
+            t_low = (r.get("title") or "").lower()
+            if not re.search(r"(season\s+[2-9]|2nd\s+season|3rd\s+season|\bs[2-9]\b)", t_low):
+                return r
+        return matching_base[0]
+
+    # Season > 1 requested: require explicit matching season indicator
+    pat = re.compile(rf"(season\s+{req_season}\b|\bs{req_season}\b|{req_season}(?:nd|rd|th)\s+season\b)", re.IGNORECASE)
+    for r in matching_base:
+        if pat.search(r.get("title") or ""):
+            return r
+    return None
+
+
 def resolve_stream(episode_id, mode="sub", preferred_quality="1080p", anime_title=None):
     """
     Resolves stream across Miruro (all sub/dub providers including AnimePahe/Bun/Sun/Hop)
-    and HiAnime fallback. Cached for 2 minutes for instant playback.
+    and HiAnime fallback. Strictly respects season boundaries when falling back.
     """
     ep_id_str = str(episode_id)
-    cache_key = f"{ep_id_str}:{mode}:{preferred_quality}"
+    cache_key = f"{ep_id_str}:{mode}:{preferred_quality}:{anime_title or ''}"
     now = time.time()
     with _CACHE_LOCK:
         cached = _STREAM_CACHE.get(cache_key)
@@ -443,11 +476,12 @@ def resolve_stream(episode_id, mode="sub", preferred_quality="1080p", anime_titl
             result = miruro_client.resolve_miruro_stream(
                 mid, ep_num, mode=mode, preferred_quality=preferred_quality
             )
-            # If requested dub isn't on Miruro or Miruro failed, fallback to HiAnime
+            # If requested dub isn't on Miruro or Miruro failed, fallback to HiAnime ONLY if matching season has ep_num
             if (not result or (mode == "dub" and result.get("track_kind") != "dub")) and anime_title:
                 hi_res = search_hianime(anime_title)
-                if hi_res:
-                    hi_eps = get_episodes_hianime(hi_res[0]["slug"])
+                hi_match = _pick_matching_season_result(hi_res, anime_title)
+                if hi_match:
+                    hi_eps = get_episodes_hianime(hi_match["slug"])
                     hi_ep = next((e for e in hi_eps if str(e["number"]) == str(ep_num)), None)
                     if hi_ep:
                         hi_stream = resolve_stream_hianime(
@@ -464,7 +498,6 @@ def resolve_stream(episode_id, mode="sub", preferred_quality="1080p", anime_titl
         if not result and mode == "dub" and anime_title:
             m_res = miruro_client.find_miruro_match(anime_title)
             if m_res:
-                # Try matching ep 1 or extract from cache
                 result = miruro_client.resolve_miruro_stream(
                     m_res["miruro_id"], "1", mode="dub", preferred_quality=preferred_quality
                 )

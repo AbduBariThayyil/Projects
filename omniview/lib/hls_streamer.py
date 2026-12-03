@@ -14,6 +14,7 @@ import urllib.parse
 import http.server
 import socketserver
 import json
+import queue
 import signal
 import atexit
 import bisect
@@ -40,6 +41,7 @@ LEGACY_RESUME_FILE = os.path.join(LEGACY_STATE_DIR, "resume_state.json")
 SESSION_DEVICE_FILE = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "omniview_session_device")
 ACTION_FILE = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "omniview_action")
 LEGACY_ACTION_FILE = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "ani_cast_action")
+CAST_CTL_FILE = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "omniview_cast_ctl.json")
 DEVICES_CACHE_FILE = os.path.join(STATE_DIR, "discovered_devices.json")
 LEGACY_DEVICES_CACHE_FILE = os.path.join(LEGACY_STATE_DIR, "discovered_devices.json")
 
@@ -210,6 +212,18 @@ variant_lock = threading.Lock()
 session = None
 local_ip = "127.0.0.1"
 port = DEFAULT_PORT
+remote_cmd_queue = queue.Queue()
+cast_status_lock = threading.Lock()
+cast_status_snapshot = {
+    "pos": 0.0,
+    "dur": 0.0,
+    "paused": False,
+    "volume": 0.5,
+    "muted": False,
+    "title": "",
+    "device": "",
+    "ready": False,
+}
 
 class KeyboardController:
     """Non-blocking keyboard listener using cbreak mode for laptop-based controls."""
@@ -657,6 +671,33 @@ class HLSProxyHandler(http.server.BaseHTTPRequestHandler):
                         self.send_error(500)
                     except Exception:
                         pass
+            elif self.path == "/status":
+                with cast_status_lock:
+                    payload = json.dumps(cast_status_snapshot).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                if not head_only:
+                    self.wfile.write(payload)
+                    self.wfile.flush()
+            elif self.path.startswith("/control"):
+                parsed = urllib.parse.urlparse(self.path)
+                qs = urllib.parse.parse_qs(parsed.query)
+                cmd = (qs.get("cmd") or [""])[0]
+                val = (qs.get("val") or [""])[0]
+                if cmd:
+                    remote_cmd_queue.put((cmd, val))
+                payload = json.dumps({"ok": bool(cmd), "cmd": cmd}).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                if not head_only:
+                    self.wfile.write(payload)
+                    self.wfile.flush()
             else:
                 try:
                     self.send_error(404)
@@ -1440,6 +1481,12 @@ def main():
     server_thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     server_thread.start()
 
+    try:
+        with open(CAST_CTL_FILE, "w", encoding="utf-8") as cf:
+            json.dump({"port": port, "pid": os.getpid(), "title": TITLE, "device": device_name}, cf)
+    except Exception:
+        pass
+
     has_subs = bool(SUB_FILE and os.path.exists(SUB_FILE) and os.path.getsize(SUB_FILE) > 0)
     video_url = f"http://{local_ip}:{port}/playlist.m3u8"
     sub_url = f"http://{local_ip}:{port}/subtitles.vtt" if has_subs else None
@@ -1556,6 +1603,12 @@ def main():
         except Exception:
             pass
 
+        try:
+            if os.path.exists(CAST_CTL_FILE):
+                os.remove(CAST_CTL_FILE)
+        except Exception:
+            pass
+
         if reason in ["quit", "sigint"]:
             try:
                 if os.path.exists(ACTION_FILE):
@@ -1572,6 +1625,11 @@ def main():
                     os.remove(SESSION_DEVICE_FILE)
             except Exception:
                 pass
+            try:
+                if os.path.exists(CAST_CTL_FILE):
+                    os.remove(CAST_CTL_FILE)
+            except Exception:
+                pass
 
             if last_known_position > 0:
                 save_resume_state(TITLE, last_known_position, duration, finished=False)
@@ -1580,12 +1638,13 @@ def main():
             sys.stdout.write(f"\r\033[K\033[1;33m[*] Playback stopped at {mins:02d}:{secs:02d} (progress saved).\033[0m\n")
             sys.stdout.flush()
 
-            parent_pid = os.getppid()
-            if parent_pid > 1:
-                try:
-                    os.kill(parent_pid, signal.SIGTERM)
-                except Exception:
-                    pass
+            if os.environ.get("OMNIVIEW_GUI") != "1":
+                parent_pid = os.getppid()
+                if parent_pid > 1:
+                    try:
+                        os.kill(parent_pid, signal.SIGTERM)
+                    except Exception:
+                        pass
 
             sys.exit(130)
 
@@ -1626,8 +1685,13 @@ def main():
     try:
         while not is_finished:
             try:
-                # 1. Read keyboard command without blocking
-                cmd = kbd.read_command(timeout=0.25)
+                # 1. Read GUI HTTP remote command or terminal keyboard command
+                cmd = None
+                cmd_val = ""
+                try:
+                    cmd, cmd_val = remote_cmd_queue.get_nowait()
+                except queue.Empty:
+                    cmd = kbd.read_command(timeout=0.25)
 
                 if cmd == "quit":
                     handle_exit("quit")
@@ -1730,6 +1794,32 @@ def main():
                             segment_buffer.seek(seg_idx)
                         status_message = f"\033[1;36m⏪ -60s ({format_time(target_seek)})\033[0m"
                         status_msg_expires = time.time() + 2.0
+                    except Exception:
+                        pass
+
+                elif cmd == "seek_to" and cmd_val:
+                    try:
+                        target_seek = max(0.0, float(cmd_val))
+                        if duration > 0:
+                            target_seek = min(duration, target_seek)
+                        mc.seek(target_seek)
+                        last_known_position = target_seek
+                        if segment_buffer:
+                            seg_idx = find_segment_index(seg_start_times, target_seek)
+                            segment_buffer.seek(seg_idx)
+                    except Exception:
+                        pass
+
+                elif cmd == "set_vol" and cmd_val:
+                    try:
+                        new_vol = float(cmd_val)
+                        if new_vol > 1.0:
+                            new_vol /= 100.0
+                        new_vol = max(0.0, min(1.0, new_vol))
+                        if hasattr(cast, "set_volume"):
+                            cast.set_volume(new_vol)
+                        current_vol = new_vol
+                        is_muted = False
                     except Exception:
                         pass
 
@@ -1854,6 +1944,18 @@ def main():
                             else:
                                 # None or INTERRUPTED: transient buffering or segment loading, do not interrupt
                                 idle_counter = 0
+
+                with cast_status_lock:
+                    cast_status_snapshot.update({
+                        "pos": float(last_known_position or 0.0),
+                        "dur": float(duration or 0.0),
+                        "paused": bool(is_paused),
+                        "volume": float(current_vol),
+                        "muted": bool(is_muted),
+                        "title": TITLE,
+                        "device": device_name,
+                        "ready": True,
+                    })
 
                 # Periodic save of resume position every 10 seconds
                 if time.time() - last_save_time >= 10.0:
