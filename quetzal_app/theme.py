@@ -1,0 +1,214 @@
+"""Shared modern dark theme, type colors, form labeling, and sprite utilities."""
+
+import os
+from typing import Dict, Optional
+
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QPixmap
+
+PROJECT_DIR = "/home/vibecoder/Projects"
+DB_PATH = os.path.join(PROJECT_DIR, "quetzal_database.db")
+DEFAULT_SAV_PATH = "/home/vibecoder/Games/Console Games/GBA/Moemon Quetzal.sav"
+DEFAULT_ROM_PATH = "/home/vibecoder/Games/Console Games/GBA/Moemon Quetzal.gba"
+ASSETS_SPRITES_DIR = os.path.join(PROJECT_DIR, "assets", "sprites")
+
+TYPE_COLORS: Dict[str, str] = {
+    "Normal": "#94a3b8",
+    "Fire": "#ef4444",
+    "Water": "#3b82f6",
+    "Grass": "#22c55e",
+    "Electric": "#eab308",
+    "Ice": "#06b6d4",
+    "Fighting": "#dc2626",
+    "Poison": "#a855f7",
+    "Ground": "#d97706",
+    "Flying": "#818cf8",
+    "Psychic": "#ec4899",
+    "Bug": "#84cc16",
+    "Rock": "#a16207",
+    "Ghost": "#6366f1",
+    "Dragon": "#4f46e5",
+    "Dark": "#475569",
+    "Steel": "#64748b",
+    "Fairy": "#f472b6",
+    "Stellar": "#14b8a6",
+}
+
+_SPRITE_CACHE: Dict[tuple, Optional[QPixmap]] = {}
+
+APP_STYLESHEET = """
+QMainWindow, QWidget {
+    background-color: #0f172a;
+    color: #e2e8f0;
+    font-family: 'Inter', 'Noto Sans', 'Segoe UI', sans-serif;
+    font-size: 13px;
+}
+QFrame#PanelCard {
+    background-color: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+}
+QFrame#PanelCard QLabel {
+    background-color: transparent;
+}
+QFrame#HeaderBar {
+    background-color: #111827;
+    border-bottom: 1px solid #1f2937;
+}
+QFrame#HeaderBar QLabel {
+    background-color: transparent;
+}
+QLineEdit, QComboBox {
+    background-color: #0b1220;
+    color: #f8fafc;
+    border: 1px solid #334155;
+    border-radius: 6px;
+    padding: 6px 10px;
+}
+QLineEdit:focus, QComboBox:focus {
+    border: 1px solid #38bdf8;
+}
+QComboBox::drop-down {
+    border: none;
+    width: 20px;
+}
+QPushButton {
+    background-color: #1e293b;
+    color: #cbd5e1;
+    border: 1px solid #334155;
+    border-radius: 6px;
+    padding: 6px 12px;
+    font-weight: 600;
+}
+QPushButton:hover {
+    background-color: #293548;
+    border-color: #475569;
+    color: #f8fafc;
+}
+QPushButton:checked {
+    background-color: #0284c7;
+    border-color: #38bdf8;
+    color: #ffffff;
+}
+QListView {
+    background-color: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    outline: none;
+}
+QListView::item {
+    padding: 6px 8px;
+    border-bottom: 1px solid #1e293b;
+}
+QListView::item:selected {
+    background-color: #1d4ed8;
+    color: #ffffff;
+}
+QListView::item:hover:!selected {
+    background-color: #172554;
+}
+QTableWidget {
+    background-color: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    gridline-color: #1e293b;
+    selection-background-color: #1d4ed8;
+}
+QHeaderView::section {
+    background-color: #1e293b;
+    color: #94a3b8;
+    border: none;
+    border-bottom: 1px solid #334155;
+    padding: 6px 8px;
+    font-weight: 600;
+    font-size: 12px;
+}
+QScrollBar:vertical {
+    background: #0b1220;
+    width: 10px;
+    border-radius: 5px;
+}
+QScrollBar::handle:vertical {
+    background: #334155;
+    border-radius: 5px;
+    min-height: 24px;
+}
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
+    height: 0px;
+}
+"""
+
+
+def get_form_label(
+    species_id: int,
+    nat_dex: int,
+    base_species_id: int,
+    type1: str = "",
+    type2: str = "",
+) -> str:
+    """Classify form variants cleanly for UI badges."""
+    if species_id == base_species_id:
+        return "Standard"
+    if 899 <= species_id <= 948:
+        if species_id in (900, 912):
+            return "Mega X"
+        if species_id in (901, 913):
+            return "Mega Y"
+        if species_id in (939, 940):
+            return "Primal"
+        return "Mega"
+    if 949 <= species_id <= 966:
+        return "Alolan"
+    if 967 <= species_id <= 985:
+        return "Galarian"
+    if 986 <= species_id <= 999:
+        return f"Cap {species_id - 985}"
+    if 1028 <= species_id <= 1030:
+        return {1028: "Sunny", 1029: "Rainy", 1030: "Snowy"}.get(species_id, "Form")
+    if 1031 <= species_id <= 1033:
+        return {1031: "Attack", 1032: "Defense", 1033: "Speed"}.get(species_id, "Form")
+    if 1041 <= species_id <= 1045:
+        return {1041: "Heat", 1042: "Wash", 1043: "Frost", 1044: "Fan", 1045: "Mow"}.get(species_id, "Rotom")
+    if species_id == 1046:
+        return "Origin"
+    if species_id == 1047:
+        return "Sky"
+    if 1065 <= species_id <= 1067:
+        return "Therian"
+    if species_id == 1077:
+        return "Black"
+    if species_id == 1078:
+        return "White"
+    if 1223 <= species_id <= 1239:
+        return "Hisuian"
+    if 1363 <= species_id <= 1369:
+        return "Paldean"
+    if 1435 <= species_id <= 1468:
+        return "G-Max"
+    if 1500 <= species_id <= 1519:
+        return "Mega"
+    clean_t = type1 if (not type2 or type2 == type1 or type2 == "None") else f"{type1}/{type2}"
+    return clean_t or f"Form #{species_id}"
+
+
+def get_sprite_pixmap(species_id: int, nat_dex: int = 0, size: int = 72) -> Optional[QPixmap]:
+    """Load scaled sprite PNG from assets/sprites with NatDex fallback."""
+    key = (species_id, nat_dex, size)
+    if key in _SPRITE_CACHE:
+        return _SPRITE_CACHE[key]
+
+    candidates = [species_id]
+    if nat_dex and nat_dex != species_id:
+        candidates.append(nat_dex)
+
+    pixmap: Optional[QPixmap] = None
+    for cid in candidates:
+        path = os.path.join(ASSETS_SPRITES_DIR, f"{cid}.png")
+        if os.path.exists(path):
+            raw = QPixmap(path)
+            if not raw.isNull():
+                pixmap = raw.scaled(size, size, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+                break
+
+    _SPRITE_CACHE[key] = pixmap
+    return pixmap

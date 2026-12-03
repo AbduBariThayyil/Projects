@@ -1,0 +1,768 @@
+"""Modern Pokédex completion tracker workspace designed for finishing the 1,034-entry National Dex."""
+
+import sqlite3
+from typing import Any, Dict, List, Optional, Set, Tuple
+
+from PySide6.QtCore import (
+    QAbstractListModel,
+    QModelIndex,
+    Qt,
+    Signal,
+)
+from PySide6.QtGui import QColor
+from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QComboBox,
+    QFrame,
+    QGridLayout,
+    QHBoxLayout,
+    QHeaderView,
+    QLabel,
+    QLineEdit,
+    QListView,
+    QProgressBar,
+    QPushButton,
+    QScrollArea,
+    QSplitter,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
+
+from .save_sync import SaveSnapshot
+from .theme import DB_PATH, TYPE_COLORS, get_form_label, get_sprite_pixmap
+
+GEN_RANGES: List[Tuple[str, Optional[Tuple[int, int]]]] = [
+    ("All Generations", None),
+    ("Gen 1 · Kanto (#1–151)", (1, 151)),
+    ("Gen 2 · Johto (#152–251)", (152, 251)),
+    ("Gen 3 · Hoenn (#252–386)", (252, 386)),
+    ("Gen 4 · Sinnoh (#387–493)", (387, 493)),
+    ("Gen 5 · Unova (#494–649)", (494, 649)),
+    ("Gen 6 · Kalos (#650–721)", (650, 721)),
+    ("Gen 7 · Alola (#722–809)", (722, 809)),
+    ("Gen 8 · Galar/Hisui (#810–905)", (810, 905)),
+    ("Gen 9 · Paldea (#906–1025)", (906, 1025)),
+    ("Gen 10 · Winds/Waves (#1026–1034)", (1026, 1034)),
+]
+
+
+class NatDexListModel(QAbstractListModel):
+    """Lightweight virtualized list model for instant 1,034-species filtering."""
+
+    def __init__(self, parent: Optional[QWidget] = None):
+        super().__init__(parent)
+        self._entries: List[Dict[str, Any]] = []
+        self._nat_caught: Set[int] = set()
+        self._nat_seen: Set[int] = set()
+        self._held_locs: Dict[int, List[str]] = {}
+        self._nat_forms: Dict[int, List[Dict[str, Any]]] = {}
+
+    def set_data(
+        self,
+        entries: List[Dict[str, Any]],
+        nat_caught: Set[int],
+        nat_seen: Set[int],
+        held_locs: Dict[int, List[str]],
+        nat_forms: Dict[int, List[Dict[str, Any]]],
+    ) -> None:
+        self.beginResetModel()
+        self._entries = entries
+        self._nat_caught = nat_caught
+        self._nat_seen = nat_seen
+        self._held_locs = held_locs
+        self._nat_forms = nat_forms
+        self.endResetModel()
+
+    def entry_at(self, row: int) -> Optional[Dict[str, Any]]:
+        if 0 <= row < len(self._entries):
+            return self._entries[row]
+        return None
+
+    def rowCount(self, parent: QModelIndex = QModelIndex()) -> int:
+        if parent.isValid():
+            return 0
+        return len(self._entries)
+
+    def data(self, index: QModelIndex, role: int = Qt.DisplayRole) -> Any:
+        if not index.isValid():
+            return None
+        entry = self._entries[index.row()]
+        nat = entry["national_dex_num"]
+        caught = nat in self._nat_caught
+        seen = nat in self._nat_seen
+
+        if role == Qt.DisplayRole:
+            icon = "●" if caught else ("◐" if seen else "○")
+            types = entry["type1"] if entry["type2"] == entry["type1"] else f"{entry['type1']}/{entry['type2']}"
+            forms = self._nat_forms.get(nat, [])
+            held_any = any(f["id"] in self._held_locs for f in forms)
+            pc_tag = " · PC" if held_any else ""
+            return f"{icon} #{nat:04d}  {entry['name']}  ({types}){pc_tag}"
+
+        if role == Qt.ForegroundRole:
+            if caught:
+                return QColor("#34d399")
+            if seen:
+                return QColor("#7dd3fc")
+            return QColor("#cbd5e1")
+
+        return None
+
+
+class PokedexTrackerView(QWidget):
+    """Two-pane modern Pokédex completion view focused on obtaining missing species."""
+
+    manual_catch_changed = Signal(int, bool)
+
+    def __init__(self, db_path: str = DB_PATH, parent: Optional[QWidget] = None):
+        super().__init__(parent)
+        self.db_path = db_path
+        self.snapshot = SaveSnapshot()
+
+        self.all_nat_entries: List[Dict[str, Any]] = []
+        self.by_species_id: Dict[int, Dict[str, Any]] = {}
+        self.by_nat_base: Dict[int, Dict[str, Any]] = {}
+        self.nat_to_forms: Dict[int, List[Dict[str, Any]]] = {}
+        self.wild_nat_set: Set[int] = set()
+        self.filtered_entries: List[Dict[str, Any]] = []
+
+        self.filter_mode = "missing"
+        self.current_nat: int = 1
+        self.current_species_id: int = 1
+
+        self._load_catalog()
+        self._build_ui()
+        self.apply_filters()
+
+    def _load_catalog(self) -> None:
+        conn = sqlite3.connect(self.db_path, timeout=10.0)
+        cur = conn.cursor()
+
+        rows = cur.execute(
+            """
+            SELECT id, name, hp, atk, def, spa, spd, spe, bst,
+                   type1, type2, catch_rate, hidden_ability, abilities, national_dex_num
+            FROM pokemon
+            WHERE national_dex_num > 0
+            ORDER BY national_dex_num ASC, id ASC
+            """
+        ).fetchall()
+
+        wild_rows = cur.execute(
+            """
+            SELECT DISTINCT p.national_dex_num
+            FROM encounters e
+            JOIN pokemon p ON e.species_id = p.id
+            WHERE p.national_dex_num > 0
+            """
+        ).fetchall()
+        self.wild_nat_set = {r[0] for r in wild_rows}
+        conn.close()
+
+        self.by_species_id.clear()
+        self.by_nat_base.clear()
+        self.nat_to_forms.clear()
+
+        for r in rows:
+            sp_id = r[0]
+            nat = r[14]
+            mon = {
+                "id": sp_id,
+                "name": r[1],
+                "hp": r[2],
+                "atk": r[3],
+                "def": r[4],
+                "spa": r[5],
+                "spd": r[6],
+                "spe": r[7],
+                "bst": r[8],
+                "type1": r[9] or "Normal",
+                "type2": r[10] or r[9] or "Normal",
+                "catch_rate": r[11] or 0,
+                "hidden_ability": r[12] or "None",
+                "abilities": r[13] or "None",
+                "national_dex_num": nat,
+            }
+            self.by_species_id[sp_id] = mon
+            if nat not in self.by_nat_base:
+                self.by_nat_base[nat] = mon
+
+            base_id = self.by_nat_base[nat]["id"]
+            mon["form_label"] = get_form_label(sp_id, nat, base_id, mon["type1"], mon["type2"])
+            self.nat_to_forms.setdefault(nat, []).append(mon)
+
+        self.all_nat_entries = [self.by_nat_base[n] for n in sorted(self.by_nat_base)]
+
+    def _build_ui(self) -> None:
+        root = QHBoxLayout(self)
+        root.setContentsMargins(12, 12, 12, 12)
+        root.setSpacing(12)
+
+        splitter = QSplitter(Qt.Horizontal)
+        splitter.setHandleWidth(6)
+        root.addWidget(splitter)
+
+        # ---- Left pane: Filters + Virtualized NatDex List ----
+        left_panel = QFrame()
+        left_panel.setObjectName("PanelCard")
+        left_panel.setMinimumWidth(330)
+        left_panel.setMaximumWidth(440)
+        left_layout = QVBoxLayout(left_panel)
+        left_layout.setContentsMargins(12, 12, 12, 12)
+        left_layout.setSpacing(8)
+
+        self.search_input = QLineEdit()
+        self.search_input.setPlaceholderText("Search #Dex, Name, or Type...")
+        self.search_input.setClearButtonEnabled(True)
+        self.search_input.textChanged.connect(self.apply_filters)
+        left_layout.addWidget(self.search_input)
+
+        self.gen_combo = QComboBox()
+        for label, _rng in GEN_RANGES:
+            self.gen_combo.addItem(label)
+        self.gen_combo.currentIndexChanged.connect(self.apply_filters)
+        left_layout.addWidget(self.gen_combo)
+
+        btn_grid = QGridLayout()
+        btn_grid.setSpacing(6)
+        self.mode_buttons: Dict[str, QPushButton] = {}
+        for idx, (key, label) in enumerate([
+            ("missing", "Missing"),
+            ("caught", "Caught"),
+            ("wild", "Wild Only"),
+            ("all", "All"),
+        ]):
+            btn = QPushButton(label)
+            btn.setCheckable(True)
+            btn.setChecked(key == self.filter_mode)
+            btn.clicked.connect(lambda _c, k=key: self.set_filter_mode(k))
+            self.mode_buttons[key] = btn
+            btn_grid.addWidget(btn, idx // 2, idx % 2)
+        left_layout.addLayout(btn_grid)
+
+        self.list_summary_lbl = QLabel("0 entries shown")
+        self.list_summary_lbl.setStyleSheet("color: #94a3b8; font-size: 12px;")
+        left_layout.addWidget(self.list_summary_lbl)
+
+        self.list_model = NatDexListModel(self)
+        self.list_view = QListView()
+        self.list_view.setModel(self.list_model)
+        self.list_view.selectionModel().currentChanged.connect(self._on_row_selected)
+        left_layout.addWidget(self.list_view, 1)
+
+        splitter.addWidget(left_panel)
+
+        # ---- Right pane: Actionable Obtainability & Details ----
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+
+        right_container = QWidget()
+        right_layout = QVBoxLayout(right_container)
+        right_layout.setContentsMargins(0, 0, 4, 0)
+        right_layout.setSpacing(12)
+
+        # Header card
+        header_card = QFrame()
+        header_card.setObjectName("PanelCard")
+        hdr_v = QVBoxLayout(header_card)
+        hdr_v.setContentsMargins(16, 14, 16, 14)
+        hdr_v.setSpacing(10)
+
+        top_row = QHBoxLayout()
+        top_row.setSpacing(14)
+
+        self.sprite_lbl = QLabel()
+        self.sprite_lbl.setFixedSize(84, 84)
+        self.sprite_lbl.setAlignment(Qt.AlignCenter)
+        self.sprite_lbl.setStyleSheet(
+            "background-color: #0b1220; border: 1px solid #334155; border-radius: 10px;"
+        )
+        top_row.addWidget(self.sprite_lbl)
+
+        title_col = QVBoxLayout()
+        title_col.setSpacing(6)
+
+        self.mon_title_lbl = QLabel("#0001 Bulbasaur")
+        self.mon_title_lbl.setStyleSheet("font-size: 20px; font-weight: 700; color: #f8fafc;")
+        title_col.addWidget(self.mon_title_lbl)
+
+        pills_row = QHBoxLayout()
+        pills_row.setSpacing(6)
+        self.type1_lbl = QLabel("Grass")
+        self.type2_lbl = QLabel("Poison")
+        self.status_pill = QLabel("MISSING")
+        pills_row.addWidget(self.type1_lbl)
+        pills_row.addWidget(self.type2_lbl)
+        pills_row.addWidget(self.status_pill)
+        pills_row.addStretch()
+        title_col.addLayout(pills_row)
+
+        self.storage_lbl = QLabel("Storage: Checking save...")
+        self.storage_lbl.setStyleSheet("color: #94a3b8; font-size: 12px;")
+        self.storage_lbl.setWordWrap(True)
+        title_col.addWidget(self.storage_lbl)
+
+        top_row.addLayout(title_col, 1)
+
+        self.toggle_caught_btn = QPushButton("Mark Caught")
+        self.toggle_caught_btn.setFixedHeight(34)
+        self.toggle_caught_btn.clicked.connect(self._toggle_manual_catch)
+        top_row.addWidget(self.toggle_caught_btn, alignment=Qt.AlignTop)
+
+        hdr_v.addLayout(top_row)
+
+        self.forms_bar = QWidget()
+        self.forms_bar.setStyleSheet("background: transparent;")
+        self.forms_layout = QHBoxLayout(self.forms_bar)
+        self.forms_layout.setContentsMargins(0, 2, 0, 0)
+        self.forms_layout.setSpacing(6)
+        hdr_v.addWidget(self.forms_bar)
+
+        right_layout.addWidget(header_card)
+
+        # How to Obtain card (Encounters + Evolutions)
+        obtain_card = QFrame()
+        obtain_card.setObjectName("PanelCard")
+        obt_layout = QVBoxLayout(obtain_card)
+        obt_layout.setContentsMargins(16, 14, 16, 14)
+        obt_layout.setSpacing(10)
+
+        obt_title = QLabel("How To Obtain & Evolution Chain")
+        obt_title.setStyleSheet("font-size: 15px; font-weight: 700; color: #38bdf8;")
+        obt_layout.addWidget(obt_title)
+
+        self.evo_container = QWidget()
+        self.evo_container.setStyleSheet("background: transparent;")
+        self.evo_layout = QHBoxLayout(self.evo_container)
+        self.evo_layout.setContentsMargins(0, 0, 0, 0)
+        self.evo_layout.setSpacing(8)
+        obt_layout.addWidget(self.evo_container)
+
+        self.enc_empty_lbl = QLabel("No wild encounters in database.")
+        self.enc_empty_lbl.setStyleSheet("color: #f59e0b; font-size: 12px; padding: 4px 0;")
+        obt_layout.addWidget(self.enc_empty_lbl)
+
+        self.enc_table = QTableWidget(0, 5)
+        self.enc_table.setHorizontalHeaderLabels(["Region", "Location", "Method", "Level", "Chance"])
+        self.enc_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
+        self.enc_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
+        self.enc_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeToContents)
+        self.enc_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeToContents)
+        self.enc_table.horizontalHeader().setSectionResizeMode(4, QHeaderView.ResizeToContents)
+        self.enc_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.enc_table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.enc_table.verticalHeader().setVisible(False)
+        self.enc_table.setMinimumHeight(150)
+        self.enc_table.setMaximumHeight(240)
+        obt_layout.addWidget(self.enc_table)
+
+        right_layout.addWidget(obtain_card)
+
+        # Stats & Abilities card
+        stats_card = QFrame()
+        stats_card.setObjectName("PanelCard")
+        st_layout = QVBoxLayout(stats_card)
+        st_layout.setContentsMargins(16, 14, 16, 14)
+        st_layout.setSpacing(8)
+
+        st_hdr = QHBoxLayout()
+        st_title = QLabel("Base Stats & Abilities")
+        st_title.setStyleSheet("font-size: 15px; font-weight: 700; color: #38bdf8;")
+        self.abilities_lbl = QLabel("Abilities: —")
+        self.abilities_lbl.setStyleSheet("color: #cbd5e1; font-size: 12px;")
+        st_hdr.addWidget(st_title)
+        st_hdr.addStretch()
+        st_hdr.addWidget(self.abilities_lbl)
+        st_layout.addLayout(st_hdr)
+
+        stats_grid = QGridLayout()
+        stats_grid.setSpacing(6)
+        self.stat_bars: Dict[str, Tuple[QLabel, QProgressBar]] = {}
+        for idx, (skey, slabel, color) in enumerate([
+            ("hp", "HP", "#22c55e"),
+            ("atk", "Attack", "#ef4444"),
+            ("def", "Defense", "#f59e0b"),
+            ("spa", "Sp. Atk", "#3b82f6"),
+            ("spd", "Sp. Def", "#a855f7"),
+            ("spe", "Speed", "#06b6d4"),
+        ]):
+            lbl = QLabel(slabel)
+            lbl.setFixedWidth(56)
+            lbl.setStyleSheet("color: #94a3b8; font-size: 12px;")
+            val_lbl = QLabel("0")
+            val_lbl.setFixedWidth(32)
+            val_lbl.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            bar = QProgressBar()
+            bar.setRange(0, 255)
+            bar.setTextVisible(False)
+            bar.setFixedHeight(8)
+            bar.setStyleSheet(
+                f"QProgressBar {{ background-color: #0b1220; border-radius: 4px; }}"
+                f"QProgressBar::chunk {{ background-color: {color}; border-radius: 4px; }}"
+            )
+            stats_grid.addWidget(lbl, idx, 0)
+            stats_grid.addWidget(val_lbl, idx, 1)
+            stats_grid.addWidget(bar, idx, 2)
+            self.stat_bars[skey] = (val_lbl, bar)
+        st_layout.addLayout(stats_grid)
+
+        self.bst_lbl = QLabel("BST: 0 • Catch Rate: 0")
+        self.bst_lbl.setStyleSheet("color: #94a3b8; font-size: 12px; font-weight: 600;")
+        st_layout.addWidget(self.bst_lbl)
+
+        right_layout.addWidget(stats_card)
+
+        # Learnset card
+        learn_card = QFrame()
+        learn_card.setObjectName("PanelCard")
+        ln_layout = QVBoxLayout(learn_card)
+        ln_layout.setContentsMargins(16, 14, 16, 14)
+        ln_layout.setSpacing(8)
+
+        ln_title = QLabel("Level-Up Moves")
+        ln_title.setStyleSheet("font-size: 15px; font-weight: 700; color: #38bdf8;")
+        ln_layout.addWidget(ln_title)
+
+        self.learn_table = QTableWidget(0, 6)
+        self.learn_table.setHorizontalHeaderLabels(["Lv", "Move", "Type", "Power", "Acc", "PP"])
+        self.learn_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
+        self.learn_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
+        for col in (2, 3, 4, 5):
+            self.learn_table.horizontalHeader().setSectionResizeMode(col, QHeaderView.ResizeToContents)
+        self.learn_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.learn_table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.learn_table.verticalHeader().setVisible(False)
+        self.learn_table.setMinimumHeight(180)
+        ln_layout.addWidget(self.learn_table)
+
+        right_layout.addWidget(learn_card)
+        right_layout.addStretch()
+
+        scroll.setWidget(right_container)
+        splitter.addWidget(scroll)
+        splitter.setSizes([360, 840])
+
+    def set_snapshot(self, snapshot: SaveSnapshot) -> None:
+        """Refresh UI using updated SaveSnapshot."""
+        self.snapshot = snapshot
+        self.apply_filters()
+
+    def set_filter_mode(self, mode: str) -> None:
+        self.filter_mode = mode
+        for key, btn in self.mode_buttons.items():
+            btn.setChecked(key == mode)
+        self.apply_filters()
+
+    def apply_filters(self) -> None:
+        query = self.search_input.text().strip().lower()
+        gen_range = GEN_RANGES[self.gen_combo.currentIndex()][1]
+        nat_caught = self.snapshot.nat_caught
+
+        missing_total = sum(1 for e in self.all_nat_entries if e["national_dex_num"] not in nat_caught)
+        caught_total = len(self.all_nat_entries) - missing_total
+        self.mode_buttons["missing"].setText(f"Missing ({missing_total})")
+        self.mode_buttons["caught"].setText(f"Caught ({caught_total})")
+        self.mode_buttons["all"].setText(f"All ({len(self.all_nat_entries)})")
+
+        filtered: List[Dict[str, Any]] = []
+        for entry in self.all_nat_entries:
+            nat = entry["national_dex_num"]
+            is_c = nat in nat_caught
+
+            if self.filter_mode == "missing" and is_c:
+                continue
+            if self.filter_mode == "caught" and not is_c:
+                continue
+            if self.filter_mode == "wild" and nat not in self.wild_nat_set:
+                continue
+
+            if gen_range is not None and not (gen_range[0] <= nat <= gen_range[1]):
+                continue
+
+            if query:
+                forms = self.nat_to_forms.get(nat, [entry])
+                names_blob = " ".join(f["name"] for f in forms).lower()
+                haystack = f"{nat} #{nat:04d} {names_blob} {entry['type1']} {entry['type2']}".lower()
+                if query not in haystack:
+                    continue
+
+            filtered.append(entry)
+
+        self.filtered_entries = filtered
+        self.list_model.set_data(
+            filtered,
+            self.snapshot.nat_caught,
+            self.snapshot.nat_seen,
+            self.snapshot.held_locations,
+            self.nat_to_forms,
+        )
+        self.list_summary_lbl.setText(f"Showing {len(filtered)} of {len(self.all_nat_entries)} National Dex Pokémon")
+
+        if filtered:
+            target_row = next(
+                (idx for idx, e in enumerate(filtered) if e["national_dex_num"] == self.current_nat),
+                0,
+            )
+            idx = self.list_model.index(target_row, 0)
+            self.list_view.setCurrentIndex(idx)
+            chosen = filtered[target_row]
+            sp = self.current_species_id if self.current_species_id in [f["id"] for f in self.nat_to_forms.get(chosen["national_dex_num"], [])] else chosen["id"]
+            self.select_species(sp)
+        else:
+            self.mon_title_lbl.setText("No matching Pokémon")
+            self.enc_table.setRowCount(0)
+            self.learn_table.setRowCount(0)
+
+    def _on_row_selected(self, current: QModelIndex, _previous: QModelIndex) -> None:
+        if not current.isValid():
+            return
+        entry = self.list_model.entry_at(current.row())
+        if entry:
+            self.select_species(entry["id"])
+
+    def select_species(self, species_id: int) -> None:
+        """Load complete details, wild encounters, evolutions, and learnset for species_id."""
+        mon = self.by_species_id.get(species_id)
+        if not mon:
+            return
+
+        nat = mon["national_dex_num"]
+        self.current_nat = nat
+        self.current_species_id = species_id
+
+        pm = get_sprite_pixmap(species_id, nat, size=74)
+        if pm is not None:
+            self.sprite_lbl.setPixmap(pm)
+        else:
+            self.sprite_lbl.setText(f"#{nat}")
+
+        form_label = mon.get("form_label", "Standard")
+        suffix = f" · {form_label}" if form_label != "Standard" else ""
+        self.mon_title_lbl.setText(f"#{nat:04d}  {mon['name']}{suffix}")
+
+        self._style_type_pill(self.type1_lbl, mon["type1"])
+        if mon["type2"] and mon["type2"] != mon["type1"] and mon["type2"] != "None":
+            self._style_type_pill(self.type2_lbl, mon["type2"])
+            self.type2_lbl.show()
+        else:
+            self.type2_lbl.hide()
+
+        is_caught = nat in self.snapshot.nat_caught
+        is_seen = nat in self.snapshot.nat_seen
+        if is_caught:
+            self.status_pill.setText("CAUGHT")
+            self.status_pill.setStyleSheet(
+                "background-color: #065f46; color: #6ee7b7; border-radius: 4px; padding: 3px 8px; font-weight: 700; font-size: 11px;"
+            )
+            self.toggle_caught_btn.setText("Mark Uncaught")
+        elif is_seen:
+            self.status_pill.setText("SEEN ONLY")
+            self.status_pill.setStyleSheet(
+                "background-color: #1e3a8a; color: #93c5fd; border-radius: 4px; padding: 3px 8px; font-weight: 700; font-size: 11px;"
+            )
+            self.toggle_caught_btn.setText("Mark Caught")
+        else:
+            self.status_pill.setText("MISSING")
+            self.status_pill.setStyleSheet(
+                "background-color: #78350f; color: #fcd34d; border-radius: 4px; padding: 3px 8px; font-weight: 700; font-size: 11px;"
+            )
+            self.toggle_caught_btn.setText("Mark Caught")
+
+        # Storage location details for this species and sibling forms
+        held_here = self.snapshot.held_locations.get(species_id, [])
+        all_forms = self.nat_to_forms.get(nat, [])
+        other_held = [
+            f"{f['form_label']}: {', '.join(self.snapshot.held_locations[f['id']][:2])}"
+            for f in all_forms
+            if f["id"] != species_id and f["id"] in self.snapshot.held_locations
+        ]
+        if held_here:
+            msg = f"In Storage: {', '.join(held_here[:4])}"
+            if other_held:
+                msg += f"  |  Other Forms: {'; '.join(other_held)}"
+            self.storage_lbl.setText(msg)
+            self.storage_lbl.setStyleSheet("color: #34d399; font-size: 12px; font-weight: 600;")
+        elif other_held:
+            self.storage_lbl.setText(f"Other form in Storage: {'; '.join(other_held)}")
+            self.storage_lbl.setStyleSheet("color: #38bdf8; font-size: 12px;")
+        else:
+            self.storage_lbl.setText("Not currently in Party or PC Boxes")
+            self.storage_lbl.setStyleSheet("color: #94a3b8; font-size: 12px;")
+
+        # Form switcher buttons
+        self._clear_layout(self.forms_layout)
+
+        if len(all_forms) > 1:
+            self.forms_bar.show()
+            lbl = QLabel("Forms:")
+            lbl.setStyleSheet("color: #94a3b8; font-size: 12px;")
+            self.forms_layout.addWidget(lbl)
+            for f_mon in all_forms:
+                fid = f_mon["id"]
+                in_box = " ●" if fid in self.snapshot.held_locations else ""
+                btn = QPushButton(f"{f_mon['form_label']}{in_box}")
+                btn.setCheckable(True)
+                btn.setChecked(fid == species_id)
+                btn.setStyleSheet("padding: 3px 9px; font-size: 11px;")
+                btn.clicked.connect(lambda _c, target=fid: self.select_species(target))
+                self.forms_layout.addWidget(btn)
+            self.forms_layout.addStretch()
+        else:
+            self.forms_bar.hide()
+
+        # Stats & Abilities
+        for key in ("hp", "atk", "def", "spa", "spd", "spe"):
+            val = mon[key]
+            val_lbl, bar = self.stat_bars[key]
+            val_lbl.setText(str(val))
+            bar.setValue(min(255, val))
+
+        ha_part = f" • Hidden: {mon['hidden_ability']}" if mon["hidden_ability"] and mon["hidden_ability"] != "None" else ""
+        self.abilities_lbl.setText(f"Abilities: {mon['abilities']}{ha_part}")
+        self.bst_lbl.setText(f"Base Stat Total: {mon['bst']}  •  Catch Rate: {mon['catch_rate']}")
+
+        self._load_obtainability_and_learnset(species_id)
+
+    def _style_type_pill(self, label: QLabel, tname: str) -> None:
+        color = TYPE_COLORS.get(tname, "#475569")
+        label.setText(tname.upper())
+        label.setStyleSheet(
+            f"background-color: {color}; color: #ffffff; border-radius: 4px; "
+            f"padding: 3px 9px; font-weight: 700; font-size: 11px;"
+        )
+
+    def _clear_layout(self, layout: QHBoxLayout) -> None:
+        while layout.count():
+            it = layout.takeAt(0)
+            w = it.widget()
+            if w is not None:
+                w.hide()
+                w.setParent(None)
+                w.deleteLater()
+
+    def _load_obtainability_and_learnset(self, species_id: int) -> None:
+        conn = sqlite3.connect(self.db_path, timeout=10.0)
+        cur = conn.cursor()
+
+        # Check all species sharing NatDex for pre-evos/evos or direct encounters
+        nat = self.by_species_id[species_id]["national_dex_num"]
+        related_ids = [f["id"] for f in self.nat_to_forms.get(nat, [])] or [species_id]
+        placeholders = ",".join("?" for _ in related_ids)
+
+        prev_evos = cur.execute(
+            f"SELECT DISTINCT pokemon_id, pokemon_name, method_desc FROM evolutions WHERE target_id IN ({placeholders})",
+            related_ids,
+        ).fetchall()
+        next_evos = cur.execute(
+            "SELECT DISTINCT target_id, target_name, method_desc FROM evolutions WHERE pokemon_id = ?",
+            (species_id,),
+        ).fetchall()
+
+        enc_rows = cur.execute(
+            """
+            SELECT region, location_name, method, min_level, max_level, MAX(chance)
+            FROM encounters
+            WHERE species_id = ?
+            GROUP BY region, location_name, method, min_level, max_level
+            ORDER BY MAX(chance) DESC, region ASC, location_name ASC
+            """,
+            (species_id,),
+        ).fetchall()
+        if not enc_rows and len(related_ids) > 1:
+            enc_rows = cur.execute(
+                f"""
+                SELECT region, location_name, method, min_level, max_level, MAX(chance)
+                FROM encounters
+                WHERE species_id IN ({placeholders})
+                GROUP BY region, location_name, method, min_level, max_level
+                ORDER BY MAX(chance) DESC, region ASC, location_name ASC
+                """,
+                related_ids,
+            ).fetchall()
+
+        learn_rows = cur.execute(
+            """
+            SELECT l.level, l.move_name, m.type, m.power, m.accuracy, m.pp
+            FROM learnsets l
+            LEFT JOIN moves m ON l.move_id = m.id
+            WHERE l.pokemon_id = ?
+            ORDER BY l.level ASC, l.move_name ASC
+            """,
+            (species_id,),
+        ).fetchall()
+        conn.close()
+
+        # Evolution links
+        self._clear_layout(self.evo_layout)
+        if prev_evos or next_evos:
+            self.evo_container.show()
+            for pid, pname, mdesc in prev_evos:
+                btn = QPushButton(f"← From {pname} ({mdesc})")
+                btn.setStyleSheet("padding: 4px 10px; font-size: 12px;")
+                btn.clicked.connect(lambda _c, target=pid: self.jump_to_species(target))
+                self.evo_layout.addWidget(btn)
+            for tid, tname, mdesc in next_evos:
+                btn = QPushButton(f"Evolves → {tname} ({mdesc})")
+                btn.setStyleSheet("padding: 4px 10px; font-size: 12px; border-color: #0284c7;")
+                btn.clicked.connect(lambda _c, target=tid: self.jump_to_species(target))
+                self.evo_layout.addWidget(btn)
+            self.evo_layout.addStretch()
+        else:
+            self.evo_container.hide()
+
+        # Encounters table
+        self.enc_table.setRowCount(len(enc_rows))
+        if enc_rows:
+            self.enc_empty_lbl.hide()
+            self.enc_table.show()
+            for r_idx, (reg, loc, meth, min_l, max_l, chance) in enumerate(enc_rows):
+                lvl_txt = str(min_l) if min_l == max_l else f"{min_l}–{max_l}"
+                for c_idx, txt in enumerate([reg, loc, meth, f"Lv.{lvl_txt}", f"{chance}%"]):
+                    self.enc_table.setItem(r_idx, c_idx, QTableWidgetItem(txt))
+        else:
+            self.enc_table.hide()
+            if prev_evos:
+                src = ", ".join(f"{p[1]} ({p[2]})" for p in prev_evos[:2])
+                self.enc_empty_lbl.setText(f"Not caught in wild — evolve from {src}.")
+            else:
+                self.enc_empty_lbl.setText("No wild encounters recorded (Special Event / Legendary / Gift / Starter).")
+            self.enc_empty_lbl.show()
+
+        # Learnsets table
+        self.learn_table.setRowCount(len(learn_rows))
+        for r_idx, (lv, mname, mtype, pwr, acc, pp) in enumerate(learn_rows):
+            vals = [
+                f"Lv.{lv}" if lv else "Start",
+                mname or "—",
+                mtype or "—",
+                str(pwr) if pwr else "—",
+                f"{acc}%" if acc else "—",
+                str(pp) if pp else "—",
+            ]
+            for c_idx, txt in enumerate(vals):
+                self.learn_table.setItem(r_idx, c_idx, QTableWidgetItem(txt))
+
+    def jump_to_species(self, species_id: int) -> None:
+        """Select species_id, switching filter to All if missing from current filter."""
+        mon = self.by_species_id.get(species_id)
+        if not mon:
+            return
+        nat = mon["national_dex_num"]
+        row = next((i for i, e in enumerate(self.filtered_entries) if e["national_dex_num"] == nat), None)
+        if row is None:
+            self.current_nat = nat
+            self.current_species_id = species_id
+            self.gen_combo.setCurrentIndex(0)
+            self.search_input.clear()
+            self.set_filter_mode("all")
+        else:
+            self.list_view.setCurrentIndex(self.list_model.index(row, 0))
+            self.select_species(species_id)
+
+    def _toggle_manual_catch(self) -> None:
+        nat = self.current_nat
+        now_caught = nat not in self.snapshot.nat_caught
+        self.manual_catch_changed.emit(nat, now_caught)

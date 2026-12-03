@@ -1,0 +1,125 @@
+"""Event-driven save file watcher and Pokédex synchronization controller."""
+
+from dataclasses import dataclass, field
+import os
+import sqlite3
+import time
+from typing import Any, Dict, List, Optional, Set
+
+from PySide6.QtCore import QFileSystemWatcher, QObject, QTimer, Signal
+
+import quetzal_save_reader
+from .theme import DB_PATH, DEFAULT_SAV_PATH
+
+
+@dataclass
+class SaveSnapshot:
+    """Immutable view of parsed save state and storage presence."""
+
+    player_name: str = "Unknown"
+    play_time: str = "0:00"
+    money: int = 0
+    nat_caught: Set[int] = field(default_factory=set)
+    nat_seen: Set[int] = field(default_factory=set)
+    caught_species: Set[int] = field(default_factory=set)
+    seen_species: Set[int] = field(default_factory=set)
+    held_locations: Dict[int, List[str]] = field(default_factory=dict)
+    party_count: int = 0
+    box_count: int = 0
+    synced_at: str = ""
+
+
+class SaveSyncController(QObject):
+    """Watches the .sav file with QFileSystemWatcher (zero polling) and emits snapshots."""
+
+    snapshot_updated = Signal(object)
+
+    def __init__(
+        self,
+        save_path: str = DEFAULT_SAV_PATH,
+        db_path: str = DB_PATH,
+        parent: Optional[QObject] = None,
+    ):
+        super().__init__(parent)
+        self.save_path = save_path
+        self.db_path = db_path
+        self._last_mtime: float = 0.0
+
+        self._debounce = QTimer(self)
+        self._debounce.setSingleShot(True)
+        self._debounce.setInterval(150)
+        self._debounce.timeout.connect(self.refresh_now)
+
+        self._watcher = QFileSystemWatcher(self)
+        self._attach_watch_paths()
+        self._watcher.fileChanged.connect(self._on_fs_event)
+        self._watcher.directoryChanged.connect(self._on_fs_event)
+
+    def _attach_watch_paths(self) -> None:
+        if os.path.exists(self.save_path):
+            self._watcher.addPath(self.save_path)
+        save_dir = os.path.dirname(self.save_path)
+        if save_dir and os.path.isdir(save_dir):
+            self._watcher.addPath(save_dir)
+
+    def _on_fs_event(self, _path: str) -> None:
+        if os.path.exists(self.save_path) and self.save_path not in self._watcher.files():
+            self._watcher.addPath(self.save_path)
+        self._debounce.start()
+
+    def refresh_now(self, force: bool = False) -> Optional[SaveSnapshot]:
+        """Parse the active save file, sync database tables, and emit updated snapshot."""
+        if not os.path.exists(self.save_path):
+            return None
+
+        mtime = os.path.getmtime(self.save_path)
+        if not force and mtime == self._last_mtime:
+            return None
+        self._last_mtime = mtime
+
+        parser = quetzal_save_reader.QuetzalSaveParser(self.save_path, db_path=self.db_path)
+        player = parser.get_player_info()
+        party = parser.get_party_pokemon()
+        boxes = parser.get_box_pokemon()
+        nat_caught = parser.get_pokedex_bitfield_natdex()
+        nat_seen = parser.get_pokedex_bitfield_seen_natdex()
+        caught_sp = parser.get_all_caught_species()
+        seen_sp = parser.get_all_seen_species()
+
+        held_locations: Dict[int, List[str]] = {}
+        for mon in party:
+            sid = mon.get("species_id")
+            if sid:
+                held_locations.setdefault(sid, []).append(
+                    f"Party Slot {mon['slot']} (Lv.{mon.get('level', '?')})"
+                )
+        for mon in boxes:
+            sid = mon.get("species_id")
+            if sid:
+                held_locations.setdefault(sid, []).append(
+                    f"Box {mon['box']} Slot {mon['slot']}"
+                )
+
+        conn = sqlite3.connect(self.db_path, timeout=15.0)
+        try:
+            quetzal_save_reader.update_database_user_pokedex(
+                self.save_path, self.db_path, existing_conn=conn
+            )
+        finally:
+            conn.close()
+
+        snap = SaveSnapshot(
+            player_name=player.get("name", "Player"),
+            play_time=player.get("short_time_str", "0:00"),
+            money=player.get("money", 0),
+            nat_caught=nat_caught,
+            nat_seen=nat_seen,
+            caught_species=caught_sp,
+            seen_species=seen_sp,
+            held_locations=held_locations,
+            party_count=len(party),
+            box_count=len(boxes),
+            synced_at=time.strftime("%H:%M:%S"),
+        )
+        self.snapshot_updated.emit(snap)
+        return snap
