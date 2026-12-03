@@ -39,14 +39,25 @@ def test_step4_map_textures_warps_and_trainers():
     assert len(mv.canvas._pins) > 200
     assert len(mv.canvas._warps_world) > 100
 
-    # Click/enter a cave/house warp and step back via breadcrumb bar
+    # Click/enter a cave/house warp and step outside via outdoor exit -> restores full Hoenn Overworld!
     mv.enter_warp_destination(1, 4)  # Birch's Lab inside Littleroot
     app.processEvents()
     assert mv.current_mode == "single"
     assert mv.current_single_map == (1, 4)
     assert mv.btn_back.isEnabled()
     assert "Hoenn Overworld →" in mv.breadcrumb_lbl.text()
-    mv._go_back()
+
+    # Exiting Birch's Lab back to Littleroot (0, 9) opens full 49-map Hoenn Overworld instead of a 1-map box
+    mv.enter_warp_destination(0, 9)
+    app.processEvents()
+    assert mv.current_mode == "hoenn"
+    assert len(mv.placed_offsets) == 49
+    # Verify Route 117 & Mauville Town seam is 0 blocks off vertically
+    ox117, oy117 = mv.placed_offsets[(0, 32)]
+    oxm, oym = mv.placed_offsets[(0, 2)]
+    assert oy117 == oym and ox117 + 60 == oxm
+
+    mv._reset_to_overworld()
     app.processEvents()
     assert mv.current_mode == "hoenn"
 

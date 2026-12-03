@@ -4,7 +4,7 @@ import json
 import sqlite3
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-from PySide6.QtCore import QAbstractListModel, QModelIndex, QPointF, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import QAbstractListModel, QModelIndex, QPointF, QRect, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QBrush, QColor, QFont, QImage, QMouseEvent, QPainter, QPen, QPixmap, QWheelEvent
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -312,16 +312,21 @@ class OneToOneMapCanvas(QWidget):
         p.fillRect(self.rect(), QColor("#141926"))
         view_rect = QRectF(self.rect())
 
-        # Draw cached 16x16 real in-game map tiles per visible map chunk
+        # Draw cached 16x16 real in-game map tiles per visible map chunk (exact shared-edge integer snapping)
         p.setRenderHint(QPainter.SmoothPixmapTransform, self._zoom < 3.0)
+        z = self._zoom
+        px, py = self._pan.x(), self._pan.y()
         for pm in self._placed_maps:
-            tl = self._world_to_screen(pm["ox"], pm["oy"])
-            rect = QRectF(tl.x(), tl.y(), pm["width"] * self._zoom, pm["height"] * self._zoom)
-            if not rect.intersects(view_rect):
+            x1 = round(pm["ox"] * z + px)
+            y1 = round(pm["oy"] * z + py)
+            x2 = round((pm["ox"] + pm["width"]) * z + px)
+            y2 = round((pm["oy"] + pm["height"]) * z + py)
+            rect = QRect(x1, y1, max(1, x2 - x1), max(1, y2 - y1))
+            if not QRectF(rect).intersects(view_rect):
                 continue
             tile_pm = get_map_tile_pixmap(pm["map_group"], pm["map_num"])
             if tile_pm is not None:
-                p.drawPixmap(rect.toRect(), tile_pm)
+                p.drawPixmap(rect, tile_pm)
 
         if self._fallback_pixmap is not None:
             b = self._world_bounds
@@ -337,8 +342,11 @@ class OneToOneMapCanvas(QWidget):
         border_pen = QPen(QColor(240, 225, 200, 75), 1.0)
         p.setFont(QFont("Inter", 8, QFont.Bold))
         for pm in self._placed_maps:
-            tl = self._world_to_screen(pm["ox"], pm["oy"])
-            rect = QRectF(tl.x(), tl.y(), pm["width"] * self._zoom, pm["height"] * self._zoom)
+            x1 = round(pm["ox"] * z + px)
+            y1 = round(pm["oy"] * z + py)
+            x2 = round((pm["ox"] + pm["width"]) * z + px)
+            y2 = round((pm["oy"] + pm["height"]) * z + py)
+            rect = QRectF(x1, y1, max(1, x2 - x1), max(1, y2 - y1))
             if not rect.intersects(view_rect):
                 continue
             p.setPen(border_pen)
@@ -647,6 +655,12 @@ class MapTrainersBossesView(QWidget):
         self._nav_stack: List[Tuple[str, Tuple[int, int], float, float, float, str]] = []
 
         self._load_world_data()
+        self._overworld_ids: Set[Tuple[int, int]] = {
+            (pm["map_group"], pm["map_num"]) for pm in self._stitch_component([(0, 2)], skip_edges={((0, 18), (0, 10))})
+        }
+        self._safari_ids: Set[Tuple[int, int]] = {
+            (pm["map_group"], pm["map_num"]) for pm in self._stitch_component([(26, 0)])
+        }
         self._build_ui()
         self._load_scene_for_mode(fit=True)
         self._rebuild_directory()
@@ -996,11 +1010,17 @@ class MapTrainersBossesView(QWidget):
             return True
         return int(st.get("species_id") or 0) in self._snapshot.caught_species
 
-    def _stitch_component(self, seeds: List[Tuple[int, int]], gap_tiles: int = 12) -> List[Dict[str, Any]]:
+    def _stitch_component(
+        self,
+        seeds: List[Tuple[int, int]],
+        gap_tiles: int = 12,
+        skip_edges: Optional[Set[Tuple[Tuple[int, int], Tuple[int, int]]]] = None,
+    ) -> List[Dict[str, Any]]:
         """Stitch connected ROM maps at exact 1:1 tile offsets from connections_json."""
         placed: List[Dict[str, Any]] = []
         global_visited: Set[Tuple[int, int]] = set()
         cursor_x = 0.0
+        skipped = skip_edges or set()
 
         for seed in seeds:
             if seed in global_visited or seed not in self.maps_by_id:
@@ -1017,6 +1037,8 @@ class MapTrainersBossesView(QWidget):
                 for conn in cur_m["connections"]:
                     nxt = (conn["group"], conn["num"])
                     if nxt in comp_coords or nxt not in self.maps_by_id:
+                        continue
+                    if (cur_id, nxt) in skipped or (nxt, cur_id) in skipped:
                         continue
                     dst = self.maps_by_id[nxt]
                     dw, dh = dst["width"], dst["height"]
@@ -1039,7 +1061,10 @@ class MapTrainersBossesView(QWidget):
             max_cx = max(v[0] + self.maps_by_id[k]["width"] for k, v in comp_coords.items())
             min_cy = min(v[1] for v in comp_coords.values())
 
-            for mid, (rx, ry) in comp_coords.items():
+            # Draw Route 103 (height=22) before Oldale (0,10) so Oldale's north edge renders cleanly on top
+            ordered_ids = sorted(comp_coords.keys(), key=lambda mid: (0 if mid == (0, 18) else 1, mid))
+            for mid in ordered_ids:
+                rx, ry = comp_coords[mid]
                 global_visited.add(mid)
                 mdata = dict(self.maps_by_id[mid])
                 mdata["ox"] = rx - min_cx + cursor_x
@@ -1052,7 +1077,7 @@ class MapTrainersBossesView(QWidget):
 
     def _get_placed_maps_for_mode(self) -> List[Dict[str, Any]]:
         if self.current_mode == "hoenn":
-            return self._stitch_component([(0, 0)])
+            return self._stitch_component([(0, 2)], skip_edges={((0, 18), (0, 10))})
         if self.current_mode == "safari":
             return self._stitch_component([(26, 0)])
         m = self.maps_by_id.get(self.current_single_map)
@@ -1101,24 +1126,48 @@ class MapTrainersBossesView(QWidget):
                 self._on_map_tile_clicked(single_id, m["width"] // 2, m["height"] // 2)
 
     def enter_warp_destination(self, dest_group: int, dest_num: int) -> None:
-        """Push current view to history and open destination cave/house/floor."""
-        if (dest_group, dest_num) not in self.maps_by_id:
+        """Push current view to history and open destination cave/house, or full outside world if outdoor warp."""
+        dest_id = (dest_group, dest_num)
+        if dest_id not in self.maps_by_id:
             return
         zoom, px, py = self.canvas.get_view_state()
+        prev_single = self.current_single_map
         cur_label = "Hoenn Overworld" if self.current_mode == "hoenn" else (
             "Safari Zone" if self.current_mode == "safari" else (
-                self.maps_by_id.get(self.current_single_map, {}).get("name", "Interior")
+                self.maps_by_id.get(prev_single, {}).get("name", "Interior")
             )
         )
-        self._nav_stack.append((self.current_mode, self.current_single_map, zoom, px, py, cur_label))
-        self.current_single_map = (dest_group, dest_num)
+        self._nav_stack.append((self.current_mode, prev_single, zoom, px, py, cur_label))
+
+        if dest_id in self._overworld_ids or dest_id in self._safari_ids:
+            target_mode = "hoenn" if dest_id in self._overworld_ids else "safari"
+            self.current_mode = target_mode
+            mode_idx = 0 if target_mode == "hoenn" else 1
+            self.mode_combo.blockSignals(True)
+            self.mode_combo.setCurrentIndex(mode_idx)
+            self.mode_combo.blockSignals(False)
+            self._load_scene_for_mode(fit=False)
+
+            m = self.maps_by_id[dest_id]
+            ox, oy = self.placed_offsets.get(dest_id, (0.0, 0.0))
+            # Center on the matching return doorway on the destination map when available
+            lx, ly = m["width"] // 2, m["height"] // 2
+            for w in m.get("warps", []):
+                if (w["dest_group"], w["dest_num"]) == prev_single:
+                    lx, ly = w["x"], w["y"]
+                    break
+            self.canvas.center_on_world_tile(ox + lx + 0.5, oy + ly + 0.5, min_zoom=10.0)
+            self._on_map_tile_clicked(dest_id, lx, ly)
+            return
+
+        self.current_single_map = dest_id
         self.current_mode = "single"
         self.mode_combo.blockSignals(True)
         self.mode_combo.setCurrentIndex(len(VIEW_MODES) - 1)
         self.mode_combo.blockSignals(False)
         self._load_scene_for_mode(fit=True)
-        m = self.maps_by_id[(dest_group, dest_num)]
-        self._on_map_tile_clicked((dest_group, dest_num), m["width"] // 2, m["height"] // 2)
+        m = self.maps_by_id[dest_id]
+        self._on_map_tile_clicked(dest_id, m["width"] // 2, m["height"] // 2)
 
     def locate_player(self) -> None:
         """Jump map viewport directly to player's live .sav coordinates."""
