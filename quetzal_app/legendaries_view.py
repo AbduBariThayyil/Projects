@@ -113,8 +113,8 @@ class LegendaryListModel(QAbstractListModel):
 
         if role == Qt.ForegroundRole:
             if is_c:
-                return QColor("#34d399")
-            return QColor("#e2e8f0")
+                return QColor("#8dd39e")
+            return QColor("#f3e6dc")
 
         return None
 
@@ -283,7 +283,7 @@ class LegendariesTrackerView(QWidget):
         self.sprite_lbl.setFixedSize(84, 84)
         self.sprite_lbl.setAlignment(Qt.AlignCenter)
         self.sprite_lbl.setStyleSheet(
-            "background-color: #0b1220; border: 1px solid #334155; border-radius: 10px;"
+            "background-color: #131523; border: 1px solid #2f2e4a; border-radius: 8px;"
         )
         top_row.addWidget(self.sprite_lbl)
 
@@ -340,7 +340,7 @@ class LegendariesTrackerView(QWidget):
         req_layout.setSpacing(10)
 
         req_title = QLabel("Encounter Location & Party Requirements")
-        req_title.setStyleSheet("font-size: 15px; font-weight: 700; color: #38bdf8;")
+        req_title.setStyleSheet("font-size: 15px; font-weight: 700; color: #f7b277;")
         req_layout.addWidget(req_title)
 
         req_grid = QGridLayout()
@@ -376,7 +376,7 @@ class LegendariesTrackerView(QWidget):
         pc_layout.setSpacing(8)
 
         pc_title = QLabel("Your Party & PC Box Readiness")
-        pc_title.setStyleSheet("font-size: 15px; font-weight: 700; color: #34d399;")
+        pc_title.setStyleSheet("font-size: 15px; font-weight: 700; color: #8dd39e;")
         pc_layout.addWidget(pc_title)
 
         self.pc_match_lbl = QLabel("Checking PC storage...")
@@ -394,7 +394,7 @@ class LegendariesTrackerView(QWidget):
 
         st_hdr = QHBoxLayout()
         st_title = QLabel("Base Stats & Catch Rate")
-        st_title.setStyleSheet("font-size: 15px; font-weight: 700; color: #38bdf8;")
+        st_title.setStyleSheet("font-size: 15px; font-weight: 700; color: #f7b277;")
         self.abilities_lbl = QLabel("Abilities: —")
         self.abilities_lbl.setStyleSheet("color: #cbd5e1; font-size: 12px;")
         st_hdr.addWidget(st_title)

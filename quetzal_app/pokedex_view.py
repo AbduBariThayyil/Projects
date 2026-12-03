@@ -103,10 +103,10 @@ class NatDexListModel(QAbstractListModel):
 
         if role == Qt.ForegroundRole:
             if caught:
-                return QColor("#34d399")
+                return QColor("#8dd39e")
             if seen:
-                return QColor("#7dd3fc")
-            return QColor("#cbd5e1")
+                return QColor("#8ecae6")
+            return QColor("#f3e6dc")
 
         return None
 
@@ -278,7 +278,7 @@ class PokedexTrackerView(QWidget):
         self.sprite_lbl.setFixedSize(84, 84)
         self.sprite_lbl.setAlignment(Qt.AlignCenter)
         self.sprite_lbl.setStyleSheet(
-            "background-color: #0b1220; border: 1px solid #334155; border-radius: 10px;"
+            "background-color: #131523; border: 1px solid #2f2e4a; border-radius: 8px;"
         )
         top_row.addWidget(self.sprite_lbl)
 
@@ -331,7 +331,7 @@ class PokedexTrackerView(QWidget):
         obt_layout.setSpacing(10)
 
         obt_title = QLabel("How To Obtain & Evolution Chain")
-        obt_title.setStyleSheet("font-size: 15px; font-weight: 700; color: #38bdf8;")
+        obt_title.setStyleSheet("font-size: 15px; font-weight: 700; color: #f7b277;")
         obt_layout.addWidget(obt_title)
 
         self.evo_container = QWidget()
@@ -370,7 +370,7 @@ class PokedexTrackerView(QWidget):
 
         st_hdr = QHBoxLayout()
         st_title = QLabel("Base Stats & Abilities")
-        st_title.setStyleSheet("font-size: 15px; font-weight: 700; color: #38bdf8;")
+        st_title.setStyleSheet("font-size: 15px; font-weight: 700; color: #f7b277;")
         self.abilities_lbl = QLabel("Abilities: —")
         self.abilities_lbl.setStyleSheet("color: #cbd5e1; font-size: 12px;")
         st_hdr.addWidget(st_title)
@@ -423,7 +423,7 @@ class PokedexTrackerView(QWidget):
         ln_layout.setSpacing(8)
 
         ln_title = QLabel("Level-Up Moves")
-        ln_title.setStyleSheet("font-size: 15px; font-weight: 700; color: #38bdf8;")
+        ln_title.setStyleSheet("font-size: 15px; font-weight: 700; color: #f7b277;")
         ln_layout.addWidget(ln_title)
 
         self.learn_table = QTableWidget(0, 6)

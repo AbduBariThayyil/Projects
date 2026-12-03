@@ -27,32 +27,10 @@ from PySide6.QtWidgets import (
 )
 
 from quetzal_app.legendaries_view import LegendariesTrackerView
+from quetzal_app.map_view import MapTrainersBossesView
 from quetzal_app.pokedex_view import PokedexTrackerView
 from quetzal_app.save_sync import SaveSnapshot, SaveSyncController
 from quetzal_app.theme import APP_STYLESHEET, DB_PATH, DEFAULT_SAV_PATH
-
-
-def _build_placeholder_page(title: str, subtitle: str) -> QWidget:
-    page = QWidget()
-    layout = QVBoxLayout(page)
-    layout.setAlignment(Qt.AlignCenter)
-
-    card = QFrame()
-    card.setObjectName("PanelCard")
-    card.setFixedWidth(520)
-    card_layout = QVBoxLayout(card)
-    card_layout.setContentsMargins(24, 24, 24, 24)
-    card_layout.setSpacing(8)
-
-    t_lbl = QLabel(title)
-    t_lbl.setStyleSheet("font-size: 18px; font-weight: 700; color: #38bdf8;")
-    s_lbl = QLabel(subtitle)
-    s_lbl.setWordWrap(True)
-    s_lbl.setStyleSheet("color: #94a3b8; font-size: 13px;")
-    card_layout.addWidget(t_lbl)
-    card_layout.addWidget(s_lbl)
-    layout.addWidget(card)
-    return page
 
 
 class QuetzalCompanionApp(QMainWindow):
@@ -138,14 +116,12 @@ class QuetzalCompanionApp(QMainWindow):
         self.legendaries_view.manual_catch_changed.connect(self._on_manual_catch)
         self.legendaries_view.open_in_pokedex.connect(self._open_species_in_pokedex)
 
-        self.map_page = _build_placeholder_page(
-            "Step 4: 1-to-1 ROM Map, Trainers & Boss Pokémon",
-            "Final rebuild step: authentic ROM-extracted 1:1 world map showing all normal & special trainers plus static/uncatchable Boss Pokémon locations.",
-        )
+        self.map_view = MapTrainersBossesView(db_path=self.db_path)
+        self.map_view.open_in_pokedex.connect(self._open_species_in_pokedex)
 
         self.stack.addWidget(self.pokedex_view)
         self.stack.addWidget(self.legendaries_view)
-        self.stack.addWidget(self.map_page)
+        self.stack.addWidget(self.map_view)
         root.addWidget(self.stack, 1)
 
     def switch_tab(self, index: int) -> None:
