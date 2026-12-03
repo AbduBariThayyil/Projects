@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """
 Upgrade quetzal_database.db with full ROM species support (IDs 1..1528, NatDex 1..1034)
-and resolve regional/grouped species mappings in the legendaries table.
+and maintain the complete 114-entry Legendaries / Mythicals / Ultra Beasts / Paradox catalog.
 """
 
-import os
 import sqlite3
 import struct
 from typing import Dict, List, Optional, Tuple
@@ -68,14 +67,173 @@ CHARMAP.update({
     0xBA: "-", 0xF0: ":", 0xFF: "",
 })
 
-# Explicit overrides for legendary rows that represent regional forms or grouped encounters.
+# Normalization for region generation buckets & splitting grouped entries into single rows.
+GEN1_LABEL = "Gen 1 · Kanto"
+GEN2_LABEL = "Gen 2 · Johto"
+GEN3_LABEL = "Gen 3 · Hoenn"
+GEN4_LABEL = "Gen 4 · Sinnoh"
+GEN5_LABEL = "Gen 5 · Unova"
+GEN6_LABEL = "Gen 6 · Kalos"
+GEN7_LABEL = "Gen 7 · Alola & UBs"
+GEN8_LABEL = "Gen 8 · Galar & Hisui"
+GEN9_LABEL = "Gen 9 · Paldea & Paradox"
+
+LEGENDARY_GENERATION_OVERRIDES: Dict[str, str] = {
+    "Articuno": GEN1_LABEL,
+    "Zapdos": GEN1_LABEL,
+    "Moltres": GEN1_LABEL,
+    "Galarian Articuno": GEN1_LABEL,
+    "Galarian Zapdos": GEN1_LABEL,
+    "Galarian Moltres": GEN1_LABEL,
+    "Mewtwo": GEN1_LABEL,
+    "Mew": GEN1_LABEL,
+    "Raikou": GEN2_LABEL,
+    "Entei": GEN2_LABEL,
+    "Suicune": GEN2_LABEL,
+    "Lugia": GEN2_LABEL,
+    "Ho-Oh": GEN2_LABEL,
+    "Celebi": GEN2_LABEL,
+    "Regirock": GEN3_LABEL,
+    "Regice": GEN3_LABEL,
+    "Registeel": GEN3_LABEL,
+    "Latias": GEN3_LABEL,
+    "Latios": GEN3_LABEL,
+    "Kyogre": GEN3_LABEL,
+    "Groudon": GEN3_LABEL,
+    "Rayquaza": GEN3_LABEL,
+    "Jirachi": GEN3_LABEL,
+    "Deoxys": GEN3_LABEL,
+    "Poipole": GEN7_LABEL,
+    "Blacephalon": GEN7_LABEL,
+}
+
+# Individual replacements / missing entries added cleanly to legendaries (total = 114).
+LEGENDARY_UPSERTS: List[Tuple[str, str, str, str, str, str, str, int]] = [
+    # Split Sinnoh/Unova/Alola grouped rows
+    (
+        "Dialga", GEN4_LABEL, "Lv 70", "Mt. Pyre summit",
+        "Post-League. Defeat Lucas; catch Uxie, Mesprit, Azelf. Avatar: Lucas, Dawn, or Cynthia. Party: At least 5 Gen 4 Pokémon (Dex 387–493).",
+        "At least 5 Gen 4 Pokémon (Dex 387–493)", "", 483,
+    ),
+    (
+        "Palkia", GEN4_LABEL, "Lv 70", "Mt. Pyre summit",
+        "Post-League. Defeat Lucas; catch Uxie, Mesprit, Azelf. Avatar: Lucas, Dawn, or Cynthia. Party: At least 5 Gen 4 Pokémon (Dex 387–493).",
+        "At least 5 Gen 4 Pokémon (Dex 387–493)", "", 484,
+    ),
+    (
+        "Reshiram", GEN5_LABEL, "Lv 70", "Sky Pillar summit",
+        "Defeat Rayquaza, unlock Battle Frontier. Avatar: N. Party: 5 Gen 5 Pokémon.",
+        "5 Gen 5 Pokémon", "", 643,
+    ),
+    (
+        "Zekrom", GEN5_LABEL, "Lv 70", "Sky Pillar summit",
+        "Defeat Rayquaza, unlock Battle Frontier. Avatar: N. Party: 5 Gen 5 Pokémon.",
+        "5 Gen 5 Pokémon", "", 644,
+    ),
+    (
+        "Solgaleo", GEN7_LABEL, "Evo", "Evolve Cosmoem (or Altering Cave)",
+        "Use Sun Stone or Shiny Stone on Cosmoem. (Opposite box legend obtainable in Altering Cave via Play as Pokémon).",
+        "Cosmoem + Sun/Shiny Stone", "", 791,
+    ),
+    (
+        "Lunala", GEN7_LABEL, "Evo", "Evolve Cosmoem (or Altering Cave)",
+        "Use Moon Stone or Dusk Stone on Cosmoem. (Opposite box legend obtainable in Altering Cave via Play as Pokémon).",
+        "Cosmoem + Moon/Dusk Stone", "", 792,
+    ),
+    # Clarify evolution/egg entries & Enamorus
+    (
+        "Phione", GEN4_LABEL, "Egg", "Route 117 Day Care",
+        "Breed Manaphy + Ditto at the Route 117 Day Care.",
+        "Manaphy + Ditto", "", 489,
+    ),
+    (
+        "Cosmoem", GEN7_LABEL, "Lv 43", "Evolution (from Cosmog)",
+        "Level Cosmog up to Level 43.",
+        "Cosmog Lv 43", "", 790,
+    ),
+    (
+        "Enamorus", GEN8_LABEL, "Lv 70", "Kanto Route 25 / Johto National Park (Multi-Region)",
+        "Kanto mode: 8 Kanto badges, Route 25 with 1 Fairy/Flying + 5 Fairy-types. Johto mode: National Park with Tornadus (1), Thundurus (2), Landorus (3) + 3 Female Fairy-types.",
+        "Tornadus + Thundurus + Landorus + 3 Female Fairy-types", "Multi-Region Event", 1213,
+    ),
+    # Missing Gen 7 entries
+    (
+        "Naganadel", GEN7_LABEL, "Evo", "Evolution (from Poipole)",
+        "Use Odd Incense on Poipole.",
+        "Poipole + Odd Incense", "", 804,
+    ),
+    (
+        "Type: Null", GEN7_LABEL, "—", "Undocumented in Quetzal Legendaries list",
+        "Present in Pokédex & Evolution tables (evolves to Silvally at Lv 36). Check Aether / Space Center events in ROM.",
+        "Type: Null -> Silvally Lv 36", "Undocumented in DB", 772,
+    ),
+    (
+        "Silvally", GEN7_LABEL, "Lv 36", "Evolution (from Type: Null)",
+        "Level Type: Null to Level 36.",
+        "Type: Null Lv 36", "", 773,
+    ),
+    (
+        "Stakataka", GEN7_LABEL, "—", "Undocumented in Quetzal Legendaries list",
+        "Present in Pokédex table (#805), no documented overworld spawn script recorded in project guide.",
+        "Ultra Beast (#805)", "Undocumented in DB", 805,
+    ),
+    (
+        "Meltan", GEN7_LABEL, "—", "Undocumented in Quetzal Legendaries list",
+        "Present in Pokédex & Evolution tables (evolves to Melmetal at Lv 42).",
+        "Meltan -> Melmetal Lv 42", "Undocumented in DB", 808,
+    ),
+    (
+        "Melmetal", GEN7_LABEL, "Lv 42", "Evolution (from Meltan)",
+        "Level Meltan to Level 42.",
+        "Meltan Lv 42", "", 809,
+    ),
+    # Missing Gen 9 Paradox Legendaries
+    (
+        "Koraidon", GEN9_LABEL, "Lv 70", "Cycling Road",
+        "Past Paradox Core: Cyclizar (Slot 1) + 4 Past Paradoxes (Great Tusk, Scream Tail, Flutter Mane, Brute Bonnet).",
+        "Cyclizar + 4 Past Paradox", "", 1336,
+    ),
+    (
+        "Gouging Fire", GEN9_LABEL, "Lv 70", "Fiery Path",
+        "Past Paradox Core: Entei (Slot 1) + 4 Past Paradoxes (Great Tusk, Scream Tail, Flutter Mane, Brute Bonnet).",
+        "Entei + 4 Past Paradox", "", 1373,
+    ),
+    (
+        "Raging Bolt", GEN9_LABEL, "Lv 70", "Safari Zone North",
+        "Past Paradox Core: Raikou (Slot 1) + 4 Past Paradoxes (Great Tusk, Scream Tail, Flutter Mane, Brute Bonnet).",
+        "Raikou + 4 Past Paradox", "", 1374,
+    ),
+    (
+        "Walking Wake", GEN9_LABEL, "Lv 70", "Safari Zone Lake",
+        "Past Paradox Core: Suicune (Slot 1) + 4 Past Paradoxes (Great Tusk, Scream Tail, Flutter Mane, Brute Bonnet).",
+        "Suicune + 4 Past Paradox", "", 1338,
+    ),
+    (
+        "Miraidon", GEN9_LABEL, "Lv 70", "Cycling Road",
+        "Future Paradox Core: Cyclizar (Slot 1) + 4 Future Paradoxes (Iron Treads, Iron Bundle, Iron Hands, Iron Jugulis).",
+        "Cyclizar + 4 Future Paradox", "", 1337,
+    ),
+    (
+        "Iron Leaves", GEN9_LABEL, "Lv 70", "Safari Zone East",
+        "Future Paradox Core: Virizion (Slot 1) + 4 Future Paradoxes (Iron Treads, Iron Bundle, Iron Hands, Iron Jugulis).",
+        "Virizion + 4 Future Paradox", "", 1339,
+    ),
+    (
+        "Iron Boulder", GEN9_LABEL, "Lv 70", "Safari Zone Breakable Rocks",
+        "Future Paradox Core: Terrakion (Slot 1) + 4 Future Paradoxes (Iron Treads, Iron Bundle, Iron Hands, Iron Jugulis).",
+        "Terrakion + 4 Future Paradox", "", 1375,
+    ),
+    (
+        "Iron Crown", GEN9_LABEL, "Lv 70", "Route 114 Waterfall",
+        "Future Paradox Core: Cobalion (Slot 1) + 4 Future Paradoxes (Iron Treads, Iron Bundle, Iron Hands, Iron Jugulis).",
+        "Cobalion + 4 Future Paradox", "", 1376,
+    ),
+]
+
 LEGENDARY_SPECIES_OVERRIDES: Dict[str, Tuple[int, str]] = {
     "Galarian Articuno": (975, "975"),
     "Galarian Zapdos": (976, "976"),
     "Galarian Moltres": (977, "977"),
-    "Dialga & Palkia": (483, "483,484"),
-    "Reshiram & Zekrom": (643, "643,644"),
-    "Solgaleo / Lunala": (791, "791,792"),
 }
 
 
@@ -118,8 +276,33 @@ def ensure_column(cur: sqlite3.Cursor, table: str, column: str, col_type: str) -
         cur.execute(f"ALTER TABLE {table} ADD COLUMN {column} {col_type}")
 
 
+def normalize_generation_bucket(name: str, old_gen: str) -> str:
+    if name in LEGENDARY_GENERATION_OVERRIDES:
+        return LEGENDARY_GENERATION_OVERRIDES[name]
+    g = (old_gen or "").lower()
+    if "1" in g or "kanto" in g:
+        return GEN1_LABEL
+    if "2" in g or "johto" in g:
+        return GEN2_LABEL
+    if "hoenn" in g or "3" in g:
+        return GEN3_LABEL
+    if "4" in g or "sinnoh" in g:
+        return GEN4_LABEL
+    if "5" in g or "unova" in g:
+        return GEN5_LABEL
+    if "6" in g or "kalos" in g:
+        return GEN6_LABEL
+    if "7" in g or "alola" in g:
+        return GEN7_LABEL
+    if "8" in g or "galar" in g or "hisui" in g:
+        return GEN8_LABEL
+    if "9" in g or "paldea" in g:
+        return GEN9_LABEL
+    return old_gen
+
+
 def upgrade_database(rom_path: str = ROM_PATH, db_path: str = DB_PATH) -> Dict[str, int]:
-    """Populate missing ROM species (1500..1528) and map legendary form species IDs."""
+    """Populate missing ROM species (1500..1528) and standardize all 114 legendary entries."""
     with open(rom_path, "rb") as f:
         rom = f.read()
 
@@ -129,7 +312,6 @@ def upgrade_database(rom_path: str = ROM_PATH, db_path: str = DB_PATH) -> Dict[s
     moves_map = dict(cur.execute("SELECT id, name FROM moves").fetchall())
     items_map = dict(cur.execute("SELECT id, name FROM items").fetchall())
 
-    # Insert/refresh species 1500..1528 (sp=1529+ is empty/placeholder).
     pokemon_rows = []
     learnset_rows = []
     evo_rows = []
@@ -201,13 +383,35 @@ def upgrade_database(rom_path: str = ROM_PATH, db_path: str = DB_PATH) -> Dict[s
     cur.execute("DELETE FROM evolutions WHERE pokemon_id >= 1500 OR target_id >= 1500")
     cur.executemany("INSERT INTO evolutions VALUES (?,?,?,?,?)", evo_rows)
 
-    # Link every row in legendaries to explicit species_id / species_ids.
+    # Standardize legendaries table: split grouped rows, add missing Paradox/Gen7 entries, map species_id.
     ensure_column(cur, "legendaries", "species_id", "INTEGER")
     ensure_column(cur, "legendaries", "species_ids", "TEXT")
 
-    leg_rows = cur.execute("SELECT rowid, name FROM legendaries").fetchall()
+    cur.execute(
+        "DELETE FROM legendaries WHERE name IN ('Dialga & Palkia', 'Reshiram & Zekrom', 'Solgaleo / Lunala')"
+    )
+    for lname, gen, lvl, loc, req, syn, notes, sp_id in LEGENDARY_UPSERTS:
+        cur.execute(
+            """
+            INSERT INTO legendaries (name, generation, level, location, requirements, synergy, notes, species_id, species_ids)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(name) DO UPDATE SET
+                generation = excluded.generation,
+                level = excluded.level,
+                location = excluded.location,
+                requirements = excluded.requirements,
+                synergy = excluded.synergy,
+                notes = excluded.notes,
+                species_id = excluded.species_id,
+                species_ids = excluded.species_ids
+            """,
+            (lname, gen, lvl, loc, req, syn, notes, sp_id, str(sp_id)),
+        )
+
+    leg_rows = cur.execute("SELECT rowid, name, generation FROM legendaries").fetchall()
     mapped_count = 0
-    for rowid, lname in leg_rows:
+    for rowid, lname, old_gen in leg_rows:
+        new_gen = normalize_generation_bucket(lname, old_gen)
         if lname in LEGENDARY_SPECIES_OVERRIDES:
             sp_id, sp_ids = LEGENDARY_SPECIES_OVERRIDES[lname]
         else:
@@ -224,13 +428,14 @@ def upgrade_database(rom_path: str = ROM_PATH, db_path: str = DB_PATH) -> Dict[s
         if sp_id is not None:
             mapped_count += 1
         cur.execute(
-            "UPDATE legendaries SET species_id = ?, species_ids = ? WHERE rowid = ?",
-            (sp_id, sp_ids, rowid),
+            "UPDATE legendaries SET generation = ?, species_id = ?, species_ids = ? WHERE rowid = ?",
+            (new_gen, sp_id, sp_ids, rowid),
         )
 
     conn.commit()
     total_pokemon = cur.execute("SELECT COUNT(*) FROM pokemon").fetchone()[0]
     total_natdex = cur.execute("SELECT COUNT(DISTINCT national_dex_num) FROM pokemon WHERE national_dex_num > 0").fetchone()[0]
+    total_legendaries = cur.execute("SELECT COUNT(*) FROM legendaries").fetchone()[0]
     conn.close()
 
     return {
@@ -238,7 +443,7 @@ def upgrade_database(rom_path: str = ROM_PATH, db_path: str = DB_PATH) -> Dict[s
         "added_learnsets": len(learnset_rows),
         "added_evolutions": len(evo_rows),
         "mapped_legendaries": mapped_count,
-        "total_legendaries": len(leg_rows),
+        "total_legendaries": total_legendaries,
         "total_pokemon": total_pokemon,
         "total_natdex": total_natdex,
     }

@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from quetzal_app.legendaries_view import LegendariesTrackerView
 from quetzal_app.pokedex_view import PokedexTrackerView
 from quetzal_app.save_sync import SaveSnapshot, SaveSyncController
 from quetzal_app.theme import APP_STYLESHEET, DB_PATH, DEFAULT_SAV_PATH
@@ -133,17 +134,17 @@ class QuetzalCompanionApp(QMainWindow):
         self.pokedex_view = PokedexTrackerView(db_path=self.db_path)
         self.pokedex_view.manual_catch_changed.connect(self._on_manual_catch)
 
-        self.legendaries_page = _build_placeholder_page(
-            "Step 3: Legendaries Tracker",
-            "Next rebuild step: dedicated Legendaries & Forms progress tracker with exact party, avatar, move, and sweep requirements.",
-        )
+        self.legendaries_view = LegendariesTrackerView(db_path=self.db_path)
+        self.legendaries_view.manual_catch_changed.connect(self._on_manual_catch)
+        self.legendaries_view.open_in_pokedex.connect(self._open_species_in_pokedex)
+
         self.map_page = _build_placeholder_page(
             "Step 4: 1-to-1 ROM Map, Trainers & Boss Pokémon",
             "Final rebuild step: authentic ROM-extracted 1:1 world map showing all normal & special trainers plus static/uncatchable Boss Pokémon locations.",
         )
 
         self.stack.addWidget(self.pokedex_view)
-        self.stack.addWidget(self.legendaries_page)
+        self.stack.addWidget(self.legendaries_view)
         self.stack.addWidget(self.map_page)
         root.addWidget(self.stack, 1)
 
@@ -152,10 +153,15 @@ class QuetzalCompanionApp(QMainWindow):
         for idx, btn in enumerate(self.nav_buttons):
             btn.setChecked(idx == index)
 
+    def _open_species_in_pokedex(self, species_id: int) -> None:
+        self.switch_tab(0)
+        self.pokedex_view.jump_to_species(species_id)
+
     def _on_snapshot_updated(self, snap: SaveSnapshot) -> None:
         self.snapshot = snap
         self._refresh_header_telemetry()
         self.pokedex_view.set_snapshot(snap)
+        self.legendaries_view.set_snapshot(snap)
 
     def _refresh_header_telemetry(self) -> None:
         s = self.snapshot
@@ -198,6 +204,7 @@ class QuetzalCompanionApp(QMainWindow):
         conn.close()
         self._refresh_header_telemetry()
         self.pokedex_view.set_snapshot(self.snapshot)
+        self.legendaries_view.set_snapshot(self.snapshot)
 
 
 def main() -> int:

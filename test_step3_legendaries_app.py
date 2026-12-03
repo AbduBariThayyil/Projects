@@ -1,0 +1,56 @@
+#!/usr/bin/env python3
+"""Headless verification tests for Step 3: Legendaries Completion Tracker."""
+
+import sys
+
+from PySide6.QtWidgets import QApplication
+
+sys.path.insert(0, "/home/vibecoder/Projects")
+import quetzal_companion
+from quetzal_app.theme import APP_STYLESHEET
+
+
+def test_step3_legendaries_tracker_loads_and_matches_pc_readiness():
+    app = QApplication.instance() or QApplication([])
+    app.setStyleSheet(APP_STYLESHEET)
+    win = quetzal_companion.QuetzalCompanionApp()
+    win.show()
+    win.switch_tab(1)
+    app.processEvents()
+
+    leg = win.legendaries_view
+    assert len(leg.all_legendaries) == 114
+    assert leg.filter_mode == "missing"
+    assert len(leg.filtered_legendaries) == 84
+    assert "84 unique National Dex left" in leg.list_summary_lbl.text()
+
+    # Verify Gen 1 & Gen 2 marked complete in generation dropdown
+    gen_items = [leg.gen_combo.itemText(i) for i in range(leg.gen_combo.count())]
+    assert any("Gen 1 · Kanto (8/8 ✓)" in t for t in gen_items)
+    assert any("Gen 2 · Johto (6/6 ✓)" in t for t in gen_items)
+
+    # Check Uxie shows safe Psychic picks and flags Lv.100 Gardevoir as protected
+    uxie_row = next(i for i, d in enumerate(leg.filtered_legendaries) if d["name"] == "Uxie")
+    leg.list_view.setCurrentIndex(leg.list_model.index(uxie_row, 0))
+    app.processEvents()
+    assert "Uxie" in leg.title_lbl.text()
+    assert "Route 120" in leg.loc_val_lbl.text()
+    assert "Matching Safe PC/Party Picks (25)" in leg.pc_match_lbl.text()
+    assert "Gardevoir [Box 45 Slot 8]" in leg.pc_match_lbl.text()
+
+    # Check Paradox Legendary (Koraidon) & Enamorus are in missing list with full metadata
+    missing_names = {d["name"] for d in leg.filtered_legendaries}
+    for req_name in [
+        "Koraidon", "Miraidon", "Walking Wake", "Iron Leaves",
+        "Gouging Fire", "Raging Bolt", "Iron Boulder", "Iron Crown",
+        "Enamorus", "Pecharunt", "Poipole", "Blacephalon",
+    ]:
+        assert req_name in missing_names
+
+    # Verify Galarian Articuno shows caught under Caught mode
+    leg.set_filter_mode("caught")
+    caught_names = {d["name"] for d in leg.filtered_legendaries}
+    assert {"Galarian Articuno", "Galarian Zapdos", "Galarian Moltres"}.issubset(caught_names)
+
+    win.close()
+    app.processEvents()

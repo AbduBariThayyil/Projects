@@ -24,6 +24,7 @@ class SaveSnapshot:
     caught_species: Set[int] = field(default_factory=set)
     seen_species: Set[int] = field(default_factory=set)
     held_locations: Dict[int, List[str]] = field(default_factory=dict)
+    protected_species_locs: Set[str] = field(default_factory=set)
     party_count: int = 0
     box_count: int = 0
     synced_at: str = ""
@@ -87,18 +88,21 @@ class SaveSyncController(QObject):
         seen_sp = parser.get_all_seen_species()
 
         held_locations: Dict[int, List[str]] = {}
+        protected_locs: Set[str] = set()
         for mon in party:
             sid = mon.get("species_id")
             if sid:
-                held_locations.setdefault(sid, []).append(
-                    f"Party Slot {mon['slot']} (Lv.{mon.get('level', '?')})"
-                )
+                loc = f"Party Slot {mon['slot']} (Lv.{mon.get('level', '?')})"
+                held_locations.setdefault(sid, []).append(loc)
+                if mon.get("level", 0) >= 100:
+                    protected_locs.add(loc)
         for mon in boxes:
             sid = mon.get("species_id")
             if sid:
-                held_locations.setdefault(sid, []).append(
-                    f"Box {mon['box']} Slot {mon['slot']}"
-                )
+                loc = f"Box {mon['box']} Slot {mon['slot']}"
+                held_locations.setdefault(sid, []).append(loc)
+                if mon.get("box") == 45 or mon.get("exp", 0) >= 1059860:
+                    protected_locs.add(loc)
 
         conn = sqlite3.connect(self.db_path, timeout=15.0)
         try:
@@ -117,6 +121,7 @@ class SaveSyncController(QObject):
             caught_species=caught_sp,
             seen_species=seen_sp,
             held_locations=held_locations,
+            protected_species_locs=protected_locs,
             party_count=len(party),
             box_count=len(boxes),
             synced_at=time.strftime("%H:%M:%S"),

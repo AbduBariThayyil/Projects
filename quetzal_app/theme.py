@@ -212,3 +212,13 @@ def get_sprite_pixmap(species_id: int, nat_dex: int = 0, size: int = 72) -> Opti
 
     _SPRITE_CACHE[key] = pixmap
     return pixmap
+
+
+def style_type_pill(label, tname: str) -> None:
+    """Apply rounded Pokémon type badge styling to a QLabel."""
+    color = TYPE_COLORS.get(tname, "#475569")
+    label.setText(tname.upper())
+    label.setStyleSheet(
+        f"background-color: {color}; color: #ffffff; border-radius: 4px; "
+        f"padding: 3px 9px; font-weight: 700; font-size: 11px;"
+    )

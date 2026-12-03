@@ -31,7 +31,7 @@ from PySide6.QtWidgets import (
 )
 
 from .save_sync import SaveSnapshot
-from .theme import DB_PATH, TYPE_COLORS, get_form_label, get_sprite_pixmap
+from .theme import DB_PATH, TYPE_COLORS, get_form_label, get_sprite_pixmap, style_type_pill
 
 GEN_RANGES: List[Tuple[str, Optional[Tuple[int, int]]]] = [
     ("All Generations", None),
@@ -543,9 +543,9 @@ class PokedexTrackerView(QWidget):
         suffix = f" · {form_label}" if form_label != "Standard" else ""
         self.mon_title_lbl.setText(f"#{nat:04d}  {mon['name']}{suffix}")
 
-        self._style_type_pill(self.type1_lbl, mon["type1"])
+        style_type_pill(self.type1_lbl, mon["type1"])
         if mon["type2"] and mon["type2"] != mon["type1"] and mon["type2"] != "None":
-            self._style_type_pill(self.type2_lbl, mon["type2"])
+            style_type_pill(self.type2_lbl, mon["type2"])
             self.type2_lbl.show()
         else:
             self.type2_lbl.hide()
@@ -625,14 +625,6 @@ class PokedexTrackerView(QWidget):
         self.bst_lbl.setText(f"Base Stat Total: {mon['bst']}  •  Catch Rate: {mon['catch_rate']}")
 
         self._load_obtainability_and_learnset(species_id)
-
-    def _style_type_pill(self, label: QLabel, tname: str) -> None:
-        color = TYPE_COLORS.get(tname, "#475569")
-        label.setText(tname.upper())
-        label.setStyleSheet(
-            f"background-color: {color}; color: #ffffff; border-radius: 4px; "
-            f"padding: 3px 9px; font-weight: 700; font-size: 11px;"
-        )
 
     def _clear_layout(self, layout: QHBoxLayout) -> None:
         while layout.count():
