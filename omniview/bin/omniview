@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# OmniView: Universal Media Streaming & Casting Suite (Anime, Movies, TV Shows)
+# OmniView: Fast Anime, Movies & TV Shows Streaming CLI (Local Default • --cast for TV)
 set -eo pipefail
 
 SOURCE="${BASH_SOURCE[0]}"
@@ -11,35 +11,21 @@ done
 BASE_DIR="$(cd -P "$(dirname "$SOURCE")/.." >/dev/null 2>&1 && pwd)"
 
 export PATH="$BASE_DIR/bin:$PATH"
-export OMNIVIEW_MENU="omniview-menu"
-export ANI_CLI_MENU="omniview-menu"
-
 RUNNER_PY="$BASE_DIR/lib/cli_runner.py"
-
-cleanup_session() {
-    trap - EXIT INT TERM
-    pkill -f hls_streamer.py 2>/dev/null || true
-    rm -f "${XDG_RUNTIME_DIR:-/tmp}/omniview_session_device" 2>/dev/null || true
-    rm -f "${XDG_RUNTIME_DIR:-/tmp}/omniview_first_ep_done" 2>/dev/null || true
-    rm -f "${XDG_RUNTIME_DIR:-/tmp}/omniview_action" 2>/dev/null || true
-    rm -f "${XDG_RUNTIME_DIR:-/tmp}/omniview_next_season_pending" 2>/dev/null || true
-    rm -f "${XDG_RUNTIME_DIR:-/tmp}/omniview_current_session.json" 2>/dev/null || true
-}
-trap cleanup_session EXIT
-trap 'cleanup_session; exit 130' INT
-trap 'cleanup_session; exit 143' TERM
 
 CONTINUE_MODE=0
 CONTINUE_QUERY=""
 DOWNLOAD_MODE=0
 TARGET_MODE="local"
-DEVICE_NAME="This Device"
-FORCE_TYPE=""
+DEVICE_NAME=""
+FORCE_TYPE="${OMNIVIEW_FORCE_TYPE:-}"
 QUALITY="1080p"
 SEASON=""
 EPISODE=""
 START_TIME=""
 MODE="sub"
+SELECT_NTH=""
+NO_SUB=0
 POSITIONAL_ARGS=()
 
 while [ $# -gt 0 ]; do
@@ -47,47 +33,42 @@ while [ $# -gt 0 ]; do
         -h|--help)
             cat << 'EOF'
 ──────────────────────────────────────────────────────────────────────────
-  OmniView  •  Universal Media Streaming & Cast Engine
+  OmniView  •  Fast Anime & Media Streaming CLI
 ──────────────────────────────────────────────────────────────────────────
 
 Usage:
+  omniview                         # Interactive Netflix-style TUI catalog (fzf)
   omniview [options] [query]
-  omniview --movie [title]
-  omniview --show [title]
+  omniview --cast "overgeared" -e 7 --dub -q 720p 16:29
+  omniview --movie "Interstellar"
   omniview --continue [query]
-  omniview --local [query]
   omniview --gui
 
 Options:
-  -c, --continue [query]    Resume last watched media right where you left off
-  -l, --local               Play locally on computer screen via MPV (default)
-  -t, --device <name|ip>    Cast to TV or target device (e.g. -t "Living Room TV")
-  -m, --movie [title]       Search and stream mainstream movies directly
-  --show, --tv [title]      Search and stream TV series directly
-  -a, --anime [title]       Search and stream anime directly
-  -s, --season <number>     Select specific season (1, 2, 3...)
-  -e, --episode <number>    Specify episode number (e.g. 1, 5)
-  -q, --quality <quality>   Video quality (1080p, 720p, 360p, best)
-  --dub                     Play English dubbed version (Anime)
+  -l, --local               Play locally on laptop via MPV (default)
+  --cast                    Cast to Chromecast TV (auto-discovers or uses last TV)
+  -t, --device <name|ip>    Target specific Chromecast device (implies --cast unless 'local')
+  -c, --continue [query]    Resume last watched media
+  -d, --download [query]    Download entire season (smartly skips watched episodes)
+  -a, --anime [title]       Search anime only
+  -m, --movie [title]       Search movies only
+  --show, --tv [title]      Search TV series only
+  -s, --season <num>        Season number
+  -e, --episode <num>       Episode number
+  -q, --quality <q>         Quality (1080p, 720p, 360p, best)
+  --dub                     Prefer English dubbed audio (Miruro/AnimePahe/HiAnime)
   -ns, --no-sub             Disable subtitles
-  -g, --gui                 Launch native GTK 4 / Libadwaita OmniView application
-
-Examples:
-  omniview "Solo Leveling"           # Unified search across Anime, Movies & Shows
-  omniview --movie "Interstellar"    # Watch Interstellar movie
-  omniview --show "Breaking Bad"     # Watch Breaking Bad TV series
-  omniview -c                        # Resume last played media
-  omniview -t "TV" "Frieren"         # Cast Frieren directly to TV
+  -ss, --time <ts>          Start timestamp (e.g. 16:29, 16;29, 989)
+  -S, --select-nth <num>    Pick Nth search result directly
+  -g, --gui                 Launch Netflix-style GTK4 OmniView Desktop App
 EOF
             exit 0
             ;;
         -g|--gui)
-            if [ -x ~/.local/bin/omniview-gui ]; then
-                exec ~/.local/bin/omniview-gui
-            elif [ -x "$BASE_DIR/gui/omniview-gui" ]; then
+            if [ -x "$BASE_DIR/gui/omniview-gui" ]; then
                 exec "$BASE_DIR/gui/omniview-gui"
-            else
-                echo "Launching CLI mode..."
+            elif [ -x ~/.local/bin/omniview-gui ]; then
+                exec ~/.local/bin/omniview-gui
             fi
             ;;
         -c|--continue)
@@ -105,22 +86,38 @@ EOF
             ;;
         -l|--local)
             TARGET_MODE="local"
-            DEVICE_NAME="This Device"
-            export OMNIVIEW_LOCAL=1
+            DEVICE_NAME=""
+            shift
+            ;;
+        --cast)
+            TARGET_MODE="cast"
             shift
             ;;
         -t|--device)
             if [ $# -ge 2 ]; then
-                DEVICE_NAME="$2"
                 if [ "$2" = "local" ] || [ "$2" = "0" ] || [ "$2" = "this" ]; then
                     TARGET_MODE="local"
+                    DEVICE_NAME=""
                 else
                     TARGET_MODE="cast"
+                    DEVICE_NAME="$2"
                 fi
                 shift 2
             else
+                TARGET_MODE="cast"
                 shift
             fi
+            ;;
+        -t=*|--device=*)
+            VAL="${1#*=}"
+            if [ "$VAL" = "local" ] || [ "$VAL" = "0" ] || [ "$VAL" = "this" ]; then
+                TARGET_MODE="local"
+                DEVICE_NAME=""
+            else
+                TARGET_MODE="cast"
+                DEVICE_NAME="$VAL"
+            fi
+            shift
             ;;
         -m|--movie)
             FORCE_TYPE="movie"
@@ -150,47 +147,41 @@ EOF
             fi
             ;;
         -s|--season)
-            if [ $# -ge 2 ]; then
-                SEASON="$2"
-                shift 2
-            else
-                shift
-            fi
+            [ $# -ge 2 ] && SEASON="$2" && shift 2 || shift
             ;;
-        -e|--episode)
-            if [ $# -ge 2 ]; then
-                EPISODE="$2"
-                shift 2
-            else
-                shift
-            fi
+        -s=*|--season=*)
+            SEASON="${1#*=}"; shift ;;
+        -e|--episode|-r|--range)
+            [ $# -ge 2 ] && EPISODE="$2" && shift 2 || shift
             ;;
+        -e=*|--episode=*)
+            EPISODE="${1#*=}"; shift ;;
         -q|--quality)
-            if [ $# -ge 2 ]; then
-                QUALITY="${2%p}p"
-                shift 2
-            else
-                shift
-            fi
+            [ $# -ge 2 ] && QUALITY="${2%p}p" && shift 2 || shift
             ;;
+        -q=*|--quality=*)
+            VAL="${1#*=}"; QUALITY="${VAL%p}p"; shift ;;
         --dub)
-            MODE="dub"
-            shift
-            ;;
+            MODE="dub"; shift ;;
         -ss|--time|--start|--seek)
-            if [ $# -ge 2 ]; then
-                START_TIME="$2"
-                shift 2
-            else
-                shift
-            fi
+            [ $# -ge 2 ] && START_TIME="$2" && shift 2 || shift
             ;;
+        -ss=*|--time=*|--start=*)
+            START_TIME="${1#*=}"; shift ;;
+        -S|--select-nth)
+            [ $# -ge 2 ] && SELECT_NTH="$2" && shift 2 || shift
+            ;;
+        -S=*|--select-nth=*)
+            SELECT_NTH="${1#*=}"; shift ;;
         -ns|--no-sub|--no-subs)
-            export OMNIVIEW_NO_SUB=1
-            shift
-            ;;
+            NO_SUB=1; shift ;;
         *)
-            POSITIONAL_ARGS+=("$1")
+            TIME_RE="^[0-9]+[:;][0-9]+([:;][0-9]+)?$"
+            if [[ "$1" =~ $TIME_RE ]] && [ -z "$START_TIME" ]; then
+                START_TIME="$1"
+            else
+                POSITIONAL_ARGS+=("$1")
+            fi
             shift
             ;;
     esac
@@ -198,51 +189,66 @@ done
 
 QUERY="${POSITIONAL_ARGS[*]}"
 
-# Handle --download
 if [ "$DOWNLOAD_MODE" = "1" ]; then
     if [ -z "$QUERY" ]; then
-        echo -n -e "\033[1;36mEnter media name to download: \033[0m"
+        echo -n -e "\033[1;36mEnter anime name to download: \033[0m"
         read -r QUERY || exit 1
     fi
+    export ANI_CAST_QUALITY="$QUALITY"
     exec python3 "$BASE_DIR/lib/anicast_engine.py" download "$QUERY" "${SEASON:-1}"
 fi
 
-# Handle --continue
-if [ "$CONTINUE_MODE" = "1" ]; then
-    python3 -c "
-import sys
-sys.path.insert(0, '$BASE_DIR/lib')
-import cli_runner
-cli_runner.handle_continue('$CONTINUE_QUERY' if '$CONTINUE_QUERY' else None)
-"
-    exit 0
-fi
+export OMNIVIEW_CLI_QUERY="$QUERY"
+export OMNIVIEW_CLI_CONT_QUERY="$CONTINUE_QUERY"
+export OMNIVIEW_CLI_CONTINUE="$CONTINUE_MODE"
+export OMNIVIEW_CLI_TARGET="$TARGET_MODE"
+export OMNIVIEW_CLI_DEVICE="$DEVICE_NAME"
+export OMNIVIEW_CLI_TYPE="$FORCE_TYPE"
+export OMNIVIEW_CLI_QUALITY="$QUALITY"
+export OMNIVIEW_CLI_MODE="$MODE"
+export OMNIVIEW_CLI_SEASON="$SEASON"
+export OMNIVIEW_CLI_EPISODE="$EPISODE"
+export OMNIVIEW_CLI_TIME="$START_TIME"
+export OMNIVIEW_CLI_NTH="$SELECT_NTH"
+export OMNIVIEW_CLI_NOSUB="$NO_SUB"
 
-# Execute unified python CLI runner
 exec python3 -c "
-import sys
+import os, sys
 sys.path.insert(0, '$BASE_DIR/lib')
 import cli_runner
 
-query = '''$QUERY'''.strip()
-target_mode = '''$TARGET_MODE'''
-device_name = '''$DEVICE_NAME'''
-force_type = '''$FORCE_TYPE''' or None
-quality = '''$QUALITY'''
-mode = '''$MODE'''
-season_opt = int('''$SEASON''') if '''$SEASON'''.isdigit() else None
-episode_opt = int('''$EPISODE''') if '''$EPISODE'''.isdigit() else None
-start_time = float('''$START_TIME''') if '''$START_TIME'''.replace('.', '', 1).isdigit() else 0.0
+target_mode = os.environ.get('OMNIVIEW_CLI_TARGET', 'local')
+device_name = os.environ.get('OMNIVIEW_CLI_DEVICE', '')
+quality = os.environ.get('OMNIVIEW_CLI_QUALITY', '1080p')
+mode = os.environ.get('OMNIVIEW_CLI_MODE', 'sub')
+no_sub = os.environ.get('OMNIVIEW_CLI_NOSUB') == '1'
+
+if os.environ.get('OMNIVIEW_CLI_CONTINUE') == '1':
+    cq = os.environ.get('OMNIVIEW_CLI_CONT_QUERY') or os.environ.get('OMNIVIEW_CLI_QUERY') or None
+    cli_runner.handle_continue(
+        cq, target_mode=target_mode, device_name=device_name,
+        quality=quality, mode=mode, no_sub=no_sub,
+    )
+    sys.exit(0)
+
+q = os.environ.get('OMNIVIEW_CLI_QUERY', '').strip()
+ft = os.environ.get('OMNIVIEW_CLI_TYPE') or None
+s_raw = os.environ.get('OMNIVIEW_CLI_SEASON', '')
+e_raw = os.environ.get('OMNIVIEW_CLI_EPISODE', '')
+n_raw = os.environ.get('OMNIVIEW_CLI_NTH', '')
+ts = cli_runner.parse_time_str(os.environ.get('OMNIVIEW_CLI_TIME', ''))
 
 cli_runner.run_interactive_selection(
-    query,
+    q,
     target_mode=target_mode,
     device_name=device_name,
-    force_type=force_type,
+    force_type=ft,
     quality=quality,
     mode=mode,
-    season_opt=season_opt,
-    episode_opt=episode_opt,
-    start_time=start_time,
+    season_opt=int(s_raw) if s_raw.isdigit() else None,
+    episode_opt=int(e_raw) if e_raw.isdigit() else None,
+    start_time=ts,
+    select_nth=int(n_raw) if n_raw.isdigit() else None,
+    no_sub=no_sub,
 )
 "

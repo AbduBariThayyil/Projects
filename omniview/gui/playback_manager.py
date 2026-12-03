@@ -69,26 +69,39 @@ class PlaybackManager:
     def __init__(self, on_status_change=None, on_auto_advance=None):
         self.on_status_change = on_status_change
         self.on_auto_advance = on_auto_advance
+        self.player_view = None
 
         self.current_process = None
-        self.current_proc_type = None  # "mpv" or "cast"
+        self.current_proc_type = None  # "embedded", "mpv", or "cast"
         self.current_title = None
         self.current_anime = None
         self.current_season = 1
         self.current_ep = 1
+        self.current_ep_id = None
         self.current_episodes_list = []
         self.current_device = None
         self.current_mode = "sub"
         self.current_quality = "1080p"
+        self.current_stream_info = None
+        self.current_play_kind = None  # "anime", "movie", "tv", "local"
+        self.current_imdb_id = None
+        self.current_file_path = None
 
         self._stop_requested = False
         self._ipc_thread = None
 
+    def set_player_view(self, player_view):
+        self.player_view = player_view
+
     def is_playing(self) -> bool:
+        if self.current_proc_type == "embedded":
+            return True
         return self.current_process is not None and self.current_process.poll() is None
 
     def stop_playback(self):
         self._stop_requested = True
+        if self.current_proc_type == "embedded" and self.player_view:
+            GLib.idle_add(self.player_view.stop_local)
         if self.current_process and self.current_process.poll() is None:
             try:
                 self.current_process.terminate()
@@ -132,9 +145,11 @@ class PlaybackManager:
             }
 
         base_anime, _, _ = anicast_engine.parse_anime_title(anime_title)
+        self.current_play_kind = "anime"
         self.current_anime = base_anime
         self.current_season = season_num
         self.current_ep = episode_num
+        self.current_ep_id = ep_id
         self.current_episodes_list = episodes_list
         self.current_device = target_device
         self.current_mode = mode
@@ -147,14 +162,27 @@ class PlaybackManager:
         )
         self.current_title = full_title
 
+        ep_meta = None
+        for ep in (episodes_list or []):
+            try:
+                if int(float(ep.get("number", -1))) == int(episode_num):
+                    ep_meta = ep
+                    break
+            except Exception:
+                pass
+        ep_sub_title = (ep_meta or {}).get("title") or f"Episode {episode_num}"
+        subtitle_meta = f"Season {season_num} • {ep_sub_title} ({quality} • {mode.upper()})"
+
+        has_next, next_title = self._peek_next_episode()
+
         if self.on_status_change:
             GLib.idle_add(self.on_status_change, "loading", full_title)
 
         def _worker():
             try:
-                # 1. Resolve stream
+                # 1. Resolve stream across Miruro/AnimePahe + HiAnime
                 stream_info = anicast_engine.resolve_stream(
-                    ep_id, mode=mode, preferred_quality=quality
+                    ep_id, mode=mode, preferred_quality=quality, anime_title=base_anime
                 )
                 if not stream_info:
                     if self.on_status_change:
@@ -164,10 +192,22 @@ class PlaybackManager:
                 if self._stop_requested:
                     return
 
+                self.current_stream_info = stream_info
                 vid_url = stream_info["video_url"]
                 master_url = stream_info.get("master_url") or vid_url
-                referer = stream_info["referer"]
+                referer = stream_info.get("referer", "")
+                origin = stream_info.get("origin", "")
                 sub_url = stream_info.get("sub_url", "")
+                skip_times = stream_info.get("skip_times") or {}
+                prov = stream_info.get("provider") or ""
+                meta_full = f"{subtitle_meta} • {prov}" if prov else subtitle_meta
+
+                # Pre-fetch next episode in background while user watches current episode
+                nxt_ep_obj = self._find_next_ep_obj()
+                if nxt_ep_obj:
+                    anicast_engine.prefetch_stream_async(
+                        nxt_ep_obj["id"], mode=mode, preferred_quality=quality, anime_title=base_anime
+                    )
 
                 # 2. Determine start time
                 start_time = explicit_start_time
@@ -181,9 +221,22 @@ class PlaybackManager:
                 is_local = target_device.get("is_local", True)
 
                 if is_local:
-                    self._play_local_mpv(vid_url, referer, sub_url, full_title, start_time)
+                    self._play_local_embedded_or_mpv(
+                        vid_url,
+                        referer,
+                        origin,
+                        sub_url,
+                        full_title,
+                        meta_full,
+                        start_time,
+                        skip_times=skip_times,
+                        has_next_ep=has_next,
+                        next_ep_title=next_title,
+                    )
                 else:
-                    self._play_chromecast(master_url, referer, sub_url, full_title, start_time, target_device)
+                    self._play_chromecast(
+                        master_url, referer, sub_url, full_title, start_time, target_device, origin=origin
+                    )
 
             except Exception as e:
                 if self.on_status_change:
@@ -191,6 +244,87 @@ class PlaybackManager:
 
         thread = threading.Thread(target=_worker, daemon=True)
         thread.start()
+
+    def _find_next_ep_obj(self):
+        next_ep_num = self.current_ep + 1
+        for ep in (self.current_episodes_list or []):
+            try:
+                if int(float(ep["number"])) == next_ep_num:
+                    return ep
+            except Exception:
+                pass
+        return None
+
+    def _peek_next_episode(self):
+        ep = self._find_next_ep_obj()
+        if ep:
+            t = ep.get("title") or f"Episode {ep['number']}"
+            return True, f"Episode {ep['number']}: {t}"
+        return False, ""
+
+    def step_episode(self, delta: int):
+        target_num = self.current_ep + delta
+        for ep in (self.current_episodes_list or []):
+            try:
+                if int(float(ep["number"])) == target_num:
+                    self.play_episode(
+                        self.current_anime,
+                        self.current_season,
+                        target_num,
+                        ep["id"],
+                        self.current_episodes_list,
+                        self.current_device,
+                        mode=self.current_mode,
+                        quality=self.current_quality,
+                        explicit_start_time=0.0,
+                    )
+                    return True
+            except Exception:
+                pass
+        return False
+
+    def handoff_playback_target(self, target_device: dict, resume_pos: float = 0.0):
+        """Hot-swaps active playback between embedded laptop player and Chromecast TV."""
+        if not self.current_stream_info and self.current_play_kind != "local":
+            return
+        self.stop_playback()
+        self._stop_requested = False
+        self.current_device = target_device
+        is_local = target_device.get("is_local", True)
+        pos = max(0.0, float(resume_pos or 0.0))
+
+        if self.current_play_kind == "local" and self.current_file_path:
+            if is_local:
+                self._play_local_embedded_or_mpv(
+                    self.current_file_path, "", "", "", self.current_title, "Local File", pos
+                )
+            else:
+                self._play_chromecast(self.current_file_path, "", "", self.current_title, pos, target_device)
+            return
+
+        info = self.current_stream_info or {}
+        vid_url = info.get("video_url") or ""
+        master_url = info.get("master_url") or vid_url
+        referer = info.get("referer", "")
+        origin = info.get("origin", "")
+        sub_url = info.get("sub_url", "")
+        has_next, next_title = self._peek_next_episode()
+
+        if is_local:
+            self._play_local_embedded_or_mpv(
+                vid_url,
+                referer,
+                origin,
+                sub_url,
+                self.current_title,
+                f"{self.current_quality} • {self.current_mode.upper()}",
+                pos,
+                skip_times=info.get("skip_times") or {},
+                has_next_ep=has_next,
+                next_ep_title=next_title,
+            )
+        else:
+            self._play_chromecast(master_url, referer, sub_url, self.current_title, pos, target_device, origin=origin)
 
     def play_movie(self, imdb_id: str, title: str, target_device: dict = None):
         """Streams a mainstream movie locally or to Chromecast."""
@@ -203,6 +337,8 @@ class PlaybackManager:
                 "ip": "127.0.0.1",
                 "is_local": True,
             }
+        self.current_play_kind = "movie"
+        self.current_imdb_id = imdb_id
         self.current_title = title
         self.current_device = target_device
         if self.on_status_change:
@@ -211,12 +347,29 @@ class PlaybackManager:
         def _worker():
             try:
                 stream_info = movies_engine.resolve_movie_stream(imdb_id, title)
+                self.current_stream_info = stream_info
                 start_time = get_resume_position(title)
                 is_local = target_device.get("is_local", True)
                 if is_local:
-                    self._play_local_mpv(stream_info["video_url"], stream_info.get("referer", ""), stream_info.get("sub_url", ""), title, start_time)
+                    self._play_local_embedded_or_mpv(
+                        stream_info["video_url"],
+                        stream_info.get("referer", ""),
+                        stream_info.get("origin", ""),
+                        stream_info.get("sub_url", ""),
+                        title,
+                        "Movie",
+                        start_time,
+                    )
                 else:
-                    self._play_chromecast(stream_info.get("master_url") or stream_info["video_url"], stream_info.get("referer", ""), stream_info.get("sub_url", ""), title, start_time, target_device)
+                    self._play_chromecast(
+                        stream_info.get("master_url") or stream_info["video_url"],
+                        stream_info.get("referer", ""),
+                        stream_info.get("sub_url", ""),
+                        title,
+                        start_time,
+                        target_device,
+                        origin=stream_info.get("origin", ""),
+                    )
             except Exception as e:
                 if self.on_status_change:
                     GLib.idle_add(self.on_status_change, "error", str(e))
@@ -235,6 +388,8 @@ class PlaybackManager:
                 "is_local": True,
             }
         full_title = f"{title} S{season_num:02d}E{episode_num:02d}"
+        self.current_play_kind = "tv"
+        self.current_imdb_id = imdb_id
         self.current_title = full_title
         self.current_device = target_device
         if self.on_status_change:
@@ -243,12 +398,29 @@ class PlaybackManager:
         def _worker():
             try:
                 stream_info = movies_engine.resolve_tv_stream(imdb_id, season_num, episode_num, title)
+                self.current_stream_info = stream_info
                 start_time = get_resume_position(full_title)
                 is_local = target_device.get("is_local", True)
                 if is_local:
-                    self._play_local_mpv(stream_info["video_url"], stream_info.get("referer", ""), stream_info.get("sub_url", ""), full_title, start_time)
+                    self._play_local_embedded_or_mpv(
+                        stream_info["video_url"],
+                        stream_info.get("referer", ""),
+                        stream_info.get("origin", ""),
+                        stream_info.get("sub_url", ""),
+                        full_title,
+                        f"TV Show • S{season_num:02d}E{episode_num:02d}",
+                        start_time,
+                    )
                 else:
-                    self._play_chromecast(stream_info.get("master_url") or stream_info["video_url"], stream_info.get("referer", ""), stream_info.get("sub_url", ""), full_title, start_time, target_device)
+                    self._play_chromecast(
+                        stream_info.get("master_url") or stream_info["video_url"],
+                        stream_info.get("referer", ""),
+                        stream_info.get("sub_url", ""),
+                        full_title,
+                        start_time,
+                        target_device,
+                        origin=stream_info.get("origin", ""),
+                    )
             except Exception as e:
                 if self.on_status_change:
                     GLib.idle_add(self.on_status_change, "error", str(e))
@@ -267,6 +439,8 @@ class PlaybackManager:
                 "is_local": True,
             }
         clean_title = title or os.path.basename(file_path).rsplit(".", 1)[0]
+        self.current_play_kind = "local"
+        self.current_file_path = file_path
         self.current_title = clean_title
         self.current_device = target_device
         if self.on_status_change:
@@ -277,7 +451,7 @@ class PlaybackManager:
                 start_time = get_resume_position(clean_title)
                 is_local = target_device.get("is_local", True)
                 if is_local:
-                    self._play_local_mpv(file_path, "", "", clean_title, start_time)
+                    self._play_local_embedded_or_mpv(file_path, "", "", "", clean_title, "Local Library", start_time)
                 else:
                     self._play_chromecast(file_path, "", "", clean_title, start_time, target_device)
             except Exception as e:
@@ -286,7 +460,48 @@ class PlaybackManager:
 
         threading.Thread(target=_worker, daemon=True).start()
 
-    def _play_local_mpv(self, video_url, referer, sub_url, title, start_time):
+    def _play_local_embedded_or_mpv(
+        self,
+        video_url,
+        referer,
+        origin,
+        sub_url,
+        title,
+        subtitle_meta,
+        start_time,
+        skip_times=None,
+        has_next_ep=False,
+        next_ep_title="",
+    ):
+        if self.player_view is not None:
+            self.current_proc_type = "embedded"
+
+            def _launch_ui():
+                if self._stop_requested:
+                    return False
+                self.player_view.play_stream(
+                    title=title,
+                    subtitle_meta=subtitle_meta,
+                    video_url=video_url,
+                    referer=referer,
+                    origin=origin,
+                    sub_url=sub_url,
+                    mode=self.current_mode,
+                    start_time=start_time,
+                    skip_times=skip_times,
+                    has_next_ep=has_next_ep,
+                    next_ep_title=next_ep_title,
+                )
+                if self.on_status_change:
+                    self.on_status_change("playing", title)
+                return False
+
+            GLib.idle_add(_launch_ui)
+            return
+
+        self._play_local_mpv(video_url, referer, sub_url, title, start_time, origin=origin)
+
+    def _play_local_mpv(self, video_url, referer, sub_url, title, start_time, origin=""):
         runtime_dir = os.environ.get("XDG_RUNTIME_DIR", "/tmp")
         sock_path = os.path.join(runtime_dir, f"anicast_mpv_{os.getpid()}_{int(time.time())}.sock")
         if os.path.exists(sock_path):
@@ -295,14 +510,19 @@ class PlaybackManager:
             except Exception:
                 pass
 
+        alang = "eng,en,English" if self.current_mode == "dub" else "jpn,ja,Japanese"
         cmd = [
             "mpv",
             f"--input-ipc-server={sock_path}",
             f"--force-media-title={title}",
             f"--referrer={referer}",
             "--user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+            "--demuxer-lavf-o=allowed_segment_extensions=ALL",
+            f"--alang={alang}",
             "--keep-open=no",
         ]
+        if origin:
+            cmd.append(f"--http-header-fields=Origin: {origin}")
         if sub_url:
             cmd.append(f"--sub-file={sub_url}")
         if start_time and start_time > 0:
@@ -441,10 +661,21 @@ class PlaybackManager:
         self._ipc_thread = threading.Thread(target=_monitor_ipc, daemon=True)
         self._ipc_thread.start()
 
-    def _play_chromecast(self, master_url, referer, sub_url, title, start_time, target_device):
+    def _play_chromecast(self, master_url, referer, sub_url, title, start_time, target_device, origin=""):
         env = os.environ.copy()
         dev_name = target_device.get("name", "TV")
         env["ANI_CAST_DEVICE"] = dev_name
+        env["ANI_CAST_QUALITY"] = self.current_quality
+        env["OMNIVIEW_QUALITY"] = self.current_quality
+        if self.current_mode == "dub":
+            env["ANI_CAST_DUB"] = "1"
+            env["OMNIVIEW_DUB"] = "1"
+        else:
+            env.pop("ANI_CAST_DUB", None)
+            env.pop("OMNIVIEW_DUB", None)
+        if origin:
+            env["ANI_CAST_ORIGIN"] = origin
+            env["OMNIVIEW_ORIGIN"] = origin
         if start_time and start_time > 0:
             env["ANI_CAST_START_TIME"] = str(round(start_time, 1))
 
@@ -477,6 +708,8 @@ class PlaybackManager:
         self.current_process = proc
         self.current_proc_type = "cast"
 
+        if self.player_view is not None:
+            GLib.idle_add(self.player_view.show_cast_remote, title, dev_name)
         if self.on_status_change:
             GLib.idle_add(self.on_status_change, "playing", title)
 

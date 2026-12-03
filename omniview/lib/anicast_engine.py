@@ -10,9 +10,13 @@ import re
 import json
 import time
 import base64
+import threading
 import urllib.parse
 import urllib.request
 import subprocess
+
+import anilist_client
+import miruro_client
 
 RESUME_FILE = os.path.expanduser("~/.local/state/omniview/resume_state.json")
 LEGACY_RESUME_FILE = os.path.expanduser("~/.local/state/ani-cast/resume_state.json")
@@ -28,6 +32,19 @@ DEFAULT_HEADERS = {
     "Accept": "*/*",
 }
 XOR_KEY = b"otaku-embed-v1"
+
+_STREAM_CACHE = {}
+_EPISODE_CACHE = {}
+_SEARCH_CACHE = {}
+_CACHE_LOCK = threading.Lock()
+
+
+# Re-export Netflix catalog & watchlist APIs
+get_netflix_catalog = anilist_client.get_netflix_catalog
+get_anime_details = anilist_client.get_anime_details
+load_watchlist = anilist_client.load_watchlist
+is_in_watchlist = anilist_client.is_in_watchlist
+toggle_watchlist = anilist_client.toggle_watchlist
 
 def format_time(seconds):
     if not seconds or seconds < 0:
@@ -97,7 +114,7 @@ def http_get(url, headers=None, is_json=False):
     except Exception:
         return None
 
-def search_anime(query):
+def search_hianime(query):
     if not query or not query.strip():
         return []
     url = SEARCH_URL + urllib.parse.quote(query.strip())
@@ -129,7 +146,8 @@ def search_anime(query):
                     "title": clean_title,
                     "slug": slug,
                     "id": anime_id,
-                    "poster": poster
+                    "poster": poster,
+                    "source": "hianime",
                 })
         return results
 
@@ -151,11 +169,77 @@ def search_anime(query):
                 "title": clean_title,
                 "slug": slug,
                 "id": anime_id,
-                "poster": None
+                "poster": None,
+                "source": "hianime",
             })
     return results
 
-def get_episodes(anime_slug_or_id):
+
+def search_anime(query):
+    """
+    Unified fast anime search:
+    Queries Miruro (multi-provider with AniList IDs) first, falling back to HiAnime.
+    Results are cached in memory for 10 minutes.
+    """
+    if not query or not query.strip():
+        return []
+    q_key = query.strip().lower()
+    now = time.time()
+    with _CACHE_LOCK:
+        cached = _SEARCH_CACHE.get(q_key)
+        if cached and cached[0] > now:
+            return cached[1]
+
+    results = miruro_client.search_miruro(query)
+    if not results:
+        results = search_hianime(query)
+
+    if results:
+        with _CACHE_LOCK:
+            _SEARCH_CACHE[q_key] = (now + 600, results)
+    return results
+
+
+def ensure_playable_anime(anime: dict) -> dict:
+    """
+    Resolves an AniList catalog card into a playable Miruro or HiAnime record
+    carrying `miruro_id` / `slug` while preserving rich AniList metadata.
+    """
+    if not anime:
+        return {}
+    if anime.get("miruro_id") or anime.get("source") == "hianime":
+        return anime
+
+    title = anime.get("english") or anime.get("title") or anime.get("romaji") or ""
+    romaji = anime.get("romaji") or ""
+    aid = anime.get("anilist_id")
+    mal_id = anime.get("mal_id")
+
+    match = None
+    if title:
+        match = miruro_client.find_miruro_match(title, anilist_id=aid, mal_id=mal_id)
+    if not match and romaji and romaji.lower() != title.lower():
+        match = miruro_client.find_miruro_match(romaji, anilist_id=aid, mal_id=mal_id)
+
+    merged = dict(anime)
+    if match:
+        merged["miruro_id"] = match["miruro_id"]
+        merged["slug"] = match["miruro_id"]
+        merged["id"] = match["miruro_id"]
+        if not merged.get("poster"):
+            merged["poster"] = match.get("poster")
+        return merged
+
+    # Fallback to HiAnime search
+    hi = search_hianime(title or romaji)
+    if hi:
+        merged["slug"] = hi[0]["slug"]
+        merged["id"] = hi[0]["id"]
+        merged["source"] = "hianime"
+    return merged
+
+
+def get_episodes_hianime(anime_slug_or_id):
     anime_id = anime_slug_or_id.split("-")[-1] if "-" in str(anime_slug_or_id) else str(anime_slug_or_id)
     url = f"{EPISODES_URL}{anime_id}"
     data = http_get(url, headers={"X-Requested-With": "XMLHttpRequest"}, is_json=True)
@@ -175,24 +259,90 @@ def get_episodes(anime_slug_or_id):
             })
     return episodes
 
-def get_related_seasons(anime_slug):
+
+def get_episodes(anime_slug_or_id):
+    """Fetches episodes from Miruro (rich titles + TMDB stills) or HiAnime, with caching."""
+    if not anime_slug_or_id:
+        return []
+    key = str(anime_slug_or_id)
+    now = time.time()
+    with _CACHE_LOCK:
+        cached = _EPISODE_CACHE.get(key)
+        if cached and cached[0] > now:
+            return cached[1]
+
+    # Miruro IDs are alphanumeric hashes (~32 chars, no hyphen-digits suffix) vs HiAnime slugs (`title-12345`)
+    is_hianime = ("-" in key and key.split("-")[-1].isdigit()) or key.isdigit()
+    if is_hianime:
+        eps = get_episodes_hianime(key)
+    else:
+        eps = miruro_client.get_miruro_episodes(key)
+        if not eps:
+            eps = get_episodes_hianime(key)
+
+    if eps:
+        with _CACHE_LOCK:
+            _EPISODE_CACHE[key] = (now + 600, eps)
+    return eps
+
+
+def get_related_seasons(anime_slug, anilist_id=None):
+    """Discovers related seasons via AniList relations (preferred) or HiAnime watch page."""
+    seasons = []
+    if anilist_id:
+        details = anilist_client.get_anime_details(anilist_id)
+        if details:
+            seasons.append({
+                "title": details.get("title"),
+                "anilist_id": details.get("anilist_id"),
+                "slug": str(details.get("anilist_id")),
+                "season": 1,
+                "year": details.get("year"),
+                "poster": details.get("poster"),
+            })
+            seq_idx = 2
+            for rel in (details.get("relations") or []):
+                if rel.get("relation") in ("SEQUEL", "PREQUEL") and rel.get("format") in ("TV", "ONA", "TV_SHORT", "MOVIE", ""):
+                    seasons.append({
+                        "title": rel.get("title"),
+                        "anilist_id": rel.get("anilist_id"),
+                        "slug": str(rel.get("anilist_id")),
+                        "season": 0 if rel.get("relation") == "PREQUEL" else seq_idx,
+                        "year": rel.get("year"),
+                        "poster": rel.get("poster"),
+                    })
+                    if rel.get("relation") == "SEQUEL":
+                        seq_idx += 1
+            if len(seasons) > 1:
+                seasons.sort(key=lambda x: (x.get("year") or 9999, x.get("season", 1)))
+                for idx, s in enumerate(seasons, 1):
+                    s["season"] = idx
+                return seasons
+
+    if not anime_slug or ("-" not in str(anime_slug)):
+        return []
+
     url = f"{BASE_URL}/watch/{anime_slug}"
     html = http_get(url)
     if not html:
         return []
-    matches = re.findall(r'<a[^>]*href=\"https://hianime\.at/watch/([^\"]+)\"[^>]*class=\"[^\"]*os-item[^\"]*\"[^>]*title=\"([^\"]+)\"', html)
+    matches = re.findall(
+        r'<a[^>]*href="(?:https?://[^/]+)?/watch/([^"]+)"[^>]*class="[^"]*os-item[^"]*"[^>]*title="([^"]+)"',
+        html,
+    )
     seasons = []
     seen = set()
     for s_slug, s_title in matches:
         if s_slug not in seen:
             seen.add(s_slug)
-            clean_title = s_title.replace('&#039;', "'").replace('&quot;', '"').replace('&amp;', '&').strip()
+            clean_title = s_title.replace("&#039;", "'").replace("&quot;", '"').replace("&amp;", "&").strip()
             _, s_num, _ = parse_anime_title(clean_title)
-            seasons.append({'title': clean_title, 'slug': s_slug, 'season': s_num})
-    seasons.sort(key=lambda x: x['season'])
+            seasons.append({"title": clean_title, "slug": s_slug, "season": s_num})
+    seasons.sort(key=lambda x: x["season"])
     return seasons
 
-def resolve_stream(episode_id, mode="sub", preferred_quality="1080p"):
+
+def resolve_stream_hianime(episode_id, mode="sub", preferred_quality="1080p", strict_mode=False):
     url = f"{SERVERS_URL}{episode_id}"
     data = http_get(url, headers={"X-Requested-With": "XMLHttpRequest"}, is_json=True)
     if not data or "html" not in data:
@@ -204,7 +354,7 @@ def resolve_stream(episode_id, mode="sub", preferred_quality="1080p"):
     m = pattern.search(html)
     if not m:
         m = re.search(r'data-type="' + mode + r'"[^>]*data-hash="([^"]*)"', html)
-    if not m:
+    if not m and not strict_mode:
         m = re.search(r'data-hash="([^"]*)"', html)
     if not m:
         return None
@@ -227,7 +377,6 @@ def resolve_stream(episode_id, mode="sub", preferred_quality="1080p"):
         if not master_m3u8:
             return None
 
-        # Subtitles
         sub_url = ""
         for s in stream_data.get("subtitles", []):
             if s.get("default") or s.get("lang") == "English":
@@ -236,8 +385,6 @@ def resolve_stream(episode_id, mode="sub", preferred_quality="1080p"):
         if not sub_url and stream_data.get("subtitles"):
             sub_url = stream_data["subtitles"][0].get("src", "")
 
-        # Qualities
-        # Check if master_m3u8 contains multi-track audio (#EXT-X-MEDIA:TYPE=AUDIO)
         has_audio_track = False
         target_url = master_m3u8
         try:
@@ -266,10 +413,80 @@ def resolve_stream(episode_id, mode="sub", preferred_quality="1080p"):
             "video_url": master_m3u8 if has_audio_track else target_url,
             "master_url": master_m3u8,
             "sub_url": sub_url,
-            "referer": referer
+            "referer": referer,
+            "origin": referer.rstrip("/"),
+            "skip_times": {},
+            "provider": "hianime:zoko",
         }
     except Exception:
         return None
+
+
+def resolve_stream(episode_id, mode="sub", preferred_quality="1080p", anime_title=None):
+    """
+    Resolves stream across Miruro (all sub/dub providers including AnimePahe/Bun/Sun/Hop)
+    and HiAnime fallback. Cached for 2 minutes for instant playback.
+    """
+    ep_id_str = str(episode_id)
+    cache_key = f"{ep_id_str}:{mode}:{preferred_quality}"
+    now = time.time()
+    with _CACHE_LOCK:
+        cached = _STREAM_CACHE.get(cache_key)
+        if cached and cached[0] > now:
+            return cached[1]
+
+    result = None
+    if ep_id_str.startswith("miruro:"):
+        parts = ep_id_str.split(":", 2)
+        if len(parts) == 3:
+            _, mid, ep_num = parts
+            result = miruro_client.resolve_miruro_stream(
+                mid, ep_num, mode=mode, preferred_quality=preferred_quality
+            )
+            # If requested dub isn't on Miruro or Miruro failed, fallback to HiAnime
+            if (not result or (mode == "dub" and result.get("track_kind") != "dub")) and anime_title:
+                hi_res = search_hianime(anime_title)
+                if hi_res:
+                    hi_eps = get_episodes_hianime(hi_res[0]["slug"])
+                    hi_ep = next((e for e in hi_eps if str(e["number"]) == str(ep_num)), None)
+                    if hi_ep:
+                        hi_stream = resolve_stream_hianime(
+                            hi_ep["id"], mode=mode, preferred_quality=preferred_quality, strict_mode=(mode == "dub")
+                        )
+                        if hi_stream:
+                            result = hi_stream
+    else:
+        # HiAnime episode id: strictly check requested mode first
+        result = resolve_stream_hianime(
+            ep_id_str, mode=mode, preferred_quality=preferred_quality, strict_mode=(mode == "dub")
+        )
+        # If dub requested and missing on HiAnime, try Miruro multi-provider dub (AnimePahe/Bun/Hop)
+        if not result and mode == "dub" and anime_title:
+            m_res = miruro_client.find_miruro_match(anime_title)
+            if m_res:
+                # Try matching ep 1 or extract from cache
+                result = miruro_client.resolve_miruro_stream(
+                    m_res["miruro_id"], "1", mode="dub", preferred_quality=preferred_quality
+                )
+        if not result:
+            result = resolve_stream_hianime(
+                ep_id_str, mode=mode, preferred_quality=preferred_quality, strict_mode=False
+            )
+
+    if result:
+        with _CACHE_LOCK:
+            _STREAM_CACHE[cache_key] = (now + 120, result)
+    return result
+
+
+def prefetch_stream_async(episode_id, mode="sub", preferred_quality="1080p", anime_title=None):
+    """Non-blocking background pre-resolver (e.g. for next episode)."""
+    if not episode_id:
+        return
+    threading.Thread(
+        target=lambda: resolve_stream(episode_id, mode=mode, preferred_quality=preferred_quality, anime_title=anime_title),
+        daemon=True,
+    ).start()
 
 def resolve_continue_target(query=None):
     """
@@ -552,7 +769,7 @@ if __name__ == "__main__":
             sys.exit(1)
 
         target_ep = next((e for e in eps if int(float(e["number"])) == ep_no), eps[0])
-        stream_info = resolve_stream(target_ep["id"], mode=mode, preferred_quality=quality)
+        stream_info = resolve_stream(target_ep["id"], mode=mode, preferred_quality=quality, anime_title=results[0]["title"])
         if not stream_info:
             print(f"\033[1;31m[!] Failed to resolve stream for Episode {ep_no}.\033[0m")
             sys.exit(1)
@@ -561,6 +778,10 @@ if __name__ == "__main__":
         video_url = stream_info.get("video_url") or stream_info.get("master_url")
         sub_url = stream_info.get("sub_url", "")
         referer = stream_info.get("referer", "")
+        origin = stream_info.get("origin", "")
+        if origin:
+            os.environ["ANI_CAST_ORIGIN"] = origin
+            os.environ["OMNIVIEW_ORIGIN"] = origin
 
         mpv_chromecast = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "bin", "mpv-chromecast")
         args = [

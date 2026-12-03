@@ -198,6 +198,7 @@ def get_local_ip(target_ip):
         s.close()
 
 REFERER = ""
+ORIGIN = os.environ.get("OMNIVIEW_ORIGIN") or os.environ.get("ANI_CAST_ORIGIN") or ""
 M3U8_URL = ""
 SUB_FILE = ""
 TITLE = ""
@@ -366,6 +367,8 @@ class SegmentBuffer:
             "Accept": "*/*",
             "Connection": "keep-alive",
         }
+        if ORIGIN:
+            headers["Origin"] = ORIGIN
         for attempt in range(4):
             try:
                 resp = self.session.get(url, headers=headers, timeout=(4.0, 12.0))
@@ -516,6 +519,8 @@ class HLSProxyHandler(http.server.BaseHTTPRequestHandler):
                 if cached_variant is None:
                     try:
                         h = {"Referer": REFERER, "User-Agent": "Mozilla/5.0"}
+                        if ORIGIN:
+                            h["Origin"] = ORIGIN
                         s = session or requests.Session()
                         resp = s.get(target_url, headers=h, timeout=12)
                         if resp.status_code == 200:
@@ -1337,6 +1342,8 @@ def main():
     # 3. Fetch stream playlist
     print(f"\033[1;36m==>\033[0m Connecting to stream: {TITLE}...", flush=True)
     req_headers = {"Referer": REFERER, "User-Agent": "Mozilla/5.0"}
+    if ORIGIN:
+        req_headers["Origin"] = ORIGIN
     resp = session.get(M3U8_URL, headers=req_headers, timeout=15)
     raw_m3u8 = resp.text
 

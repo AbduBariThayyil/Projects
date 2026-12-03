@@ -245,3 +245,221 @@ preferencesgroup list > row {
     color: @mocha_text;
     letter-spacing: 0.4px;
 }
+
+/* =========================================================================
+ * Netflix-Style Anime UI & Embedded Player OSD Styles
+ * ========================================================================= */
+.netflix-billboard {
+    background: linear-gradient(135deg, alpha(@mauve, 0.24), alpha(@crust, 0.96));
+    border: 1px solid alpha(@mauve, 0.35);
+    border-radius: 16px;
+    padding: 0;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+}
+
+.billboard-scrim {
+    background: linear-gradient(90deg, rgba(17, 17, 27, 0.94) 0%, rgba(17, 17, 27, 0.78) 55%, rgba(17, 17, 27, 0.30) 100%);
+    padding: 24px 26px;
+}
+
+.billboard-title {
+    font-size: 1.65rem;
+    font-weight: 800;
+    color: @mocha_text;
+    letter-spacing: -0.2px;
+}
+
+.billboard-desc {
+    font-size: 0.90rem;
+    color: @subtext0;
+    line-height: 1.35;
+}
+
+.rail-title {
+    font-size: 1.08rem;
+    font-weight: 700;
+    color: @mocha_text;
+    margin-bottom: 4px;
+}
+
+.netflix-card {
+    background-color: alpha(@mantle, 0.85);
+    border: 1px solid alpha(@surface1, 0.45);
+    border-radius: 12px;
+    padding: 0;
+    transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.netflix-card:hover {
+    background-color: alpha(@surface0, 0.85);
+    border-color: @mauve;
+}
+
+.netflix-card-title {
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: @mocha_text;
+    padding: 6px 8px 4px 8px;
+}
+
+.netflix-card-meta {
+    font-size: 0.74rem;
+    color: @subtext0;
+    padding: 0 8px 8px 8px;
+}
+
+.score-pill {
+    background-color: rgba(17, 17, 27, 0.82);
+    color: @green;
+    border: 1px solid alpha(@green, 0.45);
+    border-radius: 6px;
+    padding: 2px 6px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    margin: 6px;
+}
+
+.ep-grid-card {
+    background-color: alpha(@surface0, 0.55);
+    border: 1px solid alpha(@surface1, 0.45);
+    border-radius: 12px;
+    padding: 8px;
+    transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.ep-grid-card:hover {
+    background-color: alpha(@surface1, 0.75);
+    border-color: @mauve;
+}
+
+.btn-netflix-play {
+    background-color: @mocha_text;
+    color: @crust;
+    border-radius: 20px;
+    padding: 8px 18px;
+    font-weight: 800;
+}
+
+.btn-netflix-play:hover {
+    background-color: @mauve;
+    color: @crust;
+}
+
+/* Embedded Player OSD */
+.player-root {
+    background-color: #000000;
+}
+
+.player-top-osd {
+    background: linear-gradient(180deg, rgba(11, 11, 18, 0.90) 0%, rgba(11, 11, 18, 0.0) 100%);
+    padding: 14px 20px 28px 20px;
+}
+
+.player-bottom-osd {
+    background: linear-gradient(0deg, rgba(11, 11, 18, 0.94) 0%, rgba(11, 11, 18, 0.65) 60%, rgba(11, 11, 18, 0.0) 100%);
+    padding: 28px 22px 14px 22px;
+}
+
+.player-title {
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: #ffffff;
+}
+
+.player-subtitle {
+    font-size: 0.80rem;
+    color: @subtext0;
+}
+
+.player-time-lbl {
+    font-size: 0.80rem;
+    font-weight: 600;
+    color: @mocha_text;
+    min-width: 48px;
+}
+
+.osd-circle-btn {
+    background-color: rgba(30, 30, 46, 0.70);
+    color: @mocha_text;
+    border-radius: 999px;
+    padding: 6px 10px;
+}
+
+.osd-circle-btn:hover {
+    background-color: rgba(203, 166, 247, 0.30);
+    color: #ffffff;
+}
+
+.osd-play-btn {
+    background-color: @mauve;
+    color: @crust;
+    border-radius: 999px;
+    min-width: 42px;
+    min-height: 42px;
+}
+
+.osd-play-btn:hover {
+    background-color: @mocha_text;
+}
+
+.osd-pill-btn {
+    background-color: rgba(30, 30, 46, 0.78);
+    color: @mocha_text;
+    border: 1px solid alpha(@surface2, 0.55);
+    border-radius: 18px;
+    padding: 5px 12px;
+    font-weight: 600;
+}
+
+.osd-pill-btn:hover {
+    background-color: rgba(203, 166, 247, 0.25);
+    border-color: @mauve;
+}
+
+.player-status-pill {
+    background-color: rgba(17, 17, 27, 0.88);
+    border: 1px solid alpha(@mauve, 0.45);
+    border-radius: 22px;
+    padding: 10px 20px;
+}
+
+.skip-intro-btn {
+    background-color: rgba(17, 17, 27, 0.90);
+    color: #ffffff;
+    border: 1.5px solid @mocha_text;
+    border-radius: 8px;
+    padding: 8px 18px;
+    font-weight: 700;
+    font-size: 0.92rem;
+}
+
+.skip-intro-btn:hover {
+    background-color: @mocha_text;
+    color: @crust;
+}
+
+.up-next-card {
+    background-color: rgba(24, 24, 37, 0.94);
+    border: 1px solid alpha(@mauve, 0.55);
+    border-radius: 14px;
+    padding: 14px 16px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+}
+
+.netflix-slider trough {
+    min-height: 6px;
+    border-radius: 3px;
+    background-color: rgba(255, 255, 255, 0.22);
+}
+
+.netflix-slider highlight {
+    border-radius: 3px;
+    background-color: @mauve;
+}
+
+.netflix-slider slider {
+    min-width: 14px;
+    min-height: 14px;
+    border-radius: 7px;
+    background-color: #ffffff;
+}
