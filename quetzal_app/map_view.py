@@ -4,7 +4,7 @@ import json
 import sqlite3
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-from PySide6.QtCore import QAbstractListModel, QModelIndex, QPointF, QRectF, Qt, Signal
+from PySide6.QtCore import QAbstractListModel, QModelIndex, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QBrush, QColor, QFont, QImage, QMouseEvent, QPainter, QPen, QPixmap, QWheelEvent
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -25,12 +25,12 @@ from .theme import DB_PATH, get_sprite_pixmap
 
 VIEW_MODES = [
     ("Hoenn Overworld (1:1)", "hoenn"),
-    ("Kanto Overworld (1:1)", "kanto"),
-    ("Johto World (1:1)", "johto"),
     ("Safari Zone (1:1)", "safari"),
-    ("Sevii Islands (1:1)", "sevii"),
-    ("Single Map / Dungeon Floor", "single"),
+    ("Single Map / Hoenn Dungeons", "single"),
 ]
+
+# Special Hoenn interior maps whose ROM mapsec placeholder sits >=195
+HOENN_INCLUDED_MAPS = {(24, 24), (24, 98)}
 
 
 class DirectoryListModel(QAbstractListModel):
@@ -113,13 +113,16 @@ class OneToOneMapCanvas(QWidget):
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
-        if self._auto_fit_pending and self.width() > 100 and self.height() > 100:
-            self._auto_fit_pending = False
-            self.fit_to_view()
+        if self._auto_fit_pending:
+            QTimer.singleShot(0, self._apply_pending_fit)
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         if self._auto_fit_pending and self.isVisible() and self.width() > 100 and self.height() > 100:
+            self._apply_pending_fit()
+
+    def _apply_pending_fit(self) -> None:
+        if self._auto_fit_pending and self.width() > 100 and self.height() > 100:
             self._auto_fit_pending = False
             self.fit_to_view()
 
@@ -184,11 +187,12 @@ class OneToOneMapCanvas(QWidget):
         img_w = max(1, int(max_x - min_x))
         img_h = max(1, int(max_y - min_y))
         img = QImage(img_w, img_h, QImage.Format_ARGB32)
-        img.fill(QColor("#131523").rgba())
+        img.fill(QColor("#1e3557").rgba())
 
-        clr_land = QColor("#2a2c48").rgba()
-        clr_water = QColor("#203a62").rgba()
-        clr_wall = QColor("#181a2c").rgba()
+        clr_land = QColor("#4e7c5b").rgba()
+        clr_elev = QColor("#8f7c5c").rgba()
+        clr_water = QColor("#2f6ea8").rgba()
+        clr_wall = QColor("#2a2c44").rgba()
 
         for pm in self._placed_maps:
             ox = int(pm["ox"] - min_x)
@@ -204,7 +208,14 @@ class OneToOneMapCanvas(QWidget):
             for idx, ch in enumerate(grid[: w * h]):
                 lx = idx % w
                 ly = idx // w
-                c = clr_wall if ch == "#" else (clr_water if ch == "~" else clr_land)
+                if ch == "#":
+                    c = clr_wall
+                elif ch == "~":
+                    c = clr_water
+                elif ch == "^":
+                    c = clr_elev
+                else:
+                    c = clr_land
                 img.setPixel(ox + lx, oy + ly, c)
 
         self._terrain_pixmap = QPixmap.fromImage(img)
@@ -218,7 +229,7 @@ class OneToOneMapCanvas(QWidget):
     def paintEvent(self, _event) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing, True)
-        p.fillRect(self.rect(), QColor("#131523"))
+        p.fillRect(self.rect(), QColor("#182842"))
 
         b = self._world_bounds
         if self._terrain_pixmap is not None:
@@ -443,12 +454,14 @@ class MapTrainersBossesView(QWidget):
             ORDER BY map_group ASC, map_num ASC
             """
         ).fetchall():
-            mg, mn = row[0], row[1]
+            mg, mn, reg = row[0], row[1], row[3]
+            if reg != "Hoenn" and (mg, mn) not in HOENN_INCLUDED_MAPS:
+                continue
             self.maps_by_id[(mg, mn)] = {
                 "map_group": mg,
                 "map_num": mn,
                 "name": row[2],
-                "region": row[3],
+                "region": "Hoenn",
                 "mapsec": row[4],
                 "width": row[5],
                 "height": row[6],
@@ -464,6 +477,11 @@ class MapTrainersBossesView(QWidget):
             ORDER BY is_special DESC, map_group ASC, map_num ASC, trainer_id ASC
             """
         ).fetchall():
+            mg, mn, reg = row[7], row[8], row[10]
+            if mg >= 0 and (mg, mn) not in self.maps_by_id:
+                continue
+            if mg < 0 and reg in ("Kanto", "Johto", "Sevii Islands"):
+                continue
             self.all_trainers.append({
                 "trainer_id": row[0],
                 "name": row[1],
@@ -472,10 +490,10 @@ class MapTrainersBossesView(QWidget):
                 "is_special": bool(row[4]),
                 "party_size": row[5],
                 "party": json.loads(row[6] or "[]"),
-                "map_group": row[7],
-                "map_num": row[8],
+                "map_group": mg,
+                "map_num": mn,
                 "map_name": row[9],
-                "region": row[10],
+                "region": "Hoenn" if mg >= 0 else reg,
                 "x": row[11],
                 "y": row[12],
             })
@@ -488,6 +506,9 @@ class MapTrainersBossesView(QWidget):
             ORDER BY uncatchable DESC, totem_boost DESC, level DESC, species_name ASC
             """
         ).fetchall():
+            mg, mn = row[6], row[7]
+            if (mg, mn) not in self.maps_by_id:
+                continue
             self.all_bosses.append({
                 "species_id": row[0],
                 "species_name": row[1],
@@ -495,10 +516,10 @@ class MapTrainersBossesView(QWidget):
                 "kind": row[3],
                 "uncatchable": bool(row[4]),
                 "totem_boost": bool(row[5]),
-                "map_group": row[6],
-                "map_num": row[7],
+                "map_group": mg,
+                "map_num": mn,
                 "map_name": row[8],
-                "region": row[9],
+                "region": "Hoenn",
                 "x": row[10],
                 "y": row[11],
                 "script_offset": row[12],
@@ -705,14 +726,8 @@ class MapTrainersBossesView(QWidget):
     def _get_placed_maps_for_mode(self) -> List[Dict[str, Any]]:
         if self.current_mode == "hoenn":
             return self._stitch_component([(0, 0)])
-        if self.current_mode == "kanto":
-            return self._stitch_component([(37, 57)])
-        if self.current_mode == "johto":
-            return self._stitch_component([(34, 0)])
         if self.current_mode == "safari":
             return self._stitch_component([(26, 0)])
-        if self.current_mode == "sevii":
-            return self._stitch_component([(37, 69), (37, 71), (37, 73), (37, 74), (37, 75)])
         m = self.maps_by_id.get(self.current_single_map)
         if not m:
             return []
@@ -720,6 +735,18 @@ class MapTrainersBossesView(QWidget):
         solo["ox"] = 0.0
         solo["oy"] = 0.0
         return [solo]
+
+    def focus_location(self, query_name: str, mg: Optional[int] = None, mn: Optional[int] = None) -> None:
+        """Jump map viewport to a target (map_group, map_num) or search term."""
+        self.search_input.setText(query_name)
+        if mg is not None and mn is not None and (mg, mn) in self.maps_by_id:
+            self._switch_to_map_containing(mg, mn)
+            ox, oy = self.placed_offsets.get((mg, mn), (0.0, 0.0))
+            m = self.maps_by_id[(mg, mn)]
+            self.canvas.center_on_world_tile(ox + m["width"] * 0.5, oy + m["height"] * 0.5, min_zoom=6.0)
+            self._on_map_tile_clicked((mg, mn), m["width"] // 2, m["height"] // 2)
+        elif self.dir_model.rowCount() > 0:
+            self.dir_list.setCurrentIndex(self.dir_model.index(0, 0))
 
     def _load_scene_for_mode(self, fit: bool = True) -> None:
         placed = self._get_placed_maps_for_mode()

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Headless verification tests for Step 4: 1-to-1 ROM Map, All Trainers & Boss Pokémon."""
+"""Headless verification tests for Step 4 (updated): Hoenn-only 1-to-1 ROM Map, Trainers & Bosses."""
 
 import sys
 
@@ -15,18 +15,24 @@ def test_step4_map_trainers_and_bosses():
     app.setStyleSheet(APP_STYLESHEET)
     win = quetzal_companion.QuetzalCompanionApp()
     win.show()
-    win.switch_tab(2)
+    win.switch_tab(3)
     app.processEvents()
 
     mv = win.map_view
-    assert len(mv.maps_by_id) >= 1100
-    assert len(mv.all_trainers) >= 1100
-    assert len(mv.all_bosses) >= 145
+    # Only Hoenn maps & trainers kept (no Kanto/Johto/Sevii clutter)
+    assert all(m["region"] == "Hoenn" for m in mv.maps_by_id.values())
+    assert len(mv.maps_by_id) >= 650
+    mode_keys = [mv.mode_combo.itemData(i) for i in range(mv.mode_combo.count())]
+    assert mode_keys == ["hoenn", "safari", "single"]
 
-    # Hoenn 1:1 stitched overworld places all 49 connected surface maps cleanly (excluding Z-layer underwater maps)
     assert mv.current_mode == "hoenn"
     assert len(mv.placed_offsets) == 49
     assert len(mv.canvas._pins) > 200
+
+    # Verify non-black map terrain pixmap colors (ocean blue + green land)
+    img = mv.canvas._terrain_pixmap.toImage()
+    pixel_colors = {img.pixelColor(x, y).name() for x in range(0, img.width(), 8) for y in range(0, img.height(), 8)}
+    assert "#1e3557" in pixel_colors or "#2f6ea8" in pixel_colors or "#4e7c5b" in pixel_colors
 
     # Verify search & jump to uncatchable Mega Rayquaza Boss
     mv.search_input.setText("Mega Rayquaza")
@@ -41,7 +47,7 @@ def test_step4_map_trainers_and_bosses():
     assert mv.current_single_map == (24, 85)
     assert "UNCATCHABLE BOSS" in mv.insp_badge.text()
 
-    # Verify searching Special Trainer (Zinnia or Nemona) shows full team details
+    # Verify searching Special Trainer shows full team details
     mv.search_input.setText("Nemona")
     app.processEvents()
     tr_idx = next(

@@ -152,20 +152,25 @@ LEGENDARY_UPSERTS: List[Tuple[str, str, str, str, str, str, str, int]] = [
         "Cosmog Lv 43", "", 790,
     ),
     (
-        "Enamorus", GEN8_LABEL, "Lv 70", "Kanto Route 25 / Johto National Park (Multi-Region)",
-        "Kanto mode: 8 Kanto badges, Route 25 with 1 Fairy/Flying + 5 Fairy-types. Johto mode: National Park with Tornadus (1), Thundurus (2), Landorus (3) + 3 Female Fairy-types.",
-        "Tornadus + Thundurus + Landorus + 3 Female Fairy-types", "Multi-Region Event", 1213,
+        "Enamorus", GEN8_LABEL, "Lv 70", "Ever Grande City (Hoenn Pokemon League Lobby)",
+        "Accessible directly in Hoenn at Ever Grande City (16,10). Party: Tornadus (1), Thundurus (2), Landorus (3) + Fairy-types (e.g. Tapu Lele/Fini).",
+        "Tornadus + Thundurus + Landorus + Fairy-types", "Hoenn Location Verified in ROM", 1213,
     ),
-    # Missing Gen 7 entries
+    # Missing / Hoenn-corrected Gen 7 & 9 entries
+    (
+        "Poipole", GEN7_LABEL, "Lv 25", "Meteor Falls (Hoenn entrance chamber 24,0)",
+        "Accessible in Hoenn at Meteor Falls (Route 114/115). Party: 5–6 different Poison-types.",
+        "5–6 Different Poison-types", "Hoenn Location Verified in ROM", 803,
+    ),
     (
         "Naganadel", GEN7_LABEL, "Evo", "Evolution (from Poipole)",
         "Use Odd Incense on Poipole.",
         "Poipole + Odd Incense", "", 804,
     ),
     (
-        "Type: Null", GEN7_LABEL, "—", "Undocumented in Quetzal Legendaries list",
-        "Present in Pokédex & Evolution tables (evolves to Silvally at Lv 36). Check Aether / Space Center events in ROM.",
-        "Type: Null -> Silvally Lv 36", "Undocumented in DB", 772,
+        "Type: Null", GEN7_LABEL, "Lv 30", "Aqua Hideout (Hoenn, East of Lilycove City 24,24)",
+        "Accessible in Hoenn inside Aqua Hideout (map 24,24 @ 27,10). Evolves to Silvally at Lv 36.",
+        "Aqua Hideout Event (Hoenn)", "Hoenn Location Verified in ROM", 772,
     ),
     (
         "Silvally", GEN7_LABEL, "Lv 36", "Evolution (from Type: Null)",
@@ -173,19 +178,29 @@ LEGENDARY_UPSERTS: List[Tuple[str, str, str, str, str, str, str, int]] = [
         "Type: Null Lv 36", "", 773,
     ),
     (
-        "Stakataka", GEN7_LABEL, "—", "Undocumented in Quetzal Legendaries list",
-        "Present in Pokédex table (#805), no documented overworld spawn script recorded in project guide.",
-        "Ultra Beast (#805)", "Undocumented in DB", 805,
+        "Stakataka", GEN7_LABEL, "Lv 70", "Cave of Origin (Hoenn, Sootopolis City 24,37)",
+        "Accessible in Hoenn inside Cave of Origin (map 24,37 @ 9,8). Cosmog/Evo lead + Ultra Beast / Alolan Rock-Steel check.",
+        "Cave of Origin (Hoenn)", "Hoenn Location Verified in ROM", 805,
     ),
     (
-        "Meltan", GEN7_LABEL, "—", "Undocumented in Quetzal Legendaries list",
-        "Present in Pokédex & Evolution tables (evolves to Melmetal at Lv 42).",
-        "Meltan -> Melmetal Lv 42", "Undocumented in DB", 808,
+        "Blacephalon", GEN7_LABEL, "Lv 70", "Fiery Path (Hoenn, Route 112 tunnel 24,14)",
+        "Accessible in Hoenn inside Fiery Path (map 24,14 @ 7,30). Cosmog/Evo (Slot 1) + Pokémon knowing Explosion / Self-Destruct (wild Pineco Lv.22+ knows Self-Destruct).",
+        "Cosmog/Evo + Explosion/Self-Destruct", "Hoenn Location Verified in ROM", 806,
+    ),
+    (
+        "Meltan", GEN7_LABEL, "Lv 25", "Desert Underpass (Hoenn, Route 114 Fossil Maniac tunnel 24,98)",
+        "Accessible in Hoenn inside Desert Underpass (map 24,98 @ 132,10). Evolves to Melmetal at Lv 42.",
+        "Desert Underpass (Hoenn)", "Hoenn Location Verified in ROM", 808,
     ),
     (
         "Melmetal", GEN7_LABEL, "Lv 42", "Evolution (from Meltan)",
         "Level Meltan to Level 42.",
         "Meltan Lv 42", "", 809,
+    ),
+    (
+        "Pecharunt", GEN9_LABEL, "Lv 70", "Mt. Pyre (Hoenn interior 24,21)",
+        "Accessible in Hoenn inside Mt. Pyre (map 24,21 @ 9,9). Party: Okidogi (1), Munkidori (2), Fezandipiti (3) holding Pecha Berries + Poison-types.",
+        "Okidogi + Munkidori + Fezandipiti (Pecha Berries) + Poison-types", "Hoenn Location Verified in ROM", 1378,
     ),
     # Missing Gen 9 Paradox Legendaries
     (
