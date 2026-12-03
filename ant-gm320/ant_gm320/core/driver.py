@@ -35,10 +35,11 @@ HIDIOCSFEATURE_8 = 0xC0084806
 HIDIOCGFEATURE_8 = 0xC0084807
 
 
-def _parse_usage_page_from_rdesc(rdesc: bytes) -> Optional[int]:
-    """Scan a HID report descriptor's leading short items for its top-level UsagePage."""
+def _parse_usage_pages_from_rdesc(rdesc: bytes) -> List[int]:
+    """Scan a full HID report descriptor for all UsagePage global items."""
+    pages: List[int] = []
     i = 0
-    while i < len(rdesc) and i < 16:
+    while i < len(rdesc):
         tag_byte = rdesc[i]
         if tag_byte == 0xFE:  # Long item
             if i + 1 >= len(rdesc):
@@ -55,13 +56,22 @@ def _parse_usage_page_from_rdesc(rdesc: bytes) -> Optional[int]:
         val = int.from_bytes(rdesc[i + 1 : i + 1 + size], "little")
         # Global item Type=1, Tag=0 is UsagePage
         if btype == 1 and btag == 0:
-            return val
+            pages.append(val)
         i += 1 + size
-    return None
+    return pages
 
 
-def _read_hidraw_ids(hidraw_name: str) -> Tuple[Optional[int], Optional[int], Optional[int]]:
-    """Return (vid, pid, top_usage_page) for a hidraw sysfs entry."""
+def _parse_usage_page_from_rdesc(rdesc: bytes) -> Optional[int]:
+    """Return first UsagePage found in HID report descriptor (vendor page preferred if present)."""
+    pages = _parse_usage_pages_from_rdesc(rdesc)
+    for vp in (USAGE_PAGE_FEATURE, USAGE_PAGE_INPUT):
+        if vp in pages:
+            return vp
+    return pages[0] if pages else None
+
+
+def _read_hidraw_ids(hidraw_name: str) -> Tuple[Optional[int], Optional[int], List[int]]:
+    """Return (vid, pid, usage_pages) for a hidraw sysfs entry."""
     sys_base = f"/sys/class/hidraw/{hidraw_name}/device"
     uevent_path = os.path.join(sys_base, "uevent")
     rdesc_path = os.path.join(sys_base, "report_descriptor")
@@ -75,16 +85,16 @@ def _read_hidraw_ids(hidraw_name: str) -> Tuple[Optional[int], Optional[int], Op
             vid = int(m.group(1), 16)
             pid = int(m.group(2), 16)
     except OSError:
-        return None, None, None
+        return None, None, []
 
-    usage_page = None
+    usage_pages: List[int] = []
     try:
         with open(rdesc_path, "rb") as f:
-            usage_page = _parse_usage_page_from_rdesc(f.read(64))
+            usage_pages = _parse_usage_pages_from_rdesc(f.read(512))
     except OSError:
         pass
 
-    return vid, pid, usage_page
+    return vid, pid, usage_pages
 
 
 class GM320Driver:
@@ -100,36 +110,32 @@ class GM320Driver:
     def scan_devices() -> Tuple[Optional[str], Optional[str]]:
         """
         Locate GM320 hidraw nodes returning (feature_dev_path, input_dev_path).
-        feature_dev_path handles 0xFF01 Report 0x07 Feature I/O.
-        input_dev_path handles 0xFF00 vendor hardware event notifications.
+        On GM320 (0x30FA:0x1440), a single interface often exposes BOTH 0xFF01 (Report 0x07 Feature)
+        and 0xFF00 (Report 0x06 Input).
         """
-        candidates: List[Tuple[str, Optional[int], int]] = []
+        candidates: List[Tuple[str, List[int], int]] = []
         for path in sorted(glob.glob("/sys/class/hidraw/hidraw*")):
             name = os.path.basename(path)
-            vid, pid, usage_page = _read_hidraw_ids(name)
+            vid, pid, usage_pages = _read_hidraw_ids(name)
             if vid == VENDOR_ID and (pid in SUPPORTED_PIDS or pid == PRODUCT_ID):
                 dev_node = f"/dev/{name}"
-                candidates.append((dev_node, usage_page, pid or 0))
+                candidates.append((dev_node, usage_pages, pid or 0))
 
         if not candidates:
             return None, None
 
         feature_dev: Optional[str] = None
         input_dev: Optional[str] = None
-        for dev_node, up, _ in candidates:
-            if up == USAGE_PAGE_FEATURE and feature_dev is None:
+        for dev_node, pages, _ in candidates:
+            if USAGE_PAGE_FEATURE in pages and feature_dev is None:
                 feature_dev = dev_node
-            elif up == USAGE_PAGE_INPUT and input_dev is None:
+            if USAGE_PAGE_INPUT in pages and input_dev is None:
                 input_dev = dev_node
 
-        # Fallback if descriptors were unreadable: probe last vendor interface or Test GetFeature
         if feature_dev is None:
-            for dev_node, up, _ in reversed(candidates):
-                if up != USAGE_PAGE_INPUT and dev_node != input_dev:
-                    feature_dev = dev_node
-                    break
-            if feature_dev is None:
-                feature_dev = candidates[-1][0]
+            feature_dev = input_dev or candidates[-1][0]
+        if input_dev is None and len(candidates) > 1:
+            input_dev = feature_dev
 
         return feature_dev, input_dev
 
@@ -270,11 +276,21 @@ class GM320Driver:
         if status == "permission_denied":
             return False, f"Permission denied accessing {path}. Install udev rule via --install-udev."
 
+        # Preserve bytes 0x0076..0x0077 per OEM 0x415041 before building image
+        preserve_76_77 = None
+        try:
+            blk_76 = self.read_eeprom_block(0x0076, 2)
+            if blk_76 and len(blk_76) == 2:
+                preserve_76_77 = (blk_76[0], blk_76[1])
+        except OSError:
+            pass
+
         eeprom_buf = build_eeprom_image(
             config,
             all_profiles=all_profiles,
             active_profile_idx=active_profile_idx,
             macros=macros,
+            preserve_76_77=preserve_76_77,
         )
         packets = format_eeprom_write_packets(eeprom_buf)
         total = len(packets)
@@ -298,13 +314,19 @@ class GM320Driver:
                     elif subcmd == 0x00:    # Block end
                         time.sleep(0.002)
                     elif subcmd == 0x10:    # Flash commit
-                        time.sleep(0.012)
+                        time.sleep(0.150)
                     else:
                         time.sleep(0.0005)
 
                     if progress_callback and (i % 15 == 0 or i == total - 1):
                         pct = int(((i + 1) / total) * 100)
                         progress_callback(pct, f"Writing firmware ({i + 1}/{total})...")
+
+                # Exit flash programming mode and activate new EEPROM settings cleanly (OEM 0x4175ae)
+                time.sleep(0.150)
+                restore_buf = bytearray(format_restore_mode_packet())
+                fcntl.ioctl(fd, HIDIOCSFEATURE_8, restore_buf)
+                time.sleep(0.050)
             finally:
                 os.close(fd)
             return True, f"Configuration written cleanly ({total} HID packets)!"

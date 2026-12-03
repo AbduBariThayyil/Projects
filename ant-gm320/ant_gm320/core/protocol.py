@@ -501,6 +501,7 @@ def build_eeprom_image(
     all_profiles: Optional[List[Dict[str, Any]]] = None,
     active_profile_idx: int = 0,
     macros: Optional[List[Any]] = None,
+    preserve_76_77: Optional[Tuple[int, int]] = None,
 ) -> bytearray:
     """
     Construct the exact 4096-byte EEPROM image matching GM320 RGB Setup.exe (0x413a20..0x417045).
@@ -554,7 +555,7 @@ def build_eeprom_image(
                 has_hw_led_toggle = True
             r_en = 1 if (ui_idx < len(p_r_ens) and p_r_ens[ui_idx]) else 0
             r_type = int(p_r_types[ui_idx]) & 0x03 if ui_idx < len(p_r_types) else 0
-            encoded_btn = (((r_type + (r_en * 2)) & 0x07) << 5) | (resolved["fw_opcode"] & 0x1F)
+            encoded_btn = (((r_type * 2 + r_en) & 0x07) << 5) | (resolved["fw_opcode"] & 0x1F)
             slots_info.append((hw_slot, encoded_btn, resolved))
         profile_hw_slots.append(slots_info)
 
@@ -577,11 +578,10 @@ def build_eeprom_image(
     for i, st in enumerate(stages):
         _, hw_v = snap_dpi_to_hw(st.get("dpi", 1200))
         dpi_hw_vals.append(hw_v)
-        bit_pos = 5 - i
         if hw_v & 0x10:
-            dpi_hi_bits |= (1 << bit_pos)
+            dpi_hi_bits |= (1 << i)
         if st.get("enabled", True):
-            dpi_en_mask |= (1 << bit_pos)
+            dpi_en_mask |= (1 << i)
 
     buf[0x0013] = dpi_hi_bits & 0x3F
     buf[0x0014] = 0x08
@@ -616,11 +616,12 @@ def build_eeprom_image(
 
     buf[0x001C] = (((((submode & 0x07) + 8) * 2) + single_flag) << 3) | (hw_speed & 0x07)
 
-    # LED 7-color palette enable mask (bits 6..0 packed high->low in 0x414488, bit7=1)
+    # LED 7-color palette enable mask (bit i = col[i] enabled, bit7=1)
     color_enables = led_cfg.get("color_enables", [True] * 7)
     en_7bit = 0
     for i in range(7):
-        en_7bit = (en_7bit << 1) | (1 if (i < len(color_enables) and color_enables[i]) else 0)
+        if i < len(color_enables) and color_enables[i]:
+            en_7bit |= (1 << i)
     buf[0x001D] = 0x80 | (en_7bit & 0x7F)
     buf[0x001E] = usb_hw & 0xFF
     buf[0x001F] = 0x00
@@ -673,31 +674,34 @@ def build_eeprom_image(
     bright_hw = max(0, min(5, int(led_cfg.get("brightness", 4))))
     buf[0x003F] = ((bright_hw & 0x07) << 4) | (rgb_to_nibble(u6[2]) & 0x0F)
 
-    # 8. Header Marker at 0x0043 & Profiles 1..3 Button Tables (0x0044..0x0063)
+    # 8. Header Marker at 0x0043 & Profiles 1..3 Button Tables (0x0044..0x006B)
     buf[0x0043] = 0x6E
-    profile_bases = {1: 0x0044, 2: 0x0050, 3: 0x005B}
+    profile_bases = {1: 0x0044, 2: 0x0050, 3: 0x0060}
     for p_idx, base_off in profile_bases.items():
         for hw_slot, enc_byte, _ in profile_hw_slots[p_idx]:
             if 0 <= hw_slot <= 8 and (base_off + hw_slot) < 0x006E:
                 buf[base_off + hw_slot] = enc_byte
 
-    # 9. Compile Key Action Descriptors (0x00A0+) and Macro Bytecode (0x0400+)
+    # 9. Compile Key Action Descriptors at FIXED 10-byte stride: 0x00A0 + (p_idx * 14 + hw_slot) * 10
+    # Verified directly from hardware EEPROM dump (slot 5 -> 0x00D2, slot 7 -> 0x00E6, slot 8 -> 0x00F0).
     macro_cursor = 0x0400
-    desc_cursor = 0x00A0
 
     for p_idx in range(4):
         for hw_slot, _, resolved in profile_hw_slots[p_idx]:
             if not resolved.get("needs_descriptor"):
                 continue
-            if desc_cursor + 9 > 0x02C8:
-                break
+            desc_off = 0x00A0 + ((p_idx * 14) + hw_slot) * 10
+            if desc_off + 9 > 0x02D0:
+                continue
 
             bc = resolved.get("bytecode", b"")
             media_usage = int(resolved.get("media_usage", 0))
             hid_key = int(resolved.get("hid_key", 0))
+            if resolved["fw_opcode"] == 0x0F and hid_key == 0:
+                hid_key = 0xFF
             rep_mode = int(resolved.get("repeat_mode", 0))
 
-            macro_addr = 0
+            macro_addr = 0x0400
             if bc:
                 padded_bc = _pad8(bc)
                 if macro_cursor + len(padded_bc) <= 0x0F20:
@@ -705,25 +709,28 @@ def build_eeprom_image(
                     buf[macro_addr:macro_addr + len(padded_bc)] = padded_bc
                     macro_cursor += len(padded_bc)
 
-            # Pack 9-byte descriptor (0x4159ba..0x415aa6)
-            buf[desc_cursor + 0] = usb_hw & 0xFF
-            buf[desc_cursor + 1] = 0x01 if (resolved["fw_opcode"] == 0x0F) else 0x04
-            buf[desc_cursor + 2] = hid_key & 0xFF
-            buf[desc_cursor + 3] = media_usage & 0xFF
-            buf[desc_cursor + 4] = (media_usage >> 8) & 0xFF
-            buf[desc_cursor + 5] = macro_addr & 0xFF
-            buf[desc_cursor + 6] = (((rep_mode & 0x03) << 6) | ((macro_addr >> 8) & 0x3F)) & 0xFF
-            buf[desc_cursor + 7] = 0x00
-            buf[desc_cursor + 8] = 0x00
-            desc_cursor += 9
+            # Pack 9-byte descriptor matching hardware EEPROM layout
+            buf[desc_off + 0] = usb_hw & 0xFF
+            buf[desc_off + 1] = 0x00 if (resolved["fw_opcode"] == 0x0F) else 0x04
+            buf[desc_off + 2] = hid_key & 0xFF
+            buf[desc_off + 3] = media_usage & 0xFF
+            buf[desc_off + 4] = (media_usage >> 8) & 0xFF
+            buf[desc_off + 5] = macro_addr & 0xFF
+            buf[desc_off + 6] = (((rep_mode & 0x03) << 6) | ((macro_addr >> 8) & 0x3F)) & 0xFF
+            buf[desc_off + 7] = 0x00
+            buf[desc_off + 8] = 0x00
 
     # 10. Macro & Descriptor Pointers (0x006E..0x007F)
     struct.pack_into("<H", buf, 0x006E, macro_cursor)
     struct.pack_into("<H", buf, 0x0070, macro_cursor + 8)
     struct.pack_into("<H", buf, 0x0072, macro_cursor + 16)
     struct.pack_into("<H", buf, 0x0074, macro_cursor + 24)
-    buf[0x0076] = active_p & 0x03
-    buf[0x0077] = 0x00
+    if preserve_76_77 is not None:
+        buf[0x0076] = (preserve_76_77[0] & 0xFC) | (active_p & 0x03)
+        buf[0x0077] = preserve_76_77[1] & 0xFF
+    else:
+        buf[0x0076] = active_p & 0x03
+        buf[0x0077] = 0x71
 
     buf[0x0078] = 0xAA
     struct.pack_into("<H", buf, 0x0079, macro_cursor)
@@ -749,12 +756,12 @@ def _append_write_block(packets: List[bytes], addr: int, chunk: bytes) -> None:
     packets.append(bytes([REPORT_ID, CMD_EEPROM, SUBCMD_END, 0x00, addr_lo, addr_hi, 0x00, 0x00]))
 
 
-def format_eeprom_write_packets(eeprom_buf: bytearray, include_unused_desc: bool = False) -> List[bytes]:
+def format_eeprom_write_packets(eeprom_buf: bytearray, include_unused_desc: bool = True) -> List[bytes]:
     """
     Generate the exact OEM HID Feature Report write sequence:
       - 0x0001 (1 byte)
       - 0x0008..0x0078 (header & config blocks, 8 bytes each)
-      - 0x00A0..0x02C8 (key action descriptors)
+      - 0x00A0..0x02D0 (70 x 8-byte key action descriptor blocks, zeroing stale slots)
       - 0x0400..macro_end (variable bytecode)
       - 0x0078..0x007F metadata commit
       - Flash Commit (0x10) + Block End (0x00)
@@ -768,17 +775,16 @@ def format_eeprom_write_packets(eeprom_buf: bytearray, include_unused_desc: bool
     for addr in range(0x0008, 0x0078, 8):
         _append_write_block(packets, addr, bytes(eeprom_buf[addr:addr + 8]))
 
-    # Key action descriptors 0x00A0..0x02C8
-    # Find last non-zero descriptor block (minimum 0x00A0 if none so old macros clear)
-    last_desc = 0x00A0
+    # Key action descriptors 0x00A0..0x02D0 (560 bytes)
     if include_unused_desc:
-        last_desc = 0x02C8
+        last_desc = 0x02D0
     else:
-        for addr in range(0x02C0, 0x0098, -8):
+        last_desc = 0x00B0
+        for addr in range(0x02C8, 0x0098, -8):
             if any(eeprom_buf[addr:addr + 8]):
                 last_desc = addr + 8
                 break
-        last_desc = max(last_desc, 0x00B0)  # Ensure at least first two blocks cleared
+        last_desc = max(last_desc, 0x00B0)
     for addr in range(0x00A0, last_desc, 8):
         _append_write_block(packets, addr, bytes(eeprom_buf[addr:addr + 8]))
 
@@ -836,9 +842,10 @@ def format_live_lighting_packet(
     single_color: bool = False,
     led_switch_mask: int = 0x3FFF,
     user_color: bool = True,
+    col_en_mask: int = 0x7F,
 ) -> bytes:
     """
-    Build Opcode 0x13 live LED control packet (verified at 0x44f350..0x44f40a).
+    Build Opcode 0x13 live LED control packet (verified from 0x44f350 and callers 0x44fe00).
     Updates hardware lighting mode/brightness/speed/mask immediately without writing EEPROM!
     Note: mode=13 (LED Off) sets speed=7 with brightness=0.
     """
@@ -855,18 +862,14 @@ def format_live_lighting_packet(
         hw_speed = max(0, min(6, speed))
         bright = max(0, min(5, brightness))
 
-    b2 = (submode - 0x80) & 0xFF
-    b3 = ((((((hw_speed_hi := 0) + (submode & 0x07)) << 3) | ((submode >> 3) & 0x07)) * 2 + (1 if single_color else 0)) << 3) | (hw_speed & 0x07)
-    # Match exact 0x44f353..0x44f3ec bitpacking:
-    b2 = (mode - 0x80) & 0xFF
-    b3_val = (((((speed & 0x07) if not mode in (13, 14) else 7) << 3) + (submode & 0x07)) * 2 + (1 if single_color else 0)) << 3
-    b3 = (b3_val + (hw_speed & 0x07)) & 0xFF
-    direc_bits = 1 if direction_ccw else 0
-    b4 = ((((1 if user_color else 0) << 2) | (direc_bits & 0x03)) << 4) | (1 if symmetry else 0)
+    b2 = 0x80 | (col_en_mask & 0x7F)
+    b3 = (((((submode & 0x07) + 8) * 2) + (1 if single_color else 0)) << 3) | (hw_speed & 0x07)
+    direc = 1 if direction_ccw else 0
+    b4 = ((((1 if user_color else 0) * 2 + (1 if symmetry else 0)) * 4 + (direc & 0x03)) << 4) & 0xFF
     b5 = bright & 0x07
-    b6 = (((hw_speed & 0xF8) << 4) + ((led_switch_mask >> 8) & 0x03)) & 0xFF
+    b6 = (((submode & 0x08) << 4) | ((led_switch_mask >> 8) & 0x3F)) & 0xFF
     b7 = led_switch_mask & 0xFF
-    return bytes([REPORT_ID, CMD_LIVE_LIGHTING, b2, b3, b4 & 0xFF, b5, b6, b7])
+    return bytes([REPORT_ID, CMD_LIVE_LIGHTING, b2, b3, b4, b5, b6, b7])
 
 
 def format_audio_mode_packet() -> bytes:

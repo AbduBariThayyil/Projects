@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from ant_gm320.core.config import ConfigManager, get_default_profiles
 from ant_gm320.core.daemon import GM320EventDaemon
-from ant_gm320.core.driver import GM320Driver, _parse_usage_page_from_rdesc
+from ant_gm320.core.driver import GM320Driver, _parse_usage_page_from_rdesc, _parse_usage_pages_from_rdesc
 from ant_gm320.core.lighting_engine import sample_custom_lighting_rgb
 from ant_gm320.core.macro_engine import Macro, MacroEvent
 from ant_gm320.core.oem_presets import load_builtin_oem_macros
@@ -51,19 +51,19 @@ def test_color_and_dpi_tables():
 def test_eeprom_keymap_and_led_toggle():
     profiles = get_default_profiles()
     office = profiles["Office"]
-    # Verify default [KEYMAP] hardware slot mapping:
-    # slot 0 (0x0008): Left Click (0x01) + react bits (0xE0 or react_type/en)
+    # Verify default [KEYMAP] hardware slot mapping & reaction bits (((r_type*2 + r_en) << 5) | fw_opcode):
+    # slot 0 (0x0008): Left Click (0x01) + react_en=1 => 0x21
     buf = build_eeprom_image(office)
     assert len(buf) == EEPROM_SIZE
     assert buf[0x0001] == 0x03
-    assert (buf[0x0008] & 0x1F) == 0x01, "Slot 0 (0x0008) must be Left Click (0x01)"
-    assert (buf[0x0009] & 0x1F) == 0x02, "Slot 1 (0x0009) must be Middle Click (0x02)"
-    assert (buf[0x000A] & 0x1F) == 0x03, "Slot 2 (0x000A) must be Right Click (0x03)"
-    assert (buf[0x000B] & 0x1F) == 0x04, "Slot 3 (0x000B) must be Backward (0x04)"
-    assert (buf[0x000C] & 0x1F) == 0x05, "Slot 4 (0x000C) must be Forward (0x05)"
-    assert (buf[0x000D] & 0x1F) == 0x15, "Slot 5 (0x000D) / Button 5 must be LED Loop (0x15)"
-    assert (buf[0x000F] & 0x1F) == 0x06, "Slot 7 (0x000F) / Button 4 must be DPI Loop (0x06)"
-    assert (buf[0x0010] & 0x1F) == 0x09, "Slot 8 (0x0010) / Button 6 must be Rapid Fire (0x09)"
+    assert buf[0x0008] == 0x21, f"Slot 0 (0x0008) must be 0x21, got 0x{buf[0x0008]:02x}"
+    assert buf[0x0009] == 0x22, "Slot 1 (0x0009) must be 0x22 (Middle Click)"
+    assert buf[0x000A] == 0x23, "Slot 2 (0x000A) must be 0x23 (Right Click)"
+    assert buf[0x000B] == 0xE4, f"Slot 3 (0x000B) / Button 8 must be 0xE4 (react_type=3,Backward), got 0x{buf[0x000B]:02x}"
+    assert buf[0x000C] == 0x25, "Slot 4 (0x000C) must be 0x25 (Forward)"
+    assert buf[0x000D] == 0x35, "Slot 5 (0x000D) / Button 5 must be 0x35 (LED Loop)"
+    assert buf[0x000F] == 0x26, "Slot 7 (0x000F) / Button 4 must be 0x26 (DPI Loop)"
+    assert buf[0x0010] == 0x29, f"Slot 8 (0x0010) / Button 6 must be 0x29 (Rapid Fire), got 0x{buf[0x0010]:02x}"
     assert buf[0x0019] == 0x3F
     assert buf[0x0043] == 0x6E
 
@@ -88,14 +88,14 @@ def test_custom_keycodes_and_macros():
     mod, keys = parse_key_combo("lctrl+lshift+s")
     assert mod == 0x03 and keys == [0x16]
 
-    # Single raw HID hex key on Button 5 -> 9-byte descriptor at 0x00A0 + bytecode at 0x0400
+    # Single raw HID hex key on Button 5 (hw slot 5 -> descriptor at 0x00A0 + 5*10 = 0x00D2)
     profiles = get_default_profiles()
     prof = profiles["Office"]
     prof["buttons"]["button5"] = {"type": "custom_key", "key": "0x68"}
     buf = build_eeprom_image(prof)
     assert (buf[0x000D] & 0x1F) == 0x1E, "Custom single key must compile to fw opcode 0x1E"
-    assert buf[0x00A2] == 0x68, "Descriptor byte 2 must store HID scancode 0x68"
-    macro_addr = ((buf[0x00A6] & 0x3F) << 8) | buf[0x00A5]
+    assert buf[0x00D4] == 0x68, "Slot 5 descriptor byte 2 (0x00D2+2) must store HID scancode 0x68"
+    macro_addr = ((buf[0x00D8] & 0x3F) << 8) | buf[0x00D7]
     assert macro_addr == 0x0400
     assert (buf[0x0402] & 0x80) == 0x80 and buf[0x0403] == 0x68, "First frame must press 0x68 (MSB 0x80)"
     assert (buf[0x0404] & 0x80) == 0x00 and buf[0x0405] == 0x68, "Second frame must release 0x68"
@@ -136,9 +136,17 @@ def test_live_packets_and_descriptors():
     assert LED_MODES["off"] == 13
     assert len(REACTION_TYPES) == 4
 
-    # UsagePage parser (0x06 0x01 0xFF = UsagePage 0xFF01)
+    # UsagePage parser (0x06 0x01 0xFF = UsagePage 0xFF01, and combined GM320 descriptor)
     assert _parse_usage_page_from_rdesc(bytes([0x06, 0x01, 0xFF, 0x09, 0x01])) == 0xFF01
     assert _parse_usage_page_from_rdesc(bytes([0x06, 0x00, 0xFF, 0x09, 0x01])) == 0xFF00
+    combined = bytes.fromhex(
+        "05010906a1018503050719e029e71500250195087501810295067508150026ff000507190029e78100c0"
+        "050c0901a101850219002a9c021500269c02950175108100c0"
+        "0600ff0901a1018506150026ff00092f950275088102c0"
+        "0601ff0901a1018507150026ff00092095077508b102c0"
+    )
+    pages = _parse_usage_pages_from_rdesc(combined)
+    assert 0xFF00 in pages and 0xFF01 in pages
 
 
 def test_config_and_oem_presets(tmp_path):
