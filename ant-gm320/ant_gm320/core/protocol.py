@@ -183,6 +183,7 @@ BUTTON_FUNCTIONS: Dict[int, Tuple[str, str]] = {
     0x42: ("Profile: Game I", "Switch active mouse profile to Game I"),
     0x43: ("Profile: Game II", "Switch active mouse profile to Game II"),
     0x44: ("Profile: Media", "Switch active mouse profile to Media"),
+    0x45: ("Profile Loop (Switch Config)", "Cycle through saved mouse configs (Office -> Game I -> Game II -> Media)"),
     0x51: ("Media: Play/Pause", "Multimedia Play / Pause"),
     0x52: ("Media: Vol Up", "Increase volume"),
     0x53: ("Media: Vol Down", "Decrease volume"),
@@ -215,6 +216,7 @@ LEGACY_CODE_TO_FW_OPCODE: Dict[int, int] = {
     0x42: 0x18,
     0x43: 0x19,
     0x44: 0x1A,
+    0x45: 0x00,  # Daemon cycles mouse configs without interfering with hardware LEDs
     0x51: 0x0F, 0x52: 0x0F, 0x53: 0x0F, 0x54: 0x0F, 0x55: 0x0F,
     0x56: 0x0F, 0x57: 0x0F, 0x58: 0x0F, 0x59: 0x0F, 0x5A: 0x0F,
     0x00: 0x00,

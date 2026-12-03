@@ -56,8 +56,8 @@ def get_default_profiles() -> Dict[str, Any]:
                 "button1": 0x21,  # Left Click
                 "button2": 0x22,  # Right Click
                 "button3": 0x23,  # Middle Click
-                "button4": 0x26,  # DPI Loop (Directly below scroll wheel top)
-                "button5": 0x29,  # LED Loop (Directly below scroll wheel bottom)
+                "button4": 0x2A,  # DPI Button (Top below wheel) -> LED Toggle (On/Off)
+                "button5": 0x45,  # Mode Button (Bottom below wheel) -> Switch Mouse Configs
                 "button6": 0x35,  # Rapid Fire
                 "button7": 0x24,  # Forward
                 "button8": 0x25,  # Backward

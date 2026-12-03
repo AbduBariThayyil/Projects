@@ -53,6 +53,8 @@ def test_eeprom_keymap_and_led_toggle():
     office = profiles["Office"]
     # Verify default [KEYMAP] hardware slot mapping & reaction bits (((r_type*2 + r_en) << 5) | fw_opcode):
     # slot 0 (0x0008): Left Click (0x01) + react_en=1 => 0x21
+    # Office defaults: Button 4 (slot 7, 0x000F) = LED Toggle (0x2A -> 0x15 + 2-state mask)
+    #                  Button 5 (slot 5, 0x000D) = Profile Loop (0x45 -> 0x00 in FW, handled by daemon)
     buf = build_eeprom_image(office)
     assert len(buf) == EEPROM_SIZE
     assert buf[0x0001] == 0x03
@@ -61,21 +63,16 @@ def test_eeprom_keymap_and_led_toggle():
     assert buf[0x000A] == 0x23, "Slot 2 (0x000A) must be 0x23 (Right Click)"
     assert buf[0x000B] == 0xE4, f"Slot 3 (0x000B) / Button 8 must be 0xE4 (react_type=3,Backward), got 0x{buf[0x000B]:02x}"
     assert buf[0x000C] == 0x25, "Slot 4 (0x000C) must be 0x25 (Forward)"
-    assert buf[0x000D] == 0x35, "Slot 5 (0x000D) / Button 5 must be 0x35 (LED Loop)"
-    assert buf[0x000F] == 0x26, "Slot 7 (0x000F) / Button 4 must be 0x26 (DPI Loop)"
+    assert buf[0x000D] == 0x20, f"Slot 5 (0x000D) / Button 5 must be 0x20 (Profile Loop FW=0x00), got 0x{buf[0x000D]:02x}"
+    assert buf[0x000F] == 0x35, f"Slot 7 (0x000F) / Button 4 must be 0x35 (LED Toggle -> 0x15), got 0x{buf[0x000F]:02x}"
     assert buf[0x0010] == 0x29, f"Slot 8 (0x0010) / Button 6 must be 0x29 (Rapid Fire), got 0x{buf[0x0010]:02x}"
     assert buf[0x0019] == 0x3F
     assert buf[0x0043] == 0x6E
 
-    # Remap Button 5 (below wheel) to LED Toggle (On <-> Off) on mode 7 (Ambilight)
-    office["buttons"]["button5"] = 0x2A
-    office["lighting"]["mode"] = 7
-    t_buf = build_eeprom_image(office)
-    assert (t_buf[0x000D] & 0x1F) == 0x15, "LED Toggle compiles to hardware LED Loop (0x15)"
-    led_mask = struct.unpack_from("<H", t_buf, 0x0032)[0] & 0x3FFF
+    led_mask = struct.unpack_from("<H", buf, 0x0032)[0] & 0x3FFF
     assert led_mask == ((1 << 7) | (1 << 13)), f"Expected 2-bit LED mask (mode 7 + off 13), got {bin(led_mask)}"
 
-    packets = format_eeprom_write_packets(t_buf)
+    packets = format_eeprom_write_packets(buf)
     assert len(packets) > 100
     assert all(len(p) == 8 and p[0] == 0x07 for p in packets)
     assert packets[-2][2] == 0x10
@@ -201,6 +198,12 @@ def test_custom_lighting_and_daemon(tmp_path):
     daemon.process_vendor_packet(bytes([0x04, 0xF5, 0x81, 0x00]))
     assert daemon.led_is_off is False
     assert len(fake_drv.sent_reports) == 2
+
+    # Test Button 5 Profile Loop (0x45) cycling Office -> Game I
+    mgr.current_profile["buttons"]["button5"] = 0x45
+    assert mgr.active_profile_name == "Office"
+    daemon.process_vendor_packet(bytes([0x06, 0xF5, 0x81]))
+    assert mgr.active_profile_name == "Game I"
 
 
 def test_udev_rule_and_cli(capsys):

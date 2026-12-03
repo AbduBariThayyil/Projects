@@ -164,9 +164,13 @@ class GM320EventDaemon(QObject):
 
     def _dispatch_button_action(self, action: Any) -> None:
         if isinstance(action, int):
-            if action == 0x2A:
-                # If button isn't handled purely in EEPROM or daemon tracks state
-                pass
+            if action == 0x45:
+                self.cycle_profile_next()
+            elif 0x41 <= action <= 0x44:
+                names = list(self.config_mgr.profiles.keys())
+                idx = action - 0x41
+                if 0 <= idx < len(names):
+                    self.switch_to_profile(names[idx])
             return
 
         if isinstance(action, str):
@@ -184,6 +188,32 @@ class GM320EventDaemon(QObject):
                 cmd = action.get("command", "").strip()
                 if cmd:
                     self._run_linux_command(cmd)
+
+    def cycle_profile_next(self) -> Optional[str]:
+        """Cycle to the next configured profile and update mouse lighting live."""
+        names = list(self.config_mgr.profiles.keys())
+        if not names:
+            return None
+        cur = self.config_mgr.active_profile_name
+        idx = (names.index(cur) + 1) % len(names) if cur in names else 0
+        return self.switch_to_profile(names[idx])
+
+    def switch_to_profile(self, target_profile: str) -> Optional[str]:
+        if target_profile not in self.config_mgr.profiles:
+            return None
+        self.config_mgr.set_active_profile(target_profile)
+        led = self.config_mgr.current_profile.get("lighting", {})
+        self._led_is_off = int(led.get("mode", 7)) in (13, 14)
+        self.driver.send_live_lighting(
+            mode=int(led.get("mode", 7)),
+            speed=int(led.get("speed", 4)),
+            brightness=int(led.get("brightness", 4)),
+            symmetry=bool(led.get("symmetry", False)),
+            direction_ccw=led.get("direction", "cw") == "ccw",
+            single_color=bool(led.get("single_color", False)),
+        )
+        self.profile_auto_switched.emit(target_profile)
+        return target_profile
 
     def toggle_led_live(self) -> bool:
         """Toggle mouse lighting On <-> Off immediately via Opcode 0x13."""

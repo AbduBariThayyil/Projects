@@ -30,8 +30,8 @@ BUTTON_LABELS: List[Tuple[int, str]] = [
     (1, "1. Left Click"),
     (2, "2. Right Click"),
     (3, "3. Middle Click"),
-    (4, "4. Top Below Wheel (DPI / Custom)"),
-    (5, "5. Bottom Below Wheel (Game / LED)"),
+    (4, "4. DPI Button (Top Below Wheel)"),
+    (5, "5. Mode Button (Bottom Below Wheel)"),
     (6, "6. Thumb Sniper / Rapid Fire"),
     (7, "7. Side Forward"),
     (8, "8. Side Backward"),
@@ -332,19 +332,19 @@ class ButtonTab(QWidget):
         """)
         quick_h = QHBoxLayout(quick_card)
         quick_h.setContentsMargins(12, 8, 12, 8)
-        quick_lbl = QLabel("Quick Remap LED On/Off:")
+        quick_lbl = QLabel("Quick Remap Below-Wheel Buttons:")
         quick_lbl.setStyleSheet("color: #00e5ff; font-weight: 700; border: none; background: transparent;")
         quick_h.addWidget(quick_lbl)
-
-        btn_remap_5 = QPushButton("Btn 5 (Mode Switch) -> LED Toggle")
-        btn_remap_5.setCursor(Qt.PointingHandCursor)
-        btn_remap_5.clicked.connect(lambda: self._quick_set_led_toggle(5))
-        quick_h.addWidget(btn_remap_5)
 
         btn_remap_4 = QPushButton("Btn 4 (DPI) -> LED Toggle")
         btn_remap_4.setCursor(Qt.PointingHandCursor)
         btn_remap_4.clicked.connect(lambda: self._quick_set_led_toggle(4))
         quick_h.addWidget(btn_remap_4)
+
+        btn_remap_5 = QPushButton("Btn 5 (Mode) -> Switch Configs")
+        btn_remap_5.setCursor(Qt.PointingHandCursor)
+        btn_remap_5.clicked.connect(lambda: self._quick_set_action(5, 0x45))
+        quick_h.addWidget(btn_remap_5)
         right_col.addWidget(quick_card)
 
         # Button Assignments List
@@ -418,7 +418,10 @@ class ButtonTab(QWidget):
         main_layout.addLayout(right_col, 6)
 
     def _quick_set_led_toggle(self, btn_num: int) -> None:
-        self._set_button_value(btn_num, 0x2A)
+        self._quick_set_action(btn_num, 0x2A)
+
+    def _quick_set_action(self, btn_num: int, action: Any) -> None:
+        self._set_button_value(btn_num, action)
         self.mouse_preview.set_selected_button(btn_num)
         self.changed.emit()
 
