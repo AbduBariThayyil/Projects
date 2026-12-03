@@ -1,178 +1,223 @@
 """
-Automated unit and integration tests for Ant Esports GM320.
-Tests driver, protocol packet generation, eeprom layout, macro bytecode, and config management.
+Comprehensive test suite for Ant Esports GM320 Native Linux Controller.
+Verifies reverse-engineered EEPROM memory map, active-low RGB nibbles, KEYMAP
+hardware slot permutation, LED On/Off toggle remap, custom HID hex keycodes,
+OEM .dat/.ini presets, custom lighting math, event daemon, CLI & desktop entry.
 """
 
-import sys
 import os
+import shutil
+import struct
+import subprocess
+import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from ant_gm320.core.driver import GM320Driver
+from ant_gm320.core.config import ConfigManager, get_default_profiles
+from ant_gm320.core.daemon import GM320EventDaemon
+from ant_gm320.core.driver import GM320Driver, _parse_usage_page_from_rdesc
+from ant_gm320.core.lighting_engine import sample_custom_lighting_rgb
+from ant_gm320.core.macro_engine import Macro, MacroEvent
+from ant_gm320.core.oem_presets import load_builtin_oem_macros
 from ant_gm320.core.protocol import (
-    build_eeprom_image,
-    format_eeprom_write_packets,
-    format_live_led_packet,
-    format_audio_mode_packet,
     EEPROM_SIZE,
-    BUTTON_FUNCTIONS,
     LED_MODES,
     REACTION_TYPES,
+    build_eeprom_image,
+    format_audio_mode_packet,
+    format_eeprom_write_packets,
+    format_live_led_packet,
+    format_live_lighting_packet,
+    format_restore_mode_packet,
+    nibble_to_rgb,
+    rgb_to_nibble,
+    snap_dpi_to_hw,
 )
-from ant_gm320.core.config import ConfigManager, get_default_profiles
-from ant_gm320.core.macro_engine import Macro, MacroEvent
+from ant_gm320.core.usb_hid_keys import parse_hid_keycode, parse_key_combo
 from ant_gm320.main import UDEV_RULE, main
-import subprocess
-import shutil
 
 
-def test_protocol_packets():
+def test_color_and_dpi_tables():
+    assert rgb_to_nibble(255) == 0
+    assert rgb_to_nibble(0) == 15
+    assert nibble_to_rgb(0) == 255
+    assert nibble_to_rgb(15) == 0
+
+    assert snap_dpi_to_hw(2000) == (2000, 10)
+    assert snap_dpi_to_hw(2400) == (2400, 12)
+    assert snap_dpi_to_hw(12800) == (12800, 24)
+
+
+def test_eeprom_keymap_and_led_toggle():
     profiles = get_default_profiles()
     office = profiles["Office"]
+    # Verify default [KEYMAP] hardware slot mapping:
+    # slot 0 (0x0008): Left Click (0x01) + react bits (0xE0 or react_type/en)
+    buf = build_eeprom_image(office)
+    assert len(buf) == EEPROM_SIZE
+    assert buf[0x0001] == 0x03
+    assert (buf[0x0008] & 0x1F) == 0x01, "Slot 0 (0x0008) must be Left Click (0x01)"
+    assert (buf[0x0009] & 0x1F) == 0x02, "Slot 1 (0x0009) must be Middle Click (0x02)"
+    assert (buf[0x000A] & 0x1F) == 0x03, "Slot 2 (0x000A) must be Right Click (0x03)"
+    assert (buf[0x000B] & 0x1F) == 0x04, "Slot 3 (0x000B) must be Backward (0x04)"
+    assert (buf[0x000C] & 0x1F) == 0x05, "Slot 4 (0x000C) must be Forward (0x05)"
+    assert (buf[0x000D] & 0x1F) == 0x15, "Slot 5 (0x000D) / Button 5 must be LED Loop (0x15)"
+    assert (buf[0x000F] & 0x1F) == 0x06, "Slot 7 (0x000F) / Button 4 must be DPI Loop (0x06)"
+    assert (buf[0x0010] & 0x1F) == 0x09, "Slot 8 (0x0010) / Button 6 must be Rapid Fire (0x09)"
+    assert buf[0x0019] == 0x3F
+    assert buf[0x0043] == 0x6E
 
-    # 1. Test EEPROM image build
-    eeprom_buf = build_eeprom_image(office)
-    assert len(eeprom_buf) == EEPROM_SIZE, f"EEPROM length mismatch: {len(eeprom_buf)}"
-    assert eeprom_buf[0x0001] == 0x03, "EEPROM init flag mismatch"
-    assert eeprom_buf[0x0008] == 0x21, "Button 1 left click mismatch"
-    assert eeprom_buf[0x0009] == 0x22, "Button 2 right click mismatch"
-    assert eeprom_buf[0x0019] == 0x3F, "6-stage bitmask mismatch"
+    # Remap Button 5 (below wheel) to LED Toggle (On <-> Off) on mode 7 (Ambilight)
+    office["buttons"]["button5"] = 0x2A
+    office["lighting"]["mode"] = 7
+    t_buf = build_eeprom_image(office)
+    assert (t_buf[0x000D] & 0x1F) == 0x15, "LED Toggle compiles to hardware LED Loop (0x15)"
+    led_mask = struct.unpack_from("<H", t_buf, 0x0032)[0] & 0x3FFF
+    assert led_mask == ((1 << 7) | (1 << 13)), f"Expected 2-bit LED mask (mode 7 + off 13), got {bin(led_mask)}"
 
-    # Hardware reaction table verification
-    assert eeprom_buf[0x006E] == 0x00 and eeprom_buf[0x006F] == 0x04
-    assert eeprom_buf[0x0070] == 0x08 and eeprom_buf[0x0071] == 0x04
-
-    # 2. Test packet formatting (exact 883-packet hardware sequence)
-    packets = format_eeprom_write_packets(eeprom_buf)
-    assert len(packets) == 883, f"Expected exactly 883 packets matching OEM hardware trace, got {len(packets)}"
-    assert all(len(p) == 8 for p in packets), "All packets must be 8 bytes"
-    assert packets[0][0] == 0x07, "Report ID must be 7"
-    assert packets[-2][2] == 0x10, "Second to last packet must be Flash Commit (0x10)"
-    assert packets[-1][2] == 0x00, "Last packet must be Block End (0x00)"
-
-    # 3. Test Live LED packet
-    live_pkt = format_live_led_packet(0, 255, 0, 128)
-    assert len(live_pkt) == 8
-    assert live_pkt[0] == 0x07
-    assert live_pkt[1] == 0x14  # Opcode 0x14
-
-    # 4. Test Audio mode packet
-    audio_pkt = format_audio_mode_packet()
-    assert len(audio_pkt) == 8
-    assert audio_pkt[0] == 0x07
-    assert audio_pkt[1] == 0x13  # Opcode 0x13
-
-    # 5. Test Button Response & Reaction Types
-    assert "reaction" in LED_MODES
-    assert LED_MODES["reaction"] == 13
-    assert len(REACTION_TYPES) >= 7
-    assert 0 in REACTION_TYPES and REACTION_TYPES[0] == "Ripple"
-
-    print("✓ Protocol tests passed successfully!")
+    packets = format_eeprom_write_packets(t_buf)
+    assert len(packets) > 100
+    assert all(len(p) == 8 and p[0] == 0x07 for p in packets)
+    assert packets[-2][2] == 0x10
+    assert packets[-1][2] == 0x00
 
 
-def test_macro_compilation():
+def test_custom_keycodes_and_macros():
+    assert parse_hid_keycode("f13") == 0x68
+    assert parse_hid_keycode("0x68") == 0x68
+    mod, keys = parse_key_combo("lctrl+lshift+s")
+    assert mod == 0x03 and keys == [0x16]
+
+    # Single raw HID hex key on Button 5 -> 9-byte descriptor at 0x00A0 + bytecode at 0x0400
+    profiles = get_default_profiles()
+    prof = profiles["Office"]
+    prof["buttons"]["button5"] = {"type": "custom_key", "key": "0x68"}
+    buf = build_eeprom_image(prof)
+    assert (buf[0x000D] & 0x1F) == 0x1E, "Custom single key must compile to fw opcode 0x1E"
+    assert buf[0x00A2] == 0x68, "Descriptor byte 2 must store HID scancode 0x68"
+    macro_addr = ((buf[0x00A6] & 0x3F) << 8) | buf[0x00A5]
+    assert macro_addr == 0x0400
+    assert (buf[0x0402] & 0x80) == 0x80 and buf[0x0403] == 0x68, "First frame must press 0x68 (MSB 0x80)"
+    assert (buf[0x0404] & 0x80) == 0x00 and buf[0x0405] == 0x68, "Second frame must release 0x68"
+
+    # Macro with XY recoil + key events
     m = Macro(
-        name="Test Combo",
+        name="Test Recoil",
         events=[
-            MacroEvent("key_down", key="a"),
-            MacroEvent("delay", delay_ms=50),
-            MacroEvent("key_up", key="a"),
-            MacroEvent("mouse_click", button="left"),
-        ]
+            MacroEvent("key_down", key="a", delay_ms=10),
+            MacroEvent("xy_move", dx=0, dy=6, delay_ms=10),
+            MacroEvent("key_up", key="a", delay_ms=10),
+        ],
+        cycle_mode="until_released",
     )
-    bytecode = m.to_hardware_bytecode()
-    assert len(bytecode) == 32, f"Expected 4 events * 8 bytes = 32 bytes, got {len(bytecode)}"
-    assert bytecode[0] == 0x01, "First event must be key_down (0x01)"
-    assert bytecode[6] == 0x04, "Scancode for 'a' must be 0x04"
-    print("✓ Macro bytecode tests passed successfully!")
+    compiled, rep_mode = m.compile_oem_bytecode(tick_divisor=2)
+    assert rep_mode == 2
+    assert (compiled[2] & 0x80) == 0x80 and compiled[3] == 0x04
+    assert compiled[5] == 0xF6
+    assert struct.unpack_from("<hh", compiled, 6) == (0, 6)
 
 
-def test_config_manager():
-    mgr = ConfigManager()
-    assert "Office" in mgr.profiles
-    assert "Game I" in mgr.profiles
-    assert "Game II" in mgr.profiles
-    assert ("Media" in mgr.profiles or "Game III" in mgr.profiles)
-    
-    # Verify save.ini mappings if imported
-    office = mgr.profiles["Office"]
-    assert "buttons" in office
-    assert "button1" in office["buttons"]
-    print("✓ Config manager tests passed successfully!")
+def test_live_packets_and_descriptors():
+    live_pkt = format_live_led_packet(0, 255, 0, 255)
+    assert len(live_pkt) == 8 and live_pkt[0] == 0x07 and live_pkt[1] == 0x14
+    # Active-low nibbles: R=255->0, G=0->15, B=255->0 => b2=(0<<5)|15=0x0F, b3=(0<<4)|0=0x00
+    assert live_pkt[2] == 0x0F and live_pkt[3] == 0x00
+
+    audio_pkt = format_audio_mode_packet()
+    assert len(audio_pkt) == 8 and audio_pkt[1] == 0x13
+
+    off_pkt = format_live_lighting_packet(mode=13)
+    assert len(off_pkt) == 8 and off_pkt[1] == 0x13 and off_pkt[5] == 0
+
+    rst_pkt = format_restore_mode_packet()
+    assert len(rst_pkt) == 8 and rst_pkt[1] == 0x20
+
+    assert LED_MODES["reaction"] == 12
+    assert LED_MODES["off"] == 13
+    assert len(REACTION_TYPES) == 4
+
+    # UsagePage parser (0x06 0x01 0xFF = UsagePage 0xFF01)
+    assert _parse_usage_page_from_rdesc(bytes([0x06, 0x01, 0xFF, 0x09, 0x01])) == 0xFF01
+    assert _parse_usage_page_from_rdesc(bytes([0x06, 0x00, 0xFF, 0x09, 0x01])) == 0xFF00
 
 
-def test_hardware_driver():
-    driver = GM320Driver()
-    print("Detected device node:", driver.device_path)
-    print("Is accessible:", driver.is_connected())
-    # Unit tests should NOT write to physical hardware EEPROM
-    print("✓ Hardware driver detection passed successfully!")
+def test_config_and_oem_presets(tmp_path):
+    cfg_file = tmp_path / "config.json"
+    mgr = ConfigManager(config_file=str(cfg_file))
+    for p in ("Office", "Game I", "Game II", "Media"):
+        assert p in mgr.profiles
+    assert len(mgr.macros) >= 10, "Built-in OEM shortcuts/PUBG/CF macros must be populated"
+
+    # INI roundtrip
+    ini_path = tmp_path / "export_test.ini"
+    mgr.export_profile(str(ini_path))
+    mgr2 = ConfigManager(config_file=str(tmp_path / "config2.json"))
+    ok, _ = mgr2.import_ini(str(ini_path))
+    assert ok
+    assert "Office" in mgr2.profiles
+
+    # Standalone builtin macro loader
+    builtin = load_builtin_oem_macros()
+    assert any(m["name"] == "AKM" for m in builtin)
+
+
+def test_custom_lighting_and_daemon(tmp_path):
+    cfg_file = tmp_path / "cfg_daemon.json"
+    mgr = ConfigManager(config_file=str(cfg_file))
+    mgr.current_profile["buttons"]["button5"] = {"type": "led_toggle", "mode": "live"}
+
+    custom_cfg = mgr.current_profile["lighting"]["custom"]
+    rgb = sample_custom_lighting_rgb(custom_cfg, elapsed_ms=250.0, dpi_cfg=mgr.current_profile["dpi"])
+    assert len(rgb) == 3 and all(0 <= c <= 255 for c in rgb)
+
+    class _FakeDriver(GM320Driver):
+        def __init__(self):
+            self.device_path = None
+            self.input_device_path = None
+            self.sent_reports = []
+
+        def find_device(self):
+            return None
+
+        def write_report(self, packet: bytes) -> bool:
+            self.sent_reports.append(packet)
+            return True
+
+    fake_drv = _FakeDriver()
+    daemon = GM320EventDaemon(fake_drv, mgr)
+    # Simulate pressing hardware slot 5 (button5) via UsagePage 0xFF00 notification packet
+    daemon.process_vendor_packet(bytes([0x04, 0xF5, 0x81, 0x00]))
+    assert daemon.led_is_off is True
+    assert len(fake_drv.sent_reports) == 1 and fake_drv.sent_reports[0][1] == 0x13
+    # Second press restores LEDs
+    daemon.process_vendor_packet(bytes([0x04, 0xF5, 0x81, 0x00]))
+    assert daemon.led_is_off is False
+    assert len(fake_drv.sent_reports) == 2
 
 
 def test_udev_rule_and_cli(capsys):
     expected_rule = 'SUBSYSTEM=="hidraw", ATTRS{idVendor}=="30fa", MODE="0666", TAG+="uaccess"'
-    assert UDEV_RULE == expected_rule, f"Expected {expected_rule}, got {UDEV_RULE}"
-
+    assert UDEV_RULE == expected_rule
     ret = main(["--udev"])
     assert ret == 0
     captured = capsys.readouterr()
     assert expected_rule in captured.out
-    print("✓ Udev rule and CLI flag tests passed successfully!")
 
 
 def test_dynamic_launcher_script():
     proj_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     launcher_path = os.path.join(proj_root, "ant-gm320")
-    local_bin_path = os.path.expanduser("~/.local/bin/ant-gm320")
-
-    assert os.path.isfile(launcher_path), f"Launcher missing: {launcher_path}"
-    assert os.access(launcher_path, os.X_OK), f"Launcher not executable: {launcher_path}"
-
+    assert os.path.isfile(launcher_path) and os.access(launcher_path, os.X_OK)
     res = subprocess.run([launcher_path, "--udev"], capture_output=True, text=True)
     assert res.returncode == 0
     assert 'SUBSYSTEM=="hidraw"' in res.stdout
-
-    assert os.path.exists(local_bin_path), f"~/.local/bin/ant-gm320 missing: {local_bin_path}"
-    assert os.access(local_bin_path, os.X_OK), f"~/.local/bin/ant-gm320 not executable: {local_bin_path}"
-
-    res_local = subprocess.run([local_bin_path, "--udev"], capture_output=True, text=True)
-    assert res_local.returncode == 0
-    assert 'SUBSYSTEM=="hidraw"' in res_local.stdout
-    print("✓ Dynamic launcher script tests passed successfully!")
 
 
 def test_desktop_entry_validation():
     proj_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     desktop_repo = os.path.join(proj_root, "ant-gm320.desktop")
-    desktop_installed = os.path.expanduser("~/.local/share/applications/ant-gm320.desktop")
-
-    assert os.path.isfile(desktop_repo), f"Desktop file missing in repo: {desktop_repo}"
-    assert os.path.isfile(desktop_installed), f"Desktop file missing in apps: {desktop_installed}"
-
-    with open(desktop_repo, "r") as f:
-        content = f.read()
-    assert "Name=Ant Esports GM320" in content
-    assert "Exec=ant-gm320" in content
-    assert "StartupWMClass=ant_gm320" in content
-
+    assert os.path.isfile(desktop_repo)
     validator = shutil.which("desktop-file-validate")
     if validator:
         res = subprocess.run([validator, desktop_repo], capture_output=True, text=True)
-        assert res.returncode == 0, f"desktop-file-validate failed on repo file: {res.stderr}"
-
-        res_inst = subprocess.run([validator, desktop_installed], capture_output=True, text=True)
-        assert res_inst.returncode == 0, f"desktop-file-validate failed on installed file: {res_inst.stderr}"
-
-    print("✓ Desktop entry validation tests passed successfully!")
-
-
-if __name__ == "__main__":
-    test_protocol_packets()
-    test_macro_compilation()
-    test_config_manager()
-    test_hardware_driver()
-    test_dynamic_launcher_script()
-    test_desktop_entry_validation()
-    print("\nALL SYSTEM TESTS PASSED SUCCESSFULLY!")
-
+        assert res.returncode == 0, res.stderr

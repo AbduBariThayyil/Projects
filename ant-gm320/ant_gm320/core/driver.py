@@ -1,185 +1,312 @@
 """
-Hardware communication driver for Ant Esports GM320 Gaming Mouse.
-Handles device detection, hidraw I/O, EEPROM flashing, and live RGB streaming.
+Linux USB HIDraw hardware driver for the Ant Esports GM320 RGB Gaming Mouse.
+
+Identifies the two vendor-defined HID interfaces from sysfs report descriptors:
+- UsagePage 0xFF01 (Report ID 0x07, 8-byte Feature Report): EEPROM read/write & live LED control.
+- UsagePage 0xFF00 (Input Notification Report): asynchronous hardware button & profile events.
 """
 
-import os
-import glob
-import time
 import fcntl
-from typing import Optional, List, Dict, Any, Tuple
+import glob
+import os
+import re
+import time
+from typing import Any, Callable, Dict, List, Optional, Tuple
+
 from ant_gm320.core.protocol import (
+    PRODUCT_ID,
+    REPORT_ID,
+    SUPPORTED_PIDS,
+    USAGE_PAGE_FEATURE,
+    USAGE_PAGE_INPUT,
+    VENDOR_ID,
     build_eeprom_image,
+    format_audio_mode_packet,
+    format_eeprom_read_end_packet,
+    format_eeprom_read_packets,
     format_eeprom_write_packets,
     format_live_led_packet,
-    format_audio_mode_packet,
+    format_live_lighting_packet,
     format_restore_mode_packet,
-    REPORT_ID,
 )
 
-TARGET_VID = "30FA"
-# Instant Microelectronics known PIDs for Ant Esports / Instant mice:
-# 0x1440, 0x1e01, 0x1130, 0x1340, 0x1701
-KNOWN_PIDS = {"1440", "1E01", "1130", "1340", "1701"}
+# Linux kernel hidraw ioctls for 8-byte Feature Reports
+HIDIOCSFEATURE_8 = 0xC0084806
+HIDIOCGFEATURE_8 = 0xC0084807
 
-# Linux HID raw ioctl for setting HID Feature Report (size 8 bytes)
-# #define HIDIOCSFEATURE(len) _IOC(_IOC_WRITE|_IOC_READ, 'H', 0x06, len)
-HIDIOCSFEATURE_8 = 0xc0084806
+
+def _parse_usage_page_from_rdesc(rdesc: bytes) -> Optional[int]:
+    """Scan a HID report descriptor's leading short items for its top-level UsagePage."""
+    i = 0
+    while i < len(rdesc) and i < 16:
+        tag_byte = rdesc[i]
+        if tag_byte == 0xFE:  # Long item
+            if i + 1 >= len(rdesc):
+                break
+            i += 3 + rdesc[i + 1]
+            continue
+        size = tag_byte & 0x03
+        if size == 3:
+            size = 4
+        btype = (tag_byte >> 2) & 0x03
+        btag = (tag_byte >> 4) & 0x0F
+        if i + 1 + size > len(rdesc):
+            break
+        val = int.from_bytes(rdesc[i + 1 : i + 1 + size], "little")
+        # Global item Type=1, Tag=0 is UsagePage
+        if btype == 1 and btag == 0:
+            return val
+        i += 1 + size
+    return None
+
+
+def _read_hidraw_ids(hidraw_name: str) -> Tuple[Optional[int], Optional[int], Optional[int]]:
+    """Return (vid, pid, top_usage_page) for a hidraw sysfs entry."""
+    sys_base = f"/sys/class/hidraw/{hidraw_name}/device"
+    uevent_path = os.path.join(sys_base, "uevent")
+    rdesc_path = os.path.join(sys_base, "report_descriptor")
+
+    vid = pid = None
+    try:
+        with open(uevent_path, "r", encoding="utf-8", errors="ignore") as f:
+            txt = f.read()
+        m = re.search(r"HID_ID=[0-9A-Fa-f]+:([0-9A-Fa-f]+):([0-9A-Fa-f]+)", txt)
+        if m:
+            vid = int(m.group(1), 16)
+            pid = int(m.group(2), 16)
+    except OSError:
+        return None, None, None
+
+    usage_page = None
+    try:
+        with open(rdesc_path, "rb") as f:
+            usage_page = _parse_usage_page_from_rdesc(f.read(64))
+    except OSError:
+        pass
+
+    return vid, pid, usage_page
 
 
 class GM320Driver:
+    """HIDraw hardware interface for Ant Esports GM320."""
+
     def __init__(self, device_path: Optional[str] = None):
-        self._custom_path = device_path
-        self._device_path: Optional[str] = None
-        self._device_pid: Optional[str] = None
-        self._device_name: Optional[str] = None
-        self.find_device()
+        self.device_path: Optional[str] = device_path
+        self.input_device_path: Optional[str] = None
+        if not self.device_path:
+            self.find_device()
+
+    @staticmethod
+    def scan_devices() -> Tuple[Optional[str], Optional[str]]:
+        """
+        Locate GM320 hidraw nodes returning (feature_dev_path, input_dev_path).
+        feature_dev_path handles 0xFF01 Report 0x07 Feature I/O.
+        input_dev_path handles 0xFF00 vendor hardware event notifications.
+        """
+        candidates: List[Tuple[str, Optional[int], int]] = []
+        for path in sorted(glob.glob("/sys/class/hidraw/hidraw*")):
+            name = os.path.basename(path)
+            vid, pid, usage_page = _read_hidraw_ids(name)
+            if vid == VENDOR_ID and (pid in SUPPORTED_PIDS or pid == PRODUCT_ID):
+                dev_node = f"/dev/{name}"
+                candidates.append((dev_node, usage_page, pid or 0))
+
+        if not candidates:
+            return None, None
+
+        feature_dev: Optional[str] = None
+        input_dev: Optional[str] = None
+        for dev_node, up, _ in candidates:
+            if up == USAGE_PAGE_FEATURE and feature_dev is None:
+                feature_dev = dev_node
+            elif up == USAGE_PAGE_INPUT and input_dev is None:
+                input_dev = dev_node
+
+        # Fallback if descriptors were unreadable: probe last vendor interface or Test GetFeature
+        if feature_dev is None:
+            for dev_node, up, _ in reversed(candidates):
+                if up != USAGE_PAGE_INPUT and dev_node != input_dev:
+                    feature_dev = dev_node
+                    break
+            if feature_dev is None:
+                feature_dev = candidates[-1][0]
+
+        return feature_dev, input_dev
 
     def find_device(self) -> Optional[str]:
-        """
-        Locates the GM320 vendor control interface (interface 1 / input1)
-        among /sys/class/hidraw entries. Supports dynamic replugging and all Instant PIDs.
-        """
-        if self._custom_path and os.path.exists(self._custom_path):
-            self._device_path = self._custom_path
-            return self._device_path
-
-        # Scan sysfs hidraw devices
-        matched_nodes = []
-        for dev_entry in sorted(glob.glob("/sys/class/hidraw/hidraw*")):
-            uevent_file = os.path.join(dev_entry, "device/uevent")
-            if os.path.exists(uevent_file):
-                try:
-                    with open(uevent_file, "r") as f:
-                        content = f.read().upper()
-                        if TARGET_VID in content:
-                            dev_node = "/dev/" + os.path.basename(dev_entry)
-                            matched_nodes.append((dev_node, content))
-                except (IOError, PermissionError):
-                    continue
-
-        if not matched_nodes:
-            self._device_path = None
-            self._device_pid = None
-            return None
-
-        # Prefer interface 1 (input1 or MI_01) which accepts vendor feature reports
-        selected_node = None
-        for dev_node, content in matched_nodes:
-            if "INPUT1" in content or "MI_01" in content:
-                selected_node = dev_node
-                break
-
-        # Fallback to the second node if available, else first
-        if not selected_node:
-            if len(matched_nodes) >= 2:
-                selected_node = matched_nodes[1][0]
-            else:
-                selected_node = matched_nodes[0][0]
-
-        self._device_path = selected_node
-        return self._device_path
-
-    @property
-    def device_path(self) -> Optional[str]:
-        # If no path or path no longer exists, scan dynamically
-        if not self._device_path or not os.path.exists(self._device_path):
-            self.find_device()
-        return self._device_path
+        """Refresh and return the feature hidraw node path."""
+        feature_dev, input_dev = self.scan_devices()
+        self.device_path = feature_dev
+        self.input_device_path = input_dev
+        return self.device_path
 
     def get_status(self) -> Tuple[str, Optional[str]]:
-        """
-        Returns connection state:
-        ('ok', path) - connected and writable
-        ('permission_denied', path) - device found but hidraw node lacks write permission
-        ('disconnected', None) - mouse not plugged in
-        """
-        # Always refresh device path to detect replugs
-        dev = self.find_device()
-        if not dev or not os.path.exists(dev):
+        """Return ('ok'|'permission_denied'|'disconnected', path)."""
+        if not self.device_path or not os.path.exists(self.device_path):
+            self.find_device()
+        if not self.device_path or not os.path.exists(self.device_path):
             return "disconnected", None
-        if os.access(dev, os.W_OK):
-            return "ok", dev
-        return "permission_denied", dev
+        try:
+            fd = os.open(self.device_path, os.O_RDWR | os.O_NONBLOCK)
+            os.close(fd)
+            return "ok", self.device_path
+        except PermissionError:
+            return "permission_denied", self.device_path
+        except OSError:
+            return "disconnected", None
 
     def is_connected(self) -> bool:
-        """Checks if the mouse hardware is present and accessible."""
         status, _ = self.get_status()
         return status == "ok"
 
     def write_report(self, packet: bytes) -> bool:
-        """
-        Writes an 8-byte HID feature report packet to the mouse hidraw node
-        via HIDIOCSFEATURE ioctl.
-        """
-        dev = self.device_path
-        if not dev:
+        """Send an 8-byte HID Feature Report via HIDIOCSFEATURE_8."""
+        if len(packet) != 8:
+            raise ValueError(f"Expected 8-byte HID feature report, got {len(packet)}")
+        if not self.device_path or not os.path.exists(self.device_path):
+            self.find_device()
+        if not self.device_path:
             return False
-
         try:
-            fd = os.open(dev, os.O_RDWR)
+            fd = os.open(self.device_path, os.O_RDWR)
             try:
                 buf = bytearray(packet)
                 fcntl.ioctl(fd, HIDIOCSFEATURE_8, buf)
                 return True
             finally:
                 os.close(fd)
-        except (IOError, PermissionError, OSError):
+        except OSError:
             return False
 
-    def send_live_led(self, zone: int, r: int, g: int, b: int) -> bool:
-        """Sends a live direct RGB streaming packet to mouse."""
-        pkt = format_live_led_packet(zone, r, g, b)
-        return self.write_report(pkt)
-
-    def set_audio_mode(self) -> bool:
-        """Enables the hardware audio streaming mode."""
-        pkt = format_audio_mode_packet()
-        return self.write_report(pkt)
-
-    def restore_hardware_mode(self) -> bool:
-        """
-        Restores autonomous mouse lighting and exits host streaming/EEPROM programming mode.
-        Sends hardware restore Opcode 0x20 matching OEM trace.
-        """
-        pkt = format_restore_mode_packet()
-        return self.write_report(pkt)
-
-    def apply_configuration(self, config: Dict[str, Any], progress_callback=None) -> Tuple[bool, str]:
-        """
-        Builds the EEPROM binary image and burns it into the mouse.
-        Sends the exact 883-packet feature report sequence via HIDIOCSFEATURE ioctl.
-        """
-        dev = self.device_path
-        if not dev:
-            return False, "GM320 mouse not detected. Please ensure USB cable is connected."
-
-        if not os.access(dev, os.W_OK):
-            return False, f"Permission denied accessing {dev}. Please check udev rules."
-
+    def read_feature_report(self, report_id: int = REPORT_ID) -> Optional[bytes]:
+        """Read an 8-byte HID Feature Report via HIDIOCGFEATURE_8."""
+        if not self.device_path or not os.path.exists(self.device_path):
+            self.find_device()
+        if not self.device_path:
+            return None
         try:
-            eeprom_buffer = build_eeprom_image(config)
-            packets = format_eeprom_write_packets(eeprom_buffer)
-            total = len(packets)
-
-            fd = os.open(dev, os.O_RDWR)
+            fd = os.open(self.device_path, os.O_RDWR)
             try:
-                for idx, pkt in enumerate(packets):
-                    buf = bytearray(pkt)
-                    fcntl.ioctl(fd, HIDIOCSFEATURE_8, buf)
-                    time.sleep(0.002)  # Micro-delay between packets to ensure microcontroller write timing
-                    if progress_callback and idx % 20 == 0:
-                        progress_callback(int((idx / total) * 100))
+                buf = bytearray([report_id & 0xFF, 0, 0, 0, 0, 0, 0, 0])
+                fcntl.ioctl(fd, HIDIOCGFEATURE_8, buf)
+                return bytes(buf)
             finally:
                 os.close(fd)
+        except OSError:
+            return None
 
-            if progress_callback:
-                progress_callback(100)
+    def read_eeprom_block(self, addr: int, count: int = 8) -> Optional[bytes]:
+        """Read `count` (1..8) bytes from onboard EEPROM using OEM 0x05 sequence."""
+        if not self.device_path:
+            self.find_device()
+        if not self.device_path:
+            return None
+        try:
+            fd = os.open(self.device_path, os.O_RDWR)
+            out = bytearray()
+            try:
+                for pkt in format_eeprom_read_packets(addr, count):
+                    buf = bytearray(pkt)
+                    fcntl.ioctl(fd, HIDIOCSFEATURE_8, buf)
+                    time.sleep(0.002)
+                    rbuf = bytearray([REPORT_ID, 0, 0, 0, 0, 0, 0, 0])
+                    fcntl.ioctl(fd, HIDIOCGFEATURE_8, rbuf)
+                    out.append(rbuf[1])
+                end_buf = bytearray(format_eeprom_read_end_packet())
+                fcntl.ioctl(fd, HIDIOCSFEATURE_8, end_buf)
+                return bytes(out)
+            finally:
+                os.close(fd)
+        except OSError:
+            return None
 
-            # Settle EEPROM write and restore autonomous lighting state
-            time.sleep(0.05)
-            self.restore_hardware_mode()
+    def send_live_led(self, stage: int, r: int, g: int, b: int) -> bool:
+        """Send live Opcode 0x14 RGB color update without EEPROM write."""
+        return self.write_report(format_live_led_packet(stage, r, g, b))
 
-            return True, "Configuration successfully saved to mouse EEPROM!"
-        except Exception as e:
-            return False, f"Error writing to mouse: {e}"
+    def send_live_lighting(
+        self,
+        mode: int,
+        speed: int = 4,
+        brightness: int = 4,
+        symmetry: bool = False,
+        direction_ccw: bool = False,
+        single_color: bool = False,
+        led_switch_mask: int = 0x3FFF,
+    ) -> bool:
+        """Send live Opcode 0x13 lighting mode/brightness/speed update without EEPROM wear."""
+        return self.write_report(
+            format_live_lighting_packet(
+                mode=mode,
+                speed=speed,
+                brightness=brightness,
+                symmetry=symmetry,
+                direction_ccw=direction_ccw,
+                single_color=single_color,
+                led_switch_mask=led_switch_mask,
+            )
+        )
+
+    def set_audio_mode(self) -> bool:
+        """Switch LED controller into live software sync mode."""
+        return self.write_report(format_audio_mode_packet())
+
+    def restore_hardware_mode(self) -> bool:
+        """Exit live override and restore autonomous onboard EEPROM state (Opcode 0x20)."""
+        return self.write_report(format_restore_mode_packet())
+
+    def apply_configuration(
+        self,
+        config: Dict[str, Any],
+        progress_callback: Optional[Callable[[int, str], None]] = None,
+        all_profiles: Optional[List[Dict[str, Any]]] = None,
+        active_profile_idx: int = 0,
+        macros: Optional[List[Any]] = None,
+    ) -> Tuple[bool, str]:
+        """Flash full EEPROM configuration image using a single hidraw handle."""
+        status, path = self.get_status()
+        if status == "disconnected":
+            return False, "Mouse not connected. Plug in your Ant Esports GM320 via USB."
+        if status == "permission_denied":
+            return False, f"Permission denied accessing {path}. Install udev rule via --install-udev."
+
+        eeprom_buf = build_eeprom_image(
+            config,
+            all_profiles=all_profiles,
+            active_profile_idx=active_profile_idx,
+            macros=macros,
+        )
+        packets = format_eeprom_write_packets(eeprom_buf)
+        total = len(packets)
+
+        try:
+            fd = os.open(self.device_path, os.O_RDWR)
+            try:
+                # OEM pre-write GetFeature handshake
+                probe = bytearray([REPORT_ID, 0, 0, 0, 0, 0, 0, 0])
+                try:
+                    fcntl.ioctl(fd, HIDIOCGFEATURE_8, probe)
+                except OSError:
+                    pass
+
+                for i, pkt in enumerate(packets):
+                    buf = bytearray(pkt)
+                    fcntl.ioctl(fd, HIDIOCSFEATURE_8, buf)
+                    subcmd = pkt[2]
+                    if subcmd == 0x09:      # Latch
+                        time.sleep(0.004)
+                    elif subcmd == 0x00:    # Block end
+                        time.sleep(0.002)
+                    elif subcmd == 0x10:    # Flash commit
+                        time.sleep(0.012)
+                    else:
+                        time.sleep(0.0005)
+
+                    if progress_callback and (i % 15 == 0 or i == total - 1):
+                        pct = int(((i + 1) / total) * 100)
+                        progress_callback(pct, f"Writing firmware ({i + 1}/{total})...")
+            finally:
+                os.close(fd)
+            return True, f"Configuration written cleanly ({total} HID packets)!"
+        except OSError as exc:
+            return False, f"USB HID write failed: {exc}"

@@ -1,5 +1,7 @@
 """
 Main entry point for Ant Esports GM320 Gaming Mouse Master Control.
+Supports standard GUI launch, background --daemon tray mode, --toggle-led live toggle,
+and --udev / --install-udev rules management.
 """
 
 import argparse
@@ -9,12 +11,15 @@ import signal
 import subprocess
 import sys
 
-# Ensure package root is in sys.path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from PySide6.QtWidgets import QApplication
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import Qt, QSocketNotifier
 from PySide6.QtGui import QIcon
+
+from ant_gm320.core.config import ConfigManager
+from ant_gm320.core.daemon import GM320EventDaemon
+from ant_gm320.core.driver import GM320Driver
 from ant_gm320.ui.main_window import MainWindow
 
 ASSET_ICON_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "mouse_transparent.png")
@@ -31,15 +36,14 @@ def install_udev_rule() -> int:
     """Install the udev rule to /etc/udev/rules.d/99-ant-gm320.rules."""
     print(f"Installing udev rule to {UDEV_RULE_PATH}...")
     try:
-        with open(UDEV_RULE_PATH, "w") as f:
+        with open(UDEV_RULE_PATH, "w", encoding="utf-8") as f:
             f.write(UDEV_RULE + "\n")
         subprocess.run(["udevadm", "control", "--reload-rules"], check=False)
         subprocess.run(["udevadm", "trigger"], check=False)
         print(f"✓ Successfully installed {UDEV_RULE_PATH} and reloaded udev rules.")
         return 0
     except PermissionError:
-        print("Root permissions required to write to /etc/udev/rules.d/.")
-        print("Attempting with sudo...")
+        print("Root permissions required to write to /etc/udev/rules.d/. Attempting with sudo...")
         try:
             cmd = (
                 f"echo {shlex.quote(UDEV_RULE)} | sudo tee {UDEV_RULE_PATH} > /dev/null "
@@ -49,14 +53,7 @@ def install_udev_rule() -> int:
             if res.returncode == 0:
                 print(f"✓ Successfully installed {UDEV_RULE_PATH} with sudo.")
                 return 0
-            else:
-                print(f"Failed to write to {UDEV_RULE_PATH}.")
-                print(
-                    f"Please run manually:\n"
-                    f"  echo '{UDEV_RULE}' | sudo tee {UDEV_RULE_PATH}\n"
-                    f"  sudo udevadm control --reload-rules && sudo udevadm trigger"
-                )
-                return 1
+            return 1
         except Exception as exc:
             print(f"Error during sudo install: {exc}")
             return 1
@@ -65,24 +62,37 @@ def install_udev_rule() -> int:
         return 1
 
 
+def _install_signal_wakeup(app: QApplication, on_quit) -> None:
+    """Zero-polling Unix signal pipe so SIGINT/SIGTERM wakes Qt cleanly without timers."""
+    r_fd, w_fd = os.pipe()
+    os.set_blocking(r_fd, False)
+    os.set_blocking(w_fd, False)
+    signal.set_wakeup_fd(w_fd)
+    notifier = QSocketNotifier(r_fd, QSocketNotifier.Type.Read, app)
+
+    def _on_sig(_fd):
+        try:
+            os.read(r_fd, 64)
+        except OSError:
+            pass
+        on_quit()
+        app.quit()
+
+    notifier.activated.connect(_on_sig)
+    signal.signal(signal.SIGINT, lambda *_: None)
+    signal.signal(signal.SIGTERM, lambda *_: None)
+
+
 def main(argv=None) -> int:
     """Application main entrypoint."""
     if argv is None:
         argv = sys.argv[1:]
 
-    parser = argparse.ArgumentParser(
-        description="Ant Esports GM320 Gaming Mouse Master Control"
-    )
-    parser.add_argument(
-        "--udev",
-        action="store_true",
-        help="Print the standard udev rule for Ant Esports GM320",
-    )
-    parser.add_argument(
-        "--install-udev",
-        action="store_true",
-        help="Install the udev rule to /etc/udev/rules.d/99-ant-gm320.rules",
-    )
+    parser = argparse.ArgumentParser(description="Ant Esports GM320 Gaming Mouse Master Control")
+    parser.add_argument("--udev", action="store_true", help="Print the udev rule for Ant Esports GM320")
+    parser.add_argument("--install-udev", action="store_true", help="Install udev rule to /etc/udev/rules.d/")
+    parser.add_argument("--daemon", action="store_true", help="Run background event daemon & tray icon only")
+    parser.add_argument("--toggle-led", action="store_true", help="Send live LED On/Off toggle packet (0x13) and exit")
     args, qt_args = parser.parse_known_args(argv)
 
     if args.udev:
@@ -92,7 +102,13 @@ def main(argv=None) -> int:
     if args.install_udev:
         return install_udev_rule()
 
-    # Enable High DPI scaling
+    if args.toggle_led:
+        driver = GM320Driver()
+        cfg = ConfigManager()
+        d = GM320EventDaemon(driver, cfg)
+        d.toggle_led_live()
+        return 0
+
     QApplication.setHighDpiScaleFactorRoundingPolicy(
         Qt.HighDpiScaleFactorRoundingPolicy.PassThrough
     )
@@ -104,26 +120,12 @@ def main(argv=None) -> int:
     if os.path.exists(ASSET_ICON_PATH):
         app.setWindowIcon(QIcon(ASSET_ICON_PATH))
 
-    window = MainWindow()
-
-    def handle_signal(signum, frame):
-        """Cleanly handle termination signals and close Qt application."""
-        if window:
-            window.close()
-        app.quit()
-
-    signal.signal(signal.SIGINT, handle_signal)
-    signal.signal(signal.SIGTERM, handle_signal)
-
-    # Periodic timer to allow Python signal handlers to run while Qt event loop executes
-    sig_timer = QTimer()
-    sig_timer.timeout.connect(lambda: None)
-    sig_timer.start(250)
-
-    # Clean shutdown on aboutToQuit
+    window = MainWindow(start_minimized=args.daemon)
+    _install_signal_wakeup(app, window._quit_completely)
     app.aboutToQuit.connect(window.close)
 
-    window.show()
+    if not args.daemon:
+        window.show()
 
     return app.exec()
 
