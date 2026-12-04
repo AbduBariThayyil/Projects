@@ -89,9 +89,7 @@ class DirectoryListModel(QAbstractListModel):
         if k in ("trainer", "special_trainer"):
             return it["trainer_id"] in self._defeated_trainers
         if k == "static":
-            flg = int(it.get("object_flag_id") or 0)
-            if flg and flg in self._set_flags:
-                return True
+            # object_flag_id is FLAG_HIDE_* (1 while hidden); only caught_species reflects real capture.
             return int(it.get("species_id") or 0) in self._caught_species
         return False
 
@@ -647,6 +645,8 @@ class MapTrainersBossesView(QWidget):
         self.maps_by_id: Dict[Tuple[int, int], Dict[str, Any]] = {}
         self.all_trainers: List[Dict[str, Any]] = []
         self.all_statics: List[Dict[str, Any]] = []
+        self.encounters_by_map: Dict[Tuple[int, int], List[Dict[str, Any]]] = {}
+        self.legendary_reqs: Dict[int, Dict[str, str]] = {}
         self.placed_offsets: Dict[Tuple[int, int], Tuple[float, float]] = {}
         self.current_mode = "hoenn"
         self.current_single_map: Tuple[int, int] = (24, 84)
@@ -761,6 +761,48 @@ class MapTrainersBossesView(QWidget):
                 "y": row[13],
                 "script_offset": row[14],
             })
+
+        # Wild Encounters Radar lookup grouped by (map_group, map_num) -> aggregated per (method, species_id)
+        raw_enc: Dict[Tuple[int, int], Dict[Tuple[str, int], Dict[str, Any]]] = {}
+        for row in cur.execute(
+            """
+            SELECT map_group, map_num, method, species_id, species_name, min_level, max_level, chance
+            FROM encounters
+            WHERE map_group IS NOT NULL AND map_num IS NOT NULL
+            """
+        ).fetchall():
+            mk = (row[0], row[1])
+            if mk not in self.maps_by_id:
+                continue
+            ek = (row[2] or "Grass", int(row[3]))
+            bucket = raw_enc.setdefault(mk, {})
+            if ek not in bucket:
+                bucket[ek] = {
+                    "method": ek[0],
+                    "species_id": ek[1],
+                    "species_name": row[4],
+                    "min_lv": int(row[5] or 1),
+                    "max_lv": int(row[6] or 1),
+                    "chance": int(row[7] or 0),
+                }
+            else:
+                b = bucket[ek]
+                b["min_lv"] = min(b["min_lv"], int(row[5] or 1))
+                b["max_lv"] = max(b["max_lv"], int(row[6] or 1))
+                b["chance"] += int(row[7] or 0)
+        for mk, bdict in raw_enc.items():
+            self.encounters_by_map[mk] = sorted(
+                bdict.values(),
+                key=lambda e: (-e["chance"], e["method"], e["species_name"]),
+            )
+
+        for sp_id, req, syn in cur.execute(
+            "SELECT species_id, requirements, synergy FROM legendaries WHERE species_id IS NOT NULL"
+        ).fetchall():
+            self.legendary_reqs[int(sp_id)] = {
+                "requirements": req or "",
+                "synergy": syn or "",
+            }
         conn.close()
 
     def _build_ui(self) -> None:
@@ -800,6 +842,31 @@ class MapTrainersBossesView(QWidget):
         self.search_input.textChanged.connect(self._rebuild_directory)
         l_lay.addWidget(self.search_input)
 
+        filter_bar = QHBoxLayout()
+        filter_bar.setSpacing(6)
+        self.quick_filter_combo = QComboBox()
+        self.quick_filter_combo.addItem("All Markers", "all")
+        self.quick_filter_combo.addItem("◆ Uncaught Statics", "uncaught_statics")
+        self.quick_filter_combo.addItem("★ Special Trainers", "special")
+        self.quick_filter_combo.addItem("✦ Mega Trainers", "mega")
+        self.quick_filter_combo.addItem("🏆 Gym / League", "gym")
+        self.quick_filter_combo.addItem("● Normal Trainers", "normal")
+        self.quick_filter_combo.currentIndexChanged.connect(self._on_quick_filter_changed)
+        filter_bar.addWidget(self.quick_filter_combo, 1)
+
+        self.btn_adv_filters = QPushButton("⚙ Filters")
+        self.btn_adv_filters.setCheckable(True)
+        self.btn_adv_filters.setChecked(False)
+        self.btn_adv_filters.setStyleSheet("padding: 4px 8px; font-size: 11px;")
+        self.btn_adv_filters.toggled.connect(lambda on: self.adv_filter_box.setVisible(on))
+        filter_bar.addWidget(self.btn_adv_filters, 0)
+        l_lay.addLayout(filter_bar)
+
+        self.adv_filter_box = QWidget()
+        adv_lay = QVBoxLayout(self.adv_filter_box)
+        adv_lay.setContentsMargins(0, 2, 0, 2)
+        adv_lay.setSpacing(6)
+
         chk_grid = QGridLayout()
         chk_grid.setSpacing(4)
         self.chk_special = QCheckBox("★ Special")
@@ -820,7 +887,7 @@ class MapTrainersBossesView(QWidget):
         chk_grid.addWidget(self.chk_mega_only, 1, 1)
         chk_grid.addWidget(self.chk_gym_only, 2, 0)
         chk_grid.addWidget(self.chk_show_done, 2, 1)
-        l_lay.addLayout(chk_grid)
+        adv_lay.addLayout(chk_grid)
 
         lv_row = QHBoxLayout()
         lv_lbl = QLabel("Trainer Lv:")
@@ -840,7 +907,9 @@ class MapTrainersBossesView(QWidget):
         lv_row.addWidget(dash_lbl)
         lv_row.addWidget(self.max_lv_spin)
         lv_row.addStretch()
-        l_lay.addLayout(lv_row)
+        adv_lay.addLayout(lv_row)
+        self.adv_filter_box.setVisible(False)
+        l_lay.addWidget(self.adv_filter_box)
 
         for chk in (
             self.chk_special,
@@ -972,6 +1041,14 @@ class MapTrainersBossesView(QWidget):
         self.warps_box.hide()
         self.insp_layout.addWidget(self.warps_box)
 
+        # Wild Encounters Radar for clicked map
+        self.wild_box = QWidget()
+        self.wild_layout = QVBoxLayout(self.wild_box)
+        self.wild_layout.setContentsMargins(0, 0, 0, 0)
+        self.wild_layout.setSpacing(4)
+        self.wild_box.hide()
+        self.insp_layout.addWidget(self.wild_box)
+
         self.insp_details = QLabel("")
         self.insp_details.setWordWrap(True)
         self.insp_details.setStyleSheet("color: #f3e6dc; font-size: 12px; line-height: 1.4;")
@@ -1005,10 +1082,59 @@ class MapTrainersBossesView(QWidget):
     def _is_static_done(self, st: Dict[str, Any]) -> bool:
         if not self._snapshot:
             return False
-        flg = int(st.get("object_flag_id") or 0)
-        if flg and flg in self._snapshot.set_flags:
-            return True
+        # object_flag_id is FLAG_HIDE_* (1 while hidden); only caught_species reflects real capture.
         return int(st.get("species_id") or 0) in self._snapshot.caught_species
+
+    def _on_quick_filter_changed(self, _idx: int) -> None:
+        key = self.quick_filter_combo.currentData()
+        chks = (self.chk_special, self.chk_normal, self.chk_static, self.chk_mega_only, self.chk_gym_only, self.chk_show_done)
+        for c in chks:
+            c.blockSignals(True)
+        if key == "all":
+            self.chk_special.setChecked(True)
+            self.chk_normal.setChecked(True)
+            self.chk_static.setChecked(True)
+            self.chk_mega_only.setChecked(False)
+            self.chk_gym_only.setChecked(False)
+            self.chk_show_done.setChecked(True)
+        elif key == "uncaught_statics":
+            self.chk_special.setChecked(False)
+            self.chk_normal.setChecked(False)
+            self.chk_static.setChecked(True)
+            self.chk_mega_only.setChecked(False)
+            self.chk_gym_only.setChecked(False)
+            self.chk_show_done.setChecked(False)
+        elif key == "special":
+            self.chk_special.setChecked(True)
+            self.chk_normal.setChecked(False)
+            self.chk_static.setChecked(False)
+            self.chk_mega_only.setChecked(False)
+            self.chk_gym_only.setChecked(False)
+            self.chk_show_done.setChecked(True)
+        elif key == "mega":
+            self.chk_special.setChecked(True)
+            self.chk_normal.setChecked(True)
+            self.chk_static.setChecked(False)
+            self.chk_mega_only.setChecked(True)
+            self.chk_gym_only.setChecked(False)
+            self.chk_show_done.setChecked(True)
+        elif key == "gym":
+            self.chk_special.setChecked(True)
+            self.chk_normal.setChecked(True)
+            self.chk_static.setChecked(False)
+            self.chk_mega_only.setChecked(False)
+            self.chk_gym_only.setChecked(True)
+            self.chk_show_done.setChecked(True)
+        elif key == "normal":
+            self.chk_special.setChecked(False)
+            self.chk_normal.setChecked(True)
+            self.chk_static.setChecked(False)
+            self.chk_mega_only.setChecked(False)
+            self.chk_gym_only.setChecked(False)
+            self.chk_show_done.setChecked(True)
+        for c in chks:
+            c.blockSignals(False)
+        self._on_filter_toggled()
 
     def _stitch_component(
         self,
@@ -1385,8 +1511,20 @@ class MapTrainersBossesView(QWidget):
             it = self.warps_layout.takeAt(0)
             w = it.widget()
             if w is not None:
+                w.hide()
+                w.setParent(None)
                 w.deleteLater()
         self.warps_box.hide()
+
+    def _clear_wild_box(self) -> None:
+        while self.wild_layout.count():
+            it = self.wild_layout.takeAt(0)
+            w = it.widget()
+            if w is not None:
+                w.hide()
+                w.setParent(None)
+                w.deleteLater()
+        self.wild_box.hide()
 
     def _on_map_tile_clicked(self, map_id: Tuple[int, int], lx: int, ly: int) -> None:
         m = self.maps_by_id.get(map_id)
@@ -1432,6 +1570,34 @@ class MapTrainersBossesView(QWidget):
                 self.warps_layout.addWidget(wb)
             self.warps_box.show()
 
+        # Wild Encounters Radar on this map
+        self._clear_wild_box()
+        encs = self.encounters_by_map.get(map_id, [])
+        if encs:
+            caught_set = self._snapshot.caught_species if self._snapshot else set()
+            uncaught_cnt = sum(1 for e in encs if e["species_id"] not in caught_set)
+            wh = QLabel(f"Wild Encounters Radar ({len(encs)} · {uncaught_cnt} uncaught):")
+            wh.setStyleSheet("color: #6ee7b7; font-size: 11px; font-weight: 700;")
+            self.wild_layout.addWidget(wh)
+            for e in encs[:16]:
+                is_c = e["species_id"] in caught_set
+                lv_str = f"Lv.{e['min_lv']}" if e["min_lv"] == e["max_lv"] else f"Lv.{e['min_lv']}-{e['max_lv']}"
+                tag = "✓" if is_c else "NEW"
+                btn_w = QPushButton(f"{tag} {e['species_name']} · {e['method']} {lv_str} ({e['chance']}%)")
+                btn_w.setStyleSheet(
+                    "QPushButton { text-align: left; padding: 3px 8px; font-size: 11px; "
+                    + (
+                        "background: #141c24; border: 1px solid #253647; color: #94a3b8;"
+                        if is_c
+                        else "background: #142b23; border: 1px solid #2e6b52; color: #a7f3d0; font-weight: 700;"
+                    )
+                    + " border-radius: 4px; }"
+                    "QPushButton:hover { border-color: #6ee7b7; }"
+                )
+                btn_w.clicked.connect(lambda _c, sid=e["species_id"]: self.open_in_pokedex.emit(sid))
+                self.wild_layout.addWidget(btn_w)
+            self.wild_box.show()
+
         map_statics = [s for s in self.all_statics if (s["map_group"], s["map_num"]) == map_id]
         map_trainers = [t for t in self.all_trainers if (t["map_group"], t["map_num"]) == map_id]
 
@@ -1454,6 +1620,7 @@ class MapTrainersBossesView(QWidget):
 
     def _show_trainer_details(self, tr: Dict[str, Any]) -> None:
         self._clear_warps_box()
+        self._clear_wild_box()
         self.selected_species_for_dex = None
         self.insp_action_btn.hide()
         self.insp_solo_btn.setVisible(tr["map_group"] >= 0 and self.current_mode != "single")
@@ -1499,6 +1666,7 @@ class MapTrainersBossesView(QWidget):
 
     def _show_static_details(self, st: Dict[str, Any]) -> None:
         self._clear_warps_box()
+        self._clear_wild_box()
         sp_id = st["species_id"]
         self.selected_species_for_dex = sp_id if sp_id > 0 else None
         self.insp_action_btn.setVisible(sp_id > 0)
@@ -1518,11 +1686,21 @@ class MapTrainersBossesView(QWidget):
         self.insp_subtitle.setText(
             f"{st['map_name']} ({st['region']})  •  Map ({st['map_group']},{st['map_num']}) Tile ({st['x']}, {st['y']})"
         )
+        flg = int(st.get("object_flag_id") or 0)
+        if flg == 0:
+            spawn_txt = "Always Visible"
+        elif self._snapshot and flg not in self._snapshot.set_flags:
+            spawn_txt = "★ Spawned in Overworld right now!"
+        else:
+            spawn_txt = "Hidden in Overworld (unlock req needed)"
         notes = [
+            f"Capture Status: {'Caught in Save ✓' if done else 'Uncaught'}",
+            f"Overworld State: {spawn_txt}",
             f"Encounter Handler: {st['kind']}",
-            f"Script Offset: {st['script_offset']}",
-            f"Status: {'Caught / Flagged in Save ✓' if done else 'Available to Encounter'}",
         ]
+        req_info = self.legendary_reqs.get(sp_id)
+        if req_info and req_info.get("requirements"):
+            notes.append(f"\nUnlock Requirement:\n{req_info['requirements']}")
         self.insp_details.setText("\n".join(notes))
 
     def _open_selected_species(self) -> None:

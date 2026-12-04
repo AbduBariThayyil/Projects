@@ -123,6 +123,7 @@ class LegendariesTrackerView(QWidget):
     """Two-pane Legendaries completion view with PC Box eligibility matching."""
 
     open_in_pokedex = Signal(int)
+    open_on_map = Signal(str)
     manual_catch_changed = Signal(int, bool)
 
     def __init__(self, db_path: str = DB_PATH, parent: Optional[QWidget] = None):
@@ -235,6 +236,7 @@ class LegendariesTrackerView(QWidget):
         self.mode_buttons: Dict[str, QPushButton] = {}
         for idx, (key, label) in enumerate([
             ("missing", "Missing"),
+            ("ready", "Ready Now"),
             ("caught", "Caught"),
             ("evo", "Evo / Undoc."),
             ("all", "All"),
@@ -244,7 +246,7 @@ class LegendariesTrackerView(QWidget):
             btn.setChecked(key == self.filter_mode)
             btn.clicked.connect(lambda _c, k=key: self.set_filter_mode(k))
             self.mode_buttons[key] = btn
-            btn_grid.addWidget(btn, idx // 2, idx % 2)
+            btn_grid.addWidget(btn, idx // 3 if idx < 3 else 1, idx % 3 if idx < 3 else idx - 2)
         left_layout.addLayout(btn_grid)
 
         self.list_summary_lbl = QLabel("0 entries shown")
@@ -325,8 +327,12 @@ class LegendariesTrackerView(QWidget):
         self.view_dex_btn = QPushButton("Open in Pokédex ↗")
         self.view_dex_btn.setFixedHeight(30)
         self.view_dex_btn.clicked.connect(self._jump_to_pokedex)
+        self.view_map_btn = QPushButton("View on 1:1 Map ↗")
+        self.view_map_btn.setFixedHeight(30)
+        self.view_map_btn.clicked.connect(self._jump_to_map)
         actions_col.addWidget(self.toggle_caught_btn)
         actions_col.addWidget(self.view_dex_btn)
+        actions_col.addWidget(self.view_map_btn)
         top_row.addLayout(actions_col)
 
         hdr_v.addLayout(top_row)
@@ -479,7 +485,9 @@ class LegendariesTrackerView(QWidget):
 
         caught_cnt = sum(1 for d in self.all_legendaries if d["national_dex_num"] in nat_caught)
         missing_cnt = len(self.all_legendaries) - caught_cnt
+        ready_cnt = sum(1 for d in self.all_legendaries if d["national_dex_num"] not in nat_caught and self._is_ready_in_pc(d))
         self.mode_buttons["missing"].setText(f"Missing ({missing_cnt})")
+        self.mode_buttons["ready"].setText(f"Ready ({ready_cnt})")
         self.mode_buttons["caught"].setText(f"Caught ({caught_cnt})")
         self.mode_buttons["all"].setText(f"All ({len(self.all_legendaries)})")
 
@@ -487,6 +495,8 @@ class LegendariesTrackerView(QWidget):
         for d in self.all_legendaries:
             is_c = d["national_dex_num"] in nat_caught
             if self.filter_mode == "missing" and is_c:
+                continue
+            if self.filter_mode == "ready" and (is_c or not self._is_ready_in_pc(d)):
                 continue
             if self.filter_mode == "caught" and not is_c:
                 continue
@@ -671,9 +681,25 @@ class LegendariesTrackerView(QWidget):
 
         return "\n".join(lines)
 
+    def _is_ready_in_pc(self, d: Dict[str, Any]) -> bool:
+        """Return True when all named Pokémon prerequisites are held in Party/PC."""
+        req_blob = f"{d['requirements']} {d['synergy']}"
+        mentioned = [nm for nm in KEY_REQUIRED_SPECIES if nm != d["name"] and re.search(rf"\b{nm}\b", req_blob)]
+        if not mentioned:
+            return not any(tag in (d["level"] + d["location"]) for tag in ("Evo", "Egg"))
+        for nm in mentioned:
+            ids = self.name_to_ids.get(nm.lower(), [])
+            if not any(sid in self.snapshot.held_locations for sid in ids):
+                return False
+        return True
+
     def _jump_to_pokedex(self) -> None:
         if self.current_entry and self.current_entry.get("species_id"):
             self.open_in_pokedex.emit(self.current_entry["species_id"])
+
+    def _jump_to_map(self) -> None:
+        if self.current_entry and self.current_entry.get("name"):
+            self.open_on_map.emit(self.current_entry["name"])
 
     def _toggle_manual_catch(self) -> None:
         if not self.current_entry:

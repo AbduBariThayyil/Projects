@@ -17,9 +17,9 @@ def test_step5_permanent_megas_box_inspector_and_catch_calc():
     win.show()
     app.processEvents()
 
-    # 1. Verify exact 4 tabs (Plans & Routes and Bosses removed)
+    # 1. Verify exact 5 tabs (Pokédex, Legendaries, Megas (99), 1:1 Map, PC Boxes)
     tab_titles = [b.text() for b in win.nav_buttons]
-    assert tab_titles == ["Pokédex", "Legendaries", "Permanent Megas", "1:1 Map"]
+    assert tab_titles == ["Pokédex", "Legendaries", "Megas (99)", "1:1 Map", "PC Boxes"]
 
     # 2. Verify Primal IDs fix (947/948) and Z-A Mega range fix (1471-1519)
     assert get_form_label(947, 382, 382) == "Primal"
@@ -81,6 +81,18 @@ def test_step5_permanent_megas_box_inspector_and_catch_calc():
     app.processEvents()
     txt12 = pv.cc_results_lbl.text()
     assert "Timer Ball" in txt12 and txt1 != txt12
+
+    # 5. Verify PC Boxes Explorer (Tab 4): Shiny, High-IV, and Nature filters
+    win.switch_tab(4)
+    app.processEvents()
+    pcv = win.pc_box_view
+    assert len(pcv._all_mons) >= 340
+    pcv.chk_shiny.setChecked(True)
+    app.processEvents()
+    assert pcv.table.rowCount() >= 1
+    pcv.chk_high_iv.setChecked(True)
+    app.processEvents()
+    assert any("Bagon" in pcv.table.item(r, 0).text() for r in range(pcv.table.rowCount()))
 
     win.close()
     app.processEvents()

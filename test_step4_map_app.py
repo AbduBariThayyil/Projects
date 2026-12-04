@@ -68,6 +68,23 @@ def test_step4_map_textures_warps_and_trainers():
     assert (pg, mn) in mv.placed_offsets
     assert mv.canvas._player_marker == (pg, mn, px, py)
 
+    # Verify static legendaries DO NOT show false-positive ✓ when uncaught (e.g. Kartana 798)
+    kartana = next(s for s in mv.all_statics if s["species_id"] == 798)
+    assert kartana["species_id"] not in win.snapshot.caught_species
+    assert mv._is_static_done(kartana) is False
+
+    # Verify Wild Encounters Radar populates when clicking Route 102 (0, 17)
+    mv._on_map_tile_clicked((0, 17), 20, 10)
+    app.processEvents()
+    assert not mv.wild_box.isHidden()
+    assert mv.wild_layout.count() >= 4
+
+    # Verify collapsible filter drawer + quick filter combo
+    assert mv.adv_filter_box.isHidden()
+    mv.btn_adv_filters.setChecked(True)
+    app.processEvents()
+    assert not mv.adv_filter_box.isHidden()
+
     # Verify Mega Trainer filter + properly formatted Mega/Primal party strings
     mv.chk_mega_only.setChecked(True)
     app.processEvents()

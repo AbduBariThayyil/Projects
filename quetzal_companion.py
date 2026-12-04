@@ -29,6 +29,7 @@ from PySide6.QtWidgets import (
 from quetzal_app.legendaries_view import LegendariesTrackerView
 from quetzal_app.map_view import MapTrainersBossesView
 from quetzal_app.megas_view import PermanentMegasView
+from quetzal_app.pc_box_view import PCBoxExplorerView
 from quetzal_app.pokedex_view import PokedexTrackerView
 from quetzal_app.save_sync import SaveSnapshot, SaveSyncController
 from quetzal_app.theme import APP_STYLESHEET, DB_PATH, DEFAULT_SAV_PATH
@@ -84,8 +85,9 @@ class QuetzalCompanionApp(QMainWindow):
         nav_labels = [
             "Pokédex",
             "Legendaries",
-            "Permanent Megas",
+            "Megas (99)",
             "1:1 Map",
+            "PC Boxes",
         ]
         for idx, text in enumerate(nav_labels):
             btn = QPushButton(text)
@@ -120,6 +122,7 @@ class QuetzalCompanionApp(QMainWindow):
         self.legendaries_view = LegendariesTrackerView(db_path=self.db_path)
         self.legendaries_view.manual_catch_changed.connect(self._on_manual_catch)
         self.legendaries_view.open_in_pokedex.connect(self._open_species_in_pokedex)
+        self.legendaries_view.open_on_map.connect(self._open_location_on_map)
 
         self.megas_view = PermanentMegasView(db_path=self.db_path)
         self.megas_view.open_species_in_pokedex.connect(self._open_species_in_pokedex)
@@ -128,10 +131,14 @@ class QuetzalCompanionApp(QMainWindow):
         self.map_view = MapTrainersBossesView(db_path=self.db_path)
         self.map_view.open_in_pokedex.connect(self._open_species_in_pokedex)
 
+        self.pc_box_view = PCBoxExplorerView(db_path=self.db_path)
+        self.pc_box_view.open_in_pokedex.connect(self._open_species_in_pokedex)
+
         self.stack.addWidget(self.pokedex_view)
         self.stack.addWidget(self.legendaries_view)
         self.stack.addWidget(self.megas_view)
         self.stack.addWidget(self.map_view)
+        self.stack.addWidget(self.pc_box_view)
         root.addWidget(self.stack, 1)
 
     def switch_tab(self, index: int) -> None:
@@ -158,6 +165,7 @@ class QuetzalCompanionApp(QMainWindow):
         self.legendaries_view.set_snapshot(snap)
         self.megas_view.update_save_snapshot(snap)
         self.map_view.set_snapshot(snap)
+        self.pc_box_view.set_snapshot(snap)
 
     def _refresh_header_telemetry(self) -> None:
         s = self.snapshot
@@ -203,6 +211,7 @@ class QuetzalCompanionApp(QMainWindow):
         self.legendaries_view.set_snapshot(self.snapshot)
         self.megas_view.update_save_snapshot(self.snapshot)
         self.map_view.set_snapshot(self.snapshot)
+        self.pc_box_view.set_snapshot(self.snapshot)
 
 
 def main() -> int:
