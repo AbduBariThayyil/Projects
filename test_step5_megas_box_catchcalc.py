@@ -17,9 +17,9 @@ def test_step5_permanent_megas_box_inspector_and_catch_calc():
     win.show()
     app.processEvents()
 
-    # 1. Verify exact 5 tabs (Pokédex, Legendaries, Megas (99), 1:1 Map, PC Boxes)
+    # 1. Verify exact 6 tabs (Pokédex, Legendaries, Megas (99), 1:1 Map, PC Boxes, Save Editor)
     tab_titles = [b.text() for b in win.nav_buttons]
-    assert tab_titles == ["Pokédex", "Legendaries", "Megas (99)", "1:1 Map", "PC Boxes"]
+    assert tab_titles == ["Pokédex", "Legendaries", "Megas (99)", "1:1 Map", "PC Boxes", "Save Editor"]
 
     # 2. Verify Primal IDs fix (947/948) and Z-A Mega range fix (1471-1519)
     assert get_form_label(947, 382, 382) == "Primal"

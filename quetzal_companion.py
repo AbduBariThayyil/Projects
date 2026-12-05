@@ -31,6 +31,7 @@ from quetzal_app.map_view import MapTrainersBossesView
 from quetzal_app.megas_view import PermanentMegasView
 from quetzal_app.pc_box_view import PCBoxExplorerView
 from quetzal_app.pokedex_view import PokedexTrackerView
+from quetzal_app.save_editor_view import SaveEditorView
 from quetzal_app.save_sync import SaveSnapshot, SaveSyncController
 from quetzal_app.theme import APP_STYLESHEET, DB_PATH, DEFAULT_SAV_PATH
 
@@ -88,13 +89,14 @@ class QuetzalCompanionApp(QMainWindow):
             "Megas (99)",
             "1:1 Map",
             "PC Boxes",
+            "Save Editor",
         ]
         for idx, text in enumerate(nav_labels):
             btn = QPushButton(text)
             btn.setCheckable(True)
             btn.setChecked(idx == 0)
-            btn.setFixedHeight(32)
-            btn.setStyleSheet("padding: 4px 10px; font-size: 12px;")
+            btn.setFixedHeight(30)
+            btn.setStyleSheet("padding: 3px 6px; font-size: 11px;")
             btn.clicked.connect(lambda _c, i=idx: self.switch_tab(i))
             self.nav_buttons.append(btn)
             h_layout.addWidget(btn)
@@ -134,11 +136,15 @@ class QuetzalCompanionApp(QMainWindow):
         self.pc_box_view = PCBoxExplorerView(db_path=self.db_path)
         self.pc_box_view.open_in_pokedex.connect(self._open_species_in_pokedex)
 
+        self.save_editor_view = SaveEditorView(save_path=self.save_path, db_path=self.db_path)
+        self.save_editor_view.save_written.connect(lambda: self.sync_controller.refresh_now(force=True))
+
         self.stack.addWidget(self.pokedex_view)
         self.stack.addWidget(self.legendaries_view)
         self.stack.addWidget(self.megas_view)
         self.stack.addWidget(self.map_view)
         self.stack.addWidget(self.pc_box_view)
+        self.stack.addWidget(self.save_editor_view)
         root.addWidget(self.stack, 1)
 
     def switch_tab(self, index: int) -> None:
