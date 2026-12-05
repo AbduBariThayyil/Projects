@@ -236,7 +236,7 @@ def format_species_display_name(species_id: int, base_name: str) -> str:
 
 
 def get_sprite_pixmap(species_id: int, nat_dex: int = 0, size: int = 72) -> Optional[QPixmap]:
-    """Load scaled sprite PNG from assets/sprites with NatDex fallback."""
+    """Load scaled sprite PNG from assets/sprites with NatDex fallback and Mega->Base fallback."""
     key = (species_id, nat_dex, size)
     if key in _SPRITE_CACHE:
         return _SPRITE_CACHE[key]
@@ -244,6 +244,12 @@ def get_sprite_pixmap(species_id: int, nat_dex: int = 0, size: int = 72) -> Opti
     candidates = [species_id]
     if nat_dex and nat_dex != species_id:
         candidates.append(nat_dex)
+    # Mega fallback: try base species (under 1000)
+    if species_id >= 899:
+        base_candidates = [species_id - 898, species_id - 1470, species_id - 948]
+        for bc in base_candidates:
+            if 1 <= bc <= 1025:
+                candidates.append(bc)
 
     pixmap: Optional[QPixmap] = None
     for cid in candidates:

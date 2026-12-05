@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 
 from .save_sync import SaveSnapshot
 from .theme import DB_PATH, TYPE_COLORS, get_sprite_pixmap, style_type_pill
+from .delegates import MegaEntryDelegate
 
 
 class PermanentMegaListModel(QAbstractListModel):
@@ -57,20 +58,14 @@ class PermanentMegaListModel(QAbstractListModel):
         if not index.isValid() or not (0 <= index.row() < len(self._rows)):
             return None
         row = self._rows[index.row()]
-        if role == Qt.DisplayRole:
-            era = "Z-A" if row["is_za"] else "Classic"
-            unlocked = " · ★" if row["flag_id"] in self._unlocked_flags else ""
-            return f"{row['display_name']} · {row['map_name']} ({era}){unlocked}"
-        if role == Qt.DecorationRole:
-            return get_sprite_pixmap(row["species_id"], size=32)
+        if role == Qt.UserRole:
+            return row
         if role == Qt.ForegroundRole:
             if row["flag_id"] in self._unlocked_flags:
                 return QColor("#6fd69e")
             if row["is_za"]:
                 return QColor("#a5c9ff")
             return QColor("#f3e3b4")
-        if role == Qt.UserRole:
-            return row
         return None
 
 
@@ -193,7 +188,9 @@ class PermanentMegasView(QWidget):
         self.model = PermanentMegaListModel()
         self.list_view = QListView()
         self.list_view.setModel(self.model)
+        self.list_view.setItemDelegate(MegaEntryDelegate(self.list_view))
         self.list_view.setUniformItemSizes(True)
+        self.list_view.setSpacing(2)
         self.list_view.selectionModel().currentChanged.connect(self._on_selected)
         left_lay.addWidget(self.list_view, 1)
 
@@ -371,6 +368,10 @@ class PermanentMegasView(QWidget):
         self._filtered_rows = out
         flags = self._snapshot.set_flags if self._snapshot else set()
         self.model.set_data(out, flags)
+        # Update delegate data
+        delegate = self.list_view.itemDelegate()
+        if hasattr(delegate, 'update_data'):
+            delegate.update_data(unlocked_flags=flags)
         self.count_lbl.setText(f"{len(out)} matching Permanent Megas (out of {len(self._all_rows)})")
         if out:
             self.list_view.setCurrentIndex(self.model.index(0, 0))
@@ -379,6 +380,10 @@ class PermanentMegasView(QWidget):
     def update_save_snapshot(self, snap: SaveSnapshot) -> None:
         self._snapshot = snap
         self.model.set_unlocked_flags(snap.set_flags)
+        # Update delegate data
+        delegate = self.list_view.itemDelegate()
+        if hasattr(delegate, 'update_data'):
+            delegate.update_data(unlocked_flags=snap.set_flags)
         if self._selected:
             self._display_row(self._selected)
 

@@ -4,7 +4,8 @@ Pokémon Quetzal Companion App — Modern Clean Edition
 Workspace modules:
   1. Pokédex Completion Tracker (1,034 NatDex / 1,528 Forms)
   2. Legendaries Completion Tracker (Step 3)
-  3. 1-to-1 World Map, All Trainers & Boss Pokémon (Step 4)
+  3. Permanent Megas & Primals Guide (99 ROM entries)
+  4. 1-to-1 World Map, All Trainers & Boss Pokémon (Step 4)
 """
 
 import os
@@ -29,9 +30,7 @@ from PySide6.QtWidgets import (
 from quetzal_app.legendaries_view import LegendariesTrackerView
 from quetzal_app.map_view import MapTrainersBossesView
 from quetzal_app.megas_view import PermanentMegasView
-from quetzal_app.pc_box_view import PCBoxExplorerView
 from quetzal_app.pokedex_view import PokedexTrackerView
-from quetzal_app.save_editor_view import SaveEditorView
 from quetzal_app.save_sync import SaveSnapshot, SaveSyncController
 from quetzal_app.theme import APP_STYLESHEET, DB_PATH, DEFAULT_SAV_PATH
 
@@ -88,8 +87,6 @@ class QuetzalCompanionApp(QMainWindow):
             "Legendaries",
             "Megas (99)",
             "1:1 Map",
-            "PC Boxes",
-            "Save Editor",
         ]
         for idx, text in enumerate(nav_labels):
             btn = QPushButton(text)
@@ -133,18 +130,10 @@ class QuetzalCompanionApp(QMainWindow):
         self.map_view = MapTrainersBossesView(db_path=self.db_path)
         self.map_view.open_in_pokedex.connect(self._open_species_in_pokedex)
 
-        self.pc_box_view = PCBoxExplorerView(db_path=self.db_path)
-        self.pc_box_view.open_in_pokedex.connect(self._open_species_in_pokedex)
-
-        self.save_editor_view = SaveEditorView(save_path=self.save_path, db_path=self.db_path)
-        self.save_editor_view.save_written.connect(lambda: self.sync_controller.refresh_now(force=True))
-
         self.stack.addWidget(self.pokedex_view)
         self.stack.addWidget(self.legendaries_view)
         self.stack.addWidget(self.megas_view)
         self.stack.addWidget(self.map_view)
-        self.stack.addWidget(self.pc_box_view)
-        self.stack.addWidget(self.save_editor_view)
         root.addWidget(self.stack, 1)
 
     def switch_tab(self, index: int) -> None:
@@ -171,7 +160,6 @@ class QuetzalCompanionApp(QMainWindow):
         self.legendaries_view.set_snapshot(snap)
         self.megas_view.update_save_snapshot(snap)
         self.map_view.set_snapshot(snap)
-        self.pc_box_view.set_snapshot(snap)
 
     def _refresh_header_telemetry(self) -> None:
         s = self.snapshot
