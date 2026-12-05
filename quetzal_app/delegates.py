@@ -266,7 +266,7 @@ class LegendaryEntryDelegate(BaseEntryDelegate):
         painter.setPen(QPen(text_color))
         painter.drawText(QRect(text_x, card_rect.top() + 6, text_w, 22), Qt.AlignLeft | Qt.AlignVCenter, name)
 
-        # Sub-row: Gen badge + Level + Location
+        # Sub-row: Gen badge + Location (no level)
         sub_font = QFont("Inter", 9)
         painter.setFont(sub_font)
         sub_y = card_rect.top() + 28
@@ -285,14 +285,8 @@ class LegendaryEntryDelegate(BaseEntryDelegate):
         painter.setPen(QPen(gen_color))
         painter.drawText(gen_rect, Qt.AlignCenter, gen_text)
 
-        # Level
-        lvl_text = f"Lv.{level}" if level != "—" else "Lv.?"
-        lvl_x = gen_rect.right() + 8
-        painter.setPen(QPen(sub_text_color))
-        painter.drawText(QRect(lvl_x, sub_y, 50, 18), Qt.AlignLeft | Qt.AlignVCenter, lvl_text)
-
-        # Location (truncated)
-        loc_x = lvl_x + 55
+        # Location (truncated, uses full width after gen badge)
+        loc_x = gen_rect.right() + 8
         loc_w = card_rect.right() - loc_x - 8
         loc_text = loc
         if fm.horizontalAdvance(loc_text) > loc_w:
