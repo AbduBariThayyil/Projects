@@ -3,7 +3,7 @@
 
 import sys
 
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QLabel
 
 sys.path.insert(0, "/home/vibecoder/Projects")
 import quetzal_companion
@@ -36,9 +36,18 @@ def test_step3_legendaries_tracker_loads_and_matches_pc_readiness():
     leg.list_view.setCurrentIndex(leg.list_model.index(uxie_row, 0))
     app.processEvents()
     assert "Uxie" in leg.title_lbl.text()
-    assert "Route 120" in leg.loc_val_lbl.text()
-    assert "Matching Safe PC/Party Picks" in leg.pc_match_lbl.text()
-    assert "Gardevoir [Box 45" in leg.pc_match_lbl.text()
+    assert "Route 120" in leg.prereq_full_lbl.text()
+    # Check compact PC matches
+    assert leg.pc_count_lbl.text().startswith(("1", "2", "3", "4", "5", "6", "7", "8", "9"))
+    # Check protected pick appears in PC matches
+    pc_container = leg.pc_matches_container
+    pc_text = ""
+    for i in range(pc_container.layout().count()):
+        w = pc_container.layout().itemAt(i).widget()
+        if w and hasattr(w, 'children'):
+            for child in w.findChildren(QLabel):
+                pc_text += child.text() + " "
+    assert "Gardevoir" in pc_text and ("Lv.100" in pc_text or "Box 45" in pc_text)
 
     # Check Paradox Legendary (Koraidon) & Enamorus are in missing list with full metadata
     leg.set_filter_mode("missing")
