@@ -403,7 +403,7 @@ class PokedexTrackerView(QWidget):
 
         right_layout.addWidget(obtain_card)
 
-        # Stats & Abilities card (compact, no bars - matching Megas style)
+        # Stats & Abilities card (with progress bars)
         stats_card = QFrame()
         stats_card.setObjectName("PanelCard")
         st_layout = QVBoxLayout(stats_card)
@@ -422,24 +422,33 @@ class PokedexTrackerView(QWidget):
 
         stats_grid = QGridLayout()
         stats_grid.setSpacing(6)
-        self.stat_labels: Dict[str, QLabel] = {}
-        stat_keys = ("HP", "Atk", "Def", "SpA", "SpD", "Spe", "BST")
-        for ci, key in enumerate(stat_keys):
-            box = QFrame()
-            box.setStyleSheet("background: #171a26; border: 1px solid #2b314a; border-radius: 6px;")
-            blay = QVBoxLayout(box)
-            blay.setContentsMargins(6, 5, 6, 5)
-            blay.setSpacing(2)
-            k_lbl = QLabel(key)
-            k_lbl.setAlignment(Qt.AlignCenter)
-            k_lbl.setStyleSheet("font-size: 10px; color: #8c95b3; font-weight: 700;")
-            v_lbl = QLabel("—")
-            v_lbl.setAlignment(Qt.AlignCenter)
-            v_lbl.setStyleSheet("font-size: 13px; font-weight: 700; color: #edf0f7;")
-            blay.addWidget(k_lbl)
-            blay.addWidget(v_lbl)
-            self.stat_labels[key] = v_lbl
-            stats_grid.addWidget(box, ci // 4, ci % 4)
+        self.stat_bars: Dict[str, Tuple[QLabel, QProgressBar]] = {}
+        for idx, (skey, slabel, color) in enumerate([
+            ("hp", "HP", "#22c55e"),
+            ("atk", "Attack", "#ef4444"),
+            ("def", "Defense", "#f59e0b"),
+            ("spa", "Sp. Atk", "#3b82f6"),
+            ("spd", "Sp. Def", "#a855f7"),
+            ("spe", "Speed", "#06b6d4"),
+        ]):
+            lbl = QLabel(slabel)
+            lbl.setFixedWidth(56)
+            lbl.setStyleSheet("color: #94a3b8; font-size: 12px;")
+            val_lbl = QLabel("0")
+            val_lbl.setFixedWidth(32)
+            val_lbl.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            bar = QProgressBar()
+            bar.setRange(0, 255)
+            bar.setTextVisible(False)
+            bar.setFixedHeight(8)
+            bar.setStyleSheet(
+                f"QProgressBar {{ background-color: #0b1220; border-radius: 4px; }}"
+                f"QProgressBar::chunk {{ background-color: {color}; border-radius: 4px; }}"
+            )
+            stats_grid.addWidget(lbl, idx, 0)
+            stats_grid.addWidget(val_lbl, idx, 1)
+            stats_grid.addWidget(bar, idx, 2)
+            self.stat_bars[skey] = (val_lbl, bar)
         st_layout.addLayout(stats_grid)
 
         self.bst_lbl = QLabel("BST: 0 • Catch Rate: 0")
@@ -734,17 +743,11 @@ class PokedexTrackerView(QWidget):
             self.forms_bar.hide()
 
         # Stats & Abilities
-        stat_vals = {
-            "HP": mon.get("hp", 0),
-            "Atk": mon.get("atk", 0),
-            "Def": mon.get("def", 0),
-            "SpA": mon.get("spa", 0),
-            "SpD": mon.get("spd", 0),
-            "Spe": mon.get("spe", 0),
-            "BST": mon.get("bst", 0),
-        }
-        for k, v in stat_vals.items():
-            self.stat_labels[k].setText(str(v))
+        for key in ("hp", "atk", "def", "spa", "spd", "spe"):
+            val = mon[key]
+            val_lbl, bar = self.stat_bars[key]
+            val_lbl.setText(str(val))
+            bar.setValue(min(255, val))
 
         ha_part = f" • Hidden: {mon['hidden_ability']}" if mon["hidden_ability"] and mon["hidden_ability"] != "None" else ""
         self.abilities_lbl.setText(f"Abilities: {mon['abilities']}{ha_part}")

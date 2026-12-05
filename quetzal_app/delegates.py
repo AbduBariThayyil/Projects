@@ -59,12 +59,6 @@ class BaseEntryDelegate(QStyledItemDelegate):
         painter.setBrush(QBrush(bg_color))
         painter.drawRoundedRect(card_rect, 6, 6)
 
-        if accent_color:
-            accent_rect = QRect(card_rect.left(), card_rect.top(), 4, card_rect.height())
-            painter.setPen(Qt.NoPen)
-            painter.setBrush(QBrush(accent_color))
-            painter.drawRoundedRect(accent_rect, 3, 3)
-
     def _draw_sprite(self, painter: QPainter, x: int, y: int, size: int, species_id: int, nat: int, fallback_text: str = None):
         pm = get_sprite_pixmap(species_id, nat, size=size)
         if pm and not pm.isNull():
