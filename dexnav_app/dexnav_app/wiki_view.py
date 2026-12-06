@@ -1,12 +1,10 @@
-"""DexNav — Professional Pokédex-Style Quetzal Wiki (Mechanics, Items, Trainers, Legendaries, Megas)."""
+"""DexNav — Professional Pokédex-Style Quetzal Wiki (compiled English wiki_data.json)."""
 
-import glob
 import html
 import json
 import os
 import re
-import sqlite3
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
 from PySide6.QtCore import QAbstractListModel, QModelIndex, QRect, QSize, Qt, QUrl
 from PySide6.QtGui import QBrush, QColor, QFont, QFontMetrics, QPainter, QPen, QPixmap
@@ -29,9 +27,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ..dexnav_theme import DB_PATH, PROJECT_DIR, get_sprite_pixmap, style_type_pill
+from ..dexnav_theme import PROJECT_DIR, get_sprite_pixmap, style_type_pill
 
-WIKI_RAW_DIR = os.path.join(PROJECT_DIR, "discord_wiki_raw")
+WIKI_DATA_PATH = os.path.join(PROJECT_DIR, "wiki_data.json")
 
 CATEGORY_ORDER = [
     "All",
@@ -41,11 +39,6 @@ CATEGORY_ORDER = [
     "Trainers",
     "Legendaries",
     "Megas",
-    "Cheat Menu",
-    "Extra Info",
-    "Guides",
-    "Wild Pokémon",
-    "Updates",
 ]
 
 CATEGORY_COLORS = {
@@ -55,154 +48,21 @@ CATEGORY_COLORS = {
     "Trainers": "#6366F1",
     "Legendaries": "#F59E0B",
     "Megas": "#EC4899",
-    "Cheat Menu": "#EF4444",
-    "Extra Info": "#06B6D4",
-    "Guides": "#10B981",
-    "Wild Pokémon": "#22C55E",
-    "Updates": "#64748B",
 }
 
-_TITLE_TRANSLATIONS = {
-    "mega evolución": "Mega Evolution",
-    "mega evolucion": "Mega Evolution",
-    "movimientos z": "Z-Moves",
-    "dinamax/g-max": "Dynamax / Gigantamax",
-    "teracristalizacion": "Terastallization",
-    "teracristalización": "Terastallization",
-    "mecanicas de quetzal": "Quetzal Mechanics",
-    "mecánicas de quetzal": "Quetzal Mechanics",
-    "modo random": "Randomizer Mode",
-    "modo normal": "Normal Mode",
-    "nuzlocke": "Nuzlocke Mode",
-    "modo trucos": "Cheat Mode",
-    "modo variedad": "Variety Mode",
-    "modo espejo": "Mirror Mode",
-    "randomlocke": "Randomlocke Mode",
-    "monotype": "Monotype Mode",
-    "randomtype": "Randomtype Mode",
-    "shinylocke": "Shinylocke Mode",
-    "radiantlocke": "Radiantlocke Mode",
-    "glasslocke": "Glasslocke Mode",
-}
 
-_ES_TO_EN_PHRASES = [
-    (r"\bRecompensa\s*:", "Reward:"),
-    (r"\bLocalizaci[oó]n\s*:", "Location:"),
-    (r"\bUbicaci[oó]n\s*:", "Location:"),
-    (r"\bEquipo\s*:", "Team:"),
-    (r"\bRequisitos\s*:", "Requirements:"),
-    (r"\bTeselia\b", "Unova"),
-    (r"\bEn\s+([A-Z])", r"In \1"),
-    (r"\bCambio su recompensa en la\b", "Reward updated in"),
-    (r"\bCambió su recompensa en la\b", "Reward updated in"),
-    (r"\bActualizaci[oó]n\b", "Update"),
-]
-
-_SPANISH_PREFIXES = (
-    "en este apartado",
-    "en este canal",
-    "en esta sección",
-    "en esta seccion",
-    "nesta secção",
-    "nesta seção",
-    "nesta secao",
-    "neste canal",
-    "neste apartado",
-    "a continuación",
-    "a continuacion",
-    "aqui podras",
-    "aquí podrás",
-    "nesse canal",
-    "nessa seção",
-    "nessa secao",
-)
-
-
-def _strip_emojis_and_md(text: str) -> str:
-    text = re.sub(r"<a?:([a-zA-Z0-9_]+):\d+>", "", text)
-    text = re.sub(r":[a-zA-Z0-9_]+:", "", text)
-    text = re.sub(r"[#*`_~]+", "", text)
-    # Strip decorative leading/trailing symbols but preserve parentheses like "(Hisui)"
-    text = re.sub(r"^[^\w(]+|[^\w)]+$", "", text.strip())
-    return re.sub(r"\s+", " ", text).strip()
-
-
-def _translate_title(raw: str) -> str:
-    cleaned = _strip_emojis_and_md(raw)
-    if not cleaned:
-        return raw.strip()
-    low = cleaned.lower()
-    for es, en in _TITLE_TRANSLATIONS.items():
-        if es in low:
-            return en
-    for pat, repl in _ES_TO_EN_PHRASES:
-        cleaned = re.sub(pat, repl, cleaned, flags=re.IGNORECASE)
-    return cleaned
-
-
-def _translate_text(text: str) -> str:
-    for pat, repl in _ES_TO_EN_PHRASES:
-        text = re.sub(pat, repl, text)
-    return text
-
-
-def _classify_category(cat_name: str, ch_name: str) -> str:
-    low_cat = (cat_name or "").lower()
-    low_ch = (ch_name or "").lower()
-    if "entrenadores" in low_cat or "entrenadores" in low_ch:
-        return "Trainers"
-    if "legends-" in low_cat or "legends-" in low_ch:
-        return "Legendaries"
-    if "megas-" in low_cat or "megas-" in low_ch:
-        return "Megas"
-    if "mecanicas" in low_ch:
-        return "Mechanics"
-    if "game-modes" in low_ch:
-        return "Game Modes"
-    if "menú-cheat" in low_ch or "menu-cheat" in low_ch:
-        return "Cheat Menu"
-    if "wild-pokemon" in low_ch:
-        return "Wild Pokémon"
-    if "info-extra" in low_ch:
-        return "Extra Info"
-    if "guia-" in low_ch:
-        return "Guides"
-    if "update" in low_ch or "regalos" in low_ch:
-        return "Updates"
-    return "Extra Info"
-
-
-def _clean_block_html(text: str) -> str:
-    text = re.sub(r"<a?:([a-zA-Z0-9_]+):\d+>", "", text)
-    text = re.sub(r":[a-zA-Z0-9_]+:", "", text)
-    text = _translate_text(text)
-    raw_lines = [ln.strip() for ln in text.splitlines()]
-    has_english = any(
-        w in text.lower() for w in ("in this section", "on this channel", "requirements", "location", "catch", "mode", "reward:")
-    )
-    filtered_lines: List[str] = []
-    for ln in raw_lines:
-        low = re.sub(r"^[^a-zA-Z]+", "", ln).lower()
-        if has_english and any(low.startswith(p) for p in _SPANISH_PREFIXES):
-            continue
-        filtered_lines.append(ln)
-
+def _body_to_html(text: str) -> str:
+    """Format clean English Wiki text into styled HTML."""
     out_lines: List[str] = []
-    for ln in filtered_lines:
-        esc = html.escape(ln)
-        if esc.startswith("### "):
-            out_lines.append(f"<div style='color:#38BDF8;font-weight:700;margin-top:8px;'>{esc[4:]}</div>")
-        elif esc.startswith("## "):
-            out_lines.append(f"<div style='color:#F7B277;font-weight:700;font-size:14px;margin-top:10px;'>{esc[3:]}</div>")
-        elif esc.startswith("# "):
-            continue
-        elif esc.startswith("- ") or esc.startswith("* "):
-            out_lines.append(f"<div style='margin-left:10px;margin-top:2px;'>• {esc[2:]}</div>")
+    for raw in text.splitlines():
+        s = raw.strip()
+        esc = html.escape(s)
+        if esc.startswith("- ") or esc.startswith("• ") or esc.startswith("* "):
+            out_lines.append(f"<div style='margin-left:10px;margin-top:3px;'>• {esc[2:]}</div>")
         elif not esc:
             out_lines.append("<div style='height:5px;'></div>")
         else:
-            out_lines.append(f"<div style='margin-top:2px;'>{esc}</div>")
-
+            out_lines.append(f"<div style='margin-top:3px;'>{esc}</div>")
     joined = "\n".join(out_lines)
     joined = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", joined)
     joined = re.sub(
@@ -211,82 +71,6 @@ def _clean_block_html(text: str) -> str:
         joined,
     )
     return joined
-
-
-def _parse_trainer_structured(msgs: List[Dict[str, Any]], sp_by_name: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
-    """Extract Reward, Location, Team species, and Notes from a Trainer thread."""
-    reward = ""
-    location = ""
-    team: List[Dict[str, Any]] = []
-    notes: List[str] = []
-
-    for idx, m in enumerate(msgs):
-        txt = _translate_text((m.get("content") or "").strip())
-        if not txt:
-            continue
-        lines = [ln.strip() for ln in txt.splitlines() if ln.strip()]
-        mode = None
-        found_structured = False
-        for ln in lines:
-            low = ln.lower()
-            if low.startswith("reward:"):
-                found_structured = True
-                mode = "reward"
-                val = ln.split(":", 1)[1].strip()
-                if val:
-                    reward = val
-            elif low.startswith("location:"):
-                found_structured = True
-                mode = "location"
-                val = ln.split(":", 1)[1].strip()
-                if val:
-                    location = val
-            elif low.startswith("team:"):
-                found_structured = True
-                mode = "team"
-                val = ln.split(":", 1)[1].strip()
-                if val:
-                    for part in re.split(r"[,/]", val):
-                        cand = part.strip(" :-.").lower()
-                        if cand in sp_by_name:
-                            team.append(sp_by_name[cand])
-            elif mode == "reward" and not reward:
-                reward = ln.rstrip(".")
-                mode = None
-            elif mode == "location" and not location:
-                location = ln.rstrip(".")
-                mode = None
-            elif mode == "team":
-                cand = ln.rstrip(":.").strip().lower()
-                if cand in sp_by_name:
-                    team.append(sp_by_name[cand])
-                else:
-                    # Try prefix match if e.g. "Tyranitar (Mega)"
-                    first_tok = cand.split("(")[0].strip()
-                    if first_tok in sp_by_name:
-                        team.append(sp_by_name[first_tok])
-        if not found_structured or idx > 0:
-            if idx > 0 or not team:
-                notes.append(txt)
-
-    return {"reward": reward, "location": location, "team": team, "notes": notes}
-
-
-def _load_db_lookups(db_path: str) -> Tuple[Dict[str, Dict[str, Any]], List[Dict[str, Any]]]:
-    sp_by_name: Dict[str, Dict[str, Any]] = {}
-    items_list: List[Dict[str, Any]] = []
-    if not os.path.exists(db_path):
-        return sp_by_name, items_list
-    conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=10.0)
-    conn.row_factory = sqlite3.Row
-    for r in conn.execute("SELECT id, national_dex_num, name, type1, type2 FROM pokemon ORDER BY id ASC").fetchall():
-        nm = r["name"].lower()
-        if nm not in sp_by_name:
-            sp_by_name[nm] = dict(r)
-    for r in conn.execute("SELECT * FROM items ORDER BY id ASC").fetchall():
-        items_list.append(dict(r))
-    conn.close()
-    return sp_by_name, items_list
 
 
 class WikiListModel(QAbstractListModel):
@@ -311,7 +95,7 @@ class WikiListModel(QAbstractListModel):
 
 
 class WikiCardDelegate(QStyledItemDelegate):
-    """Pokédex-style card delegate with 40x40 sprite, title, category pill, and preview."""
+    """Pokédex-style card delegate with sprite, title, category pill, and preview."""
 
     def __init__(self, parent: Optional[QWidget] = None):
         super().__init__(parent)
@@ -346,7 +130,6 @@ class WikiCardDelegate(QStyledItemDelegate):
         painter.setBrush(QBrush(bg))
         painter.drawRoundedRect(card_rect, 7, 7)
 
-        # Sprite thumbnail on left (if available)
         sp_id = d.get("sprite_id")
         nat = d.get("sprite_nat", 0)
         text_x = card_rect.left() + 10
@@ -358,7 +141,6 @@ class WikiCardDelegate(QStyledItemDelegate):
                 painter.drawPixmap(sx, sy, pm)
                 text_x = sx + 44
 
-        # Category pill (top-right)
         sec = d["section"]
         pill_txt = sec.upper()
         pill_w = self._fm_pill.horizontalAdvance(f"  {pill_txt}  ") + 6
@@ -370,31 +152,27 @@ class WikiCardDelegate(QStyledItemDelegate):
         painter.setPen(QPen(QColor("#F7B277") if is_sel else QColor("#FFFFFF")))
         painter.drawText(pill_rect, Qt.AlignCenter, pill_txt)
 
-        # Title
         title_w = pill_rect.left() - text_x - 8
         painter.setFont(self._font_title)
         painter.setPen(QPen(fg_title))
         elided_title = self._fm_title.elidedText(d["title"], Qt.ElideRight, max(40, title_w))
         painter.drawText(QRect(text_x, card_rect.top() + 5, title_w, 22), Qt.AlignLeft | Qt.AlignVCenter, elided_title)
 
-        # Preview
         sub_w = card_rect.right() - text_x - 10
         painter.setFont(self._font_sub)
         painter.setPen(QPen(fg_sub))
-        elided_sub = self._fm_sub.elidedText(d["preview"], Qt.ElideRight, max(40, sub_w))
+        elided_sub = self._fm_sub.elidedText(d.get("preview", ""), Qt.ElideRight, max(40, sub_w))
         painter.drawText(QRect(text_x, card_rect.top() + 29, sub_w, 18), Qt.AlignLeft | Qt.AlignVCenter, elided_sub)
 
         painter.restore()
 
 
 class WikiView(QWidget):
-    """Professional Pokédex-style Wiki browser with sprites, Items, Mechanics, Trainers & Guides."""
+    """Professional Pokédex-style Quetzal Wiki."""
 
-    def __init__(self, raw_dir: str = WIKI_RAW_DIR, db_path: str = DB_PATH, parent: Optional[QWidget] = None):
+    def __init__(self, data_path: str = WIKI_DATA_PATH, parent: Optional[QWidget] = None):
         super().__init__(parent)
-        self.raw_dir = raw_dir
-        self.db_path = db_path
-        self.sp_by_name, self.db_items = _load_db_lookups(db_path)
+        self.data_path = data_path
         self.articles: List[Dict[str, Any]] = []
         self.filtered_articles: List[Dict[str, Any]] = []
         self._net = QNetworkAccessManager(self)
@@ -410,7 +188,7 @@ class WikiView(QWidget):
         splitter = QSplitter(Qt.Horizontal)
         splitter.setHandleWidth(6)
 
-        # ---- Left Pane: Search + Category Dropdown (never clipped!) + Card List ----
+        # ---- Left Pane ----
         left = QFrame()
         left.setObjectName("PanelCard")
         left.setMinimumWidth(340)
@@ -422,15 +200,15 @@ class WikiView(QWidget):
         top_row = QHBoxLayout()
         top_row.setSpacing(6)
         self.search_input = QLineEdit()
-        self.search_input.setPlaceholderText("Search Items, Mechanics, Trainers, Legends...")
+        self.search_input.setPlaceholderText("Search Mechanics, Modes, Items, Trainers, Legends...")
         self.search_input.setClearButtonEnabled(True)
         self.search_input.textChanged.connect(self._apply_filter)
         top_row.addWidget(self.search_input, 1)
 
         refresh_btn = QPushButton("↻")
-        refresh_btn.setToolTip("Reload exported Discord guides")
+        refresh_btn.setToolTip("Rebuild & reload Wiki data")
         refresh_btn.setFixedWidth(34)
-        refresh_btn.clicked.connect(self.reload_wiki)
+        refresh_btn.clicked.connect(self._rebuild_and_reload)
         top_row.addWidget(refresh_btn)
         l_lay.addLayout(top_row)
 
@@ -453,7 +231,7 @@ class WikiView(QWidget):
 
         splitter.addWidget(left)
 
-        # ---- Right Pane: Header Card (with Sprite) + Structured Section Cards ----
+        # ---- Right Pane ----
         right_scroll = QScrollArea()
         right_scroll.setWidgetResizable(True)
         right_scroll.setFrameShape(QFrame.NoFrame)
@@ -504,176 +282,22 @@ class WikiView(QWidget):
         splitter.setStretchFactor(1, 1)
         root.addWidget(splitter, 1)
 
-    def _guess_sprite_for_title(self, title: str) -> Tuple[Optional[int], int]:
-        low = title.lower()
-        _TOPIC_SPRITES = {
-            "mega evolution": (900, 6),
-            "z-moves": (1185, 800),
-            "dynamax": (1435, 6),
-            "terastallization": (1024, 1024),
-            "quetzal mechanics": (384, 384),
-            "randomizer": (151, 151),
-            "normal mode": (25, 25),
-            "nuzlocke": (292, 292),
-            "cheat": (493, 493),
-            "variety": (132, 132),
-            "mirror": (202, 202),
-            "randomlocke": (175, 175),
-            "monotype": (133, 133),
-            "randomtype": (352, 352),
-            "shinylocke": (130, 130),
-            "radiantlocke": (250, 250),
-            "glasslocke": (718, 718),
-            "wild": (263, 263),
-            "competitive": (445, 445),
-            "gameplay": (254, 254),
-        }
-        for key, pair in _TOPIC_SPRITES.items():
-            if key in low:
-                return pair
-        for word in re.split(r"[\s|\-—/()]+", low):
-            if word in self.sp_by_name:
-                sp = self.sp_by_name[word]
-                return sp["id"], sp["national_dex_num"]
-        return None, 0
-
-    def _build_all_cards(self) -> List[Dict[str, Any]]:
-        cards: List[Dict[str, Any]] = []
-        item_sources: Dict[str, List[str]] = {}
-
-        if os.path.isdir(self.raw_dir):
-            for path in sorted(glob.glob(os.path.join(self.raw_dir, "*.json"))):
-                try:
-                    with open(path, "r", encoding="utf-8") as f:
-                        data = json.load(f)
-                except Exception:
-                    continue
-                ch = data.get("channel") or {}
-                msgs = data.get("messages") or []
-                if not msgs:
-                    continue
-
-                ch_name = ch.get("name") or os.path.basename(path)
-                cat_name = ch.get("category") or ""
-                section = _classify_category(cat_name, ch_name)
-
-                if section in ("Mechanics", "Game Modes", "Cheat Menu", "Extra Info") and not ch_name.startswith("『📖』entrenadores"):
-                    cur_card: Optional[Dict[str, Any]] = None
-                    for m in msgs:
-                        content = (m.get("content") or "").strip()
-                        first_line = content.splitlines()[0].strip() if content else ""
-                        is_heading = first_line.startswith("# ")
-                        low_first = first_line.lower()
-                        if is_heading and any(skip in low_first for skip in ("mecanicas🔴", "modos de juego🔴", "información", "informacion")):
-                            continue
-                        if is_heading:
-                            if cur_card is not None:
-                                cards.append(cur_card)
-                            title = _translate_title(first_line)
-                            sp_id, sp_nat = self._guess_sprite_for_title(title)
-                            cur_card = {
-                                "title": title,
-                                "section": section,
-                                "subtitle": section,
-                                "messages": [m],
-                                "sprite_id": sp_id,
-                                "sprite_nat": sp_nat,
-                            }
-                        elif cur_card is not None:
-                            cur_card["messages"].append(m)
-                    if cur_card is not None:
-                        cards.append(cur_card)
-                    if not any(c["subtitle"] == ch_name for c in cards):
-                        cards.append({
-                            "title": _translate_title(ch_name),
-                            "section": section,
-                            "subtitle": f"{len(msgs)} entries",
-                            "messages": msgs,
-                            "sprite_id": None,
-                            "sprite_nat": 0,
-                        })
-                elif section == "Trainers":
-                    title = _translate_title(ch_name)
-                    tr_data = _parse_trainer_structured(msgs, self.sp_by_name)
-                    ace = tr_data["team"][0] if tr_data["team"] else None
-                    sp_id = ace["id"] if ace else None
-                    sp_nat = ace["national_dex_num"] if ace else 0
-                    preview_parts = []
-                    if tr_data["reward"]:
-                        preview_parts.append(f"Reward: {tr_data['reward']}")
-                    if tr_data["location"]:
-                        preview_parts.append(tr_data["location"])
-                    cards.append({
-                        "title": title,
-                        "section": "Trainers",
-                        "subtitle": f"{len(tr_data['team'])} Pokémon",
-                        "preview": " · ".join(preview_parts) or f"{len(msgs)} posts",
-                        "messages": msgs,
-                        "trainer_data": tr_data,
-                        "sprite_id": sp_id,
-                        "sprite_nat": sp_nat,
-                    })
-                    if tr_data["reward"]:
-                        loc_txt = f" ({tr_data['location']})" if tr_data["location"] else ""
-                        item_sources.setdefault(tr_data["reward"], []).append(f"Defeat {title}{loc_txt}")
-                else:
-                    title = _translate_title(ch_name)
-                    sp_id, sp_nat = self._guess_sprite_for_title(title)
-                    cards.append({
-                        "title": title,
-                        "section": section,
-                        "subtitle": f"{len(msgs)} post{'s' if len(msgs) != 1 else ''}",
-                        "messages": msgs,
-                        "sprite_id": sp_id,
-                        "sprite_nat": sp_nat,
-                    })
-
-        # Add Items cards (Trainer rewards + DB items)
-        for item_name, sources in sorted(item_sources.items()):
-            cards.append({
-                "title": item_name,
-                "section": "Items",
-                "subtitle": "Trainer Reward",
-                "preview": "; ".join(sources),
-                "messages": [{"content": f"**How to Obtain:**\n" + "\n".join(f"- {s}" for s in sources)}],
-                "sprite_id": None,
-                "sprite_nat": 0,
-            })
-
-        # Finalize preview & search blob
-        for c in cards:
-            parts = [c["title"], c["section"]]
-            if not c.get("preview"):
-                preview = ""
-                for m in c["messages"]:
-                    txt = _translate_text((m.get("content") or "").strip())
-                    if txt:
-                        parts.append(txt)
-                        if not preview:
-                            for ln in txt.splitlines():
-                                if ln.strip().startswith("# "):
-                                    continue
-                                clean_ln = _strip_emojis_and_md(ln)
-                                low_ln = clean_ln.lower()
-                                if any(low_ln.startswith(p) for p in _SPANISH_PREFIXES):
-                                    continue
-                                if clean_ln and low_ln != c["title"].lower():
-                                    preview = clean_ln[:90]
-                                    break
-                c["preview"] = preview or c["subtitle"]
-            else:
-                parts.append(c["preview"])
-                for m in c["messages"]:
-                    if m.get("content"):
-                        parts.append(_translate_text(m["content"]))
-            c["search_blob"] = "\n".join(parts).lower()
-
-        prio = {cat: idx for idx, cat in enumerate(CATEGORY_ORDER)}
-        cards.sort(key=lambda c: (prio.get(c["section"], 99), c["title"].lower()))
-        return cards
+    def _rebuild_and_reload(self) -> None:
+        try:
+            from ..build_wiki_data import build
+            build()
+        except Exception:
+            pass
+        self.reload_wiki()
 
     def reload_wiki(self) -> None:
-        self.articles = self._build_all_cards()
+        if not os.path.exists(self.data_path):
+            self._rebuild_and_reload()
+            return
+        with open(self.data_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        self.articles = data.get("cards", [])
+
         counts: Dict[str, int] = {}
         for a in self.articles:
             counts[a["section"]] = counts.get(a["section"], 0) + 1
@@ -683,8 +307,8 @@ class WikiView(QWidget):
         self.cat_combo.clear()
         self.cat_combo.addItem(f"All Categories ({len(self.articles)})", "All")
         for cat in CATEGORY_ORDER[1:]:
-            if counts.get(cat, 0) > 0 or cat in ("Mechanics", "Items", "Trainers", "Legendaries", "Megas"):
-                self.cat_combo.addItem(f"{cat} ({counts.get(cat, 0)})", cat)
+            if counts.get(cat, 0) > 0:
+                self.cat_combo.addItem(f"{cat} ({counts[cat]})", cat)
         if prev is not None:
             idx = self.cat_combo.findData(prev)
             if idx >= 0:
@@ -695,13 +319,10 @@ class WikiView(QWidget):
     def _apply_filter(self) -> None:
         q = self.search_input.text().strip().lower()
         sec = self.cat_combo.currentData() or "All"
-        filtered = []
-        for a in self.articles:
-            if sec != "All" and a["section"] != sec:
-                continue
-            if q and q not in a["search_blob"]:
-                continue
-            filtered.append(a)
+        filtered = [
+            a for a in self.articles
+            if (sec == "All" or a["section"] == sec) and (not q or q in a.get("search_blob", ""))
+        ]
         self.filtered_articles = filtered
         self.count_lbl.setText(f"Showing {len(filtered)} of {len(self.articles)} Wiki cards")
         self.list_model.set_cards(filtered)
@@ -726,7 +347,7 @@ class WikiView(QWidget):
         self.cat_pill.setStyleSheet(
             "background-color: #1F2433; color: #9CA3AF; border-radius: 4px; padding: 2px 8px; font-size: 10px; font-weight: 700;"
         )
-        self.meta_lbl.setText("Try another category or click ↻ once more Discord channels finish exporting.")
+        self.meta_lbl.setText("Try another category or search term.")
         self._clear_cards()
 
     def _add_panel_card(
@@ -735,7 +356,7 @@ class WikiView(QWidget):
         html_body: str,
         title_color: str = "#F7B277",
         accent_color: str = "#1F2433",
-        attachments: Optional[List[Dict[str, Any]]] = None,
+        images: Optional[List[str]] = None,
     ) -> None:
         card = QFrame()
         card.setObjectName("PanelCard")
@@ -757,20 +378,11 @@ class WikiView(QWidget):
             lbl.setTextInteractionFlags(Qt.TextSelectableByMouse | Qt.LinksAccessibleByMouse)
             lbl.setStyleSheet("color: #E5E7EB; font-size: 12px; border: none;")
             c_lay.addWidget(lbl)
-        for att in (attachments or []):
-            url = att.get("url") or ""
-            fname = att.get("fileName") or "image"
-            if not url:
-                continue
-            if any(fname.lower().endswith(ext) for ext in (".png", ".jpg", ".jpeg", ".webp", ".gif")):
-                img_lbl = QLabel("Loading image...")
-                img_lbl.setStyleSheet("color: #64748B; font-size: 11px; border: none;")
-                c_lay.addWidget(img_lbl)
-                self._load_remote_image(url, img_lbl)
-            else:
-                link_lbl = QLabel(f"📎 <a href='{html.escape(url)}' style='color:#38BDF8;'>{html.escape(fname)}</a>")
-                link_lbl.setOpenExternalLinks(True)
-                c_lay.addWidget(link_lbl)
+        for url in (images or []):
+            img_lbl = QLabel("Loading preview...")
+            img_lbl.setStyleSheet("color: #64748B; font-size: 11px; border: none;")
+            c_lay.addWidget(img_lbl)
+            self._load_remote_image(url, img_lbl)
         self.cards_container.addWidget(card)
 
     def _load_remote_image(self, url: str, target_lbl: QLabel) -> None:
@@ -786,7 +398,7 @@ class WikiView(QWidget):
                 raw = QPixmap()
                 raw.loadFromData(reply.readAll())
                 if not raw.isNull():
-                    scaled = raw.scaledToWidth(min(560, raw.width()), Qt.SmoothTransformation)
+                    scaled = raw.scaledToWidth(min(540, raw.width()), Qt.SmoothTransformation)
                     self._img_cache[url] = scaled
                     try:
                         target_lbl.setPixmap(scaled)
@@ -810,7 +422,7 @@ class WikiView(QWidget):
         self.header_card.setStyleSheet(
             f"QFrame#PanelCard {{ background-color: #131722; border: 1px solid #262C3E; border-left: 4px solid {color}; border-radius: 10px; }}"
         )
-        self.meta_lbl.setText(f"{sec}  ·  {art['subtitle']}")
+        self.meta_lbl.setText(f"{sec}  ·  {art.get('subtitle', '')}")
 
         sp_id = art.get("sprite_id")
         if sp_id:
@@ -825,30 +437,34 @@ class WikiView(QWidget):
 
         self._clear_cards()
 
-        # Structured Trainer View (Reward + Location + Visual Sprite Team Grid!)
-        tr_data = art.get("trainer_data")
-        if tr_data:
-            if tr_data["reward"] or tr_data["location"]:
-                info_parts = []
-                if tr_data["location"]:
-                    info_parts.append(f"<span style='color:#38BDF8;'><b>Location:</b> {html.escape(tr_data['location'])}</span>")
-                if tr_data["reward"]:
-                    info_parts.append(f"<span style='color:#34D399;'><b>Reward:</b> {html.escape(tr_data['reward'])}</span>")
-                self._add_panel_card("Battle Info", "<br>".join(info_parts), title_color="#38BDF8", accent_color="#38BDF8")
+        # Structured Trainer View
+        tr = art.get("trainer")
+        if tr:
+            if tr.get("location") or tr.get("reward"):
+                parts = []
+                if tr.get("location"):
+                    parts.append(f"<span style='color:#38BDF8;'><b>Location:</b> {html.escape(tr['location'])}</span>")
+                if tr.get("reward"):
+                    parts.append(f"<span style='color:#34D399;'><b>Reward:</b> {html.escape(tr['reward'])}</span>")
+                self._add_panel_card("Battle Info", "<br>".join(parts), title_color="#38BDF8", accent_color="#38BDF8")
 
-            if tr_data["team"]:
+            team = tr.get("team") or []
+            if team:
                 team_card = QFrame()
                 team_card.setObjectName("PanelCard")
+                team_card.setStyleSheet(
+                    "QFrame#PanelCard { background-color: #12151E; border: 1px solid #1F2433; border-left: 3px solid #6366F1; border-radius: 9px; }"
+                )
                 tc_lay = QVBoxLayout(team_card)
                 tc_lay.setContentsMargins(14, 12, 14, 12)
                 tc_lay.setSpacing(8)
-                t_hdr = QLabel(f"Team ({len(tr_data['team'])} Pokémon)")
-                t_hdr.setStyleSheet("font-size: 13px; font-weight: 700; color: #F7B277;")
+                t_hdr = QLabel(f"Team ({len(team)} Pokémon)")
+                t_hdr.setStyleSheet("font-size: 13px; font-weight: 700; color: #F7B277; border: none;")
                 tc_lay.addWidget(t_hdr)
 
                 grid = QGridLayout()
                 grid.setSpacing(8)
-                for idx, mon in enumerate(tr_data["team"]):
+                for idx, mon in enumerate(team):
                     cell = QFrame()
                     cell.setStyleSheet("background-color: #0D1017; border: 1px solid #1F2433; border-radius: 8px;")
                     cl = QHBoxLayout(cell)
@@ -883,32 +499,19 @@ class WikiView(QWidget):
                 tc_lay.addLayout(grid)
                 self.cards_container.addWidget(team_card)
 
-            for m in art["messages"]:
-                atts = m.get("attachments") or []
-                if atts:
-                    self._add_panel_card("Battle Preview", "", title_color="#38BDF8", accent_color="#38BDF8", attachments=atts)
-            for note in tr_data["notes"]:
-                self._add_panel_card("Notes", _clean_block_html(note), title_color="#94A3B8", accent_color="#64748B")
+            if tr.get("images"):
+                self._add_panel_card("Battle Preview", "", title_color="#38BDF8", accent_color="#38BDF8", images=tr["images"])
+            for note in tr.get("notes", []):
+                self._add_panel_card("Notes", _body_to_html(note), title_color="#94A3B8", accent_color="#64748B")
             return
 
-        # Standard Wiki Cards (Mechanics, Game Modes, Items, Legendaries, Guides)
-        for m in art["messages"]:
-            parts: List[str] = []
-            content = (m.get("content") or "").strip()
-            if content:
-                cleaned_html = _clean_block_html(content)
-                if cleaned_html.strip():
-                    parts.append(cleaned_html)
-            for emb in m.get("embeds") or []:
-                etitle = emb.get("title") or ""
-                edesc = emb.get("description") or ""
-                if etitle or edesc:
-                    parts.append(
-                        f"<div style='border-left:3px solid #F7B277;padding-left:10px;margin:4px 0;'>"
-                        f"<b style='color:#F7B277;'>{html.escape(etitle)}</b>"
-                        f"{_clean_block_html(edesc)}"
-                        f"</div>"
-                    )
-            atts = m.get("attachments") or []
-            if parts or atts:
-                self._add_panel_card("", "".join(parts), accent_color=color, attachments=atts)
+        # Structured Sections (Mechanics, Game Modes, Items, Legendaries, Megas)
+        for sec_item in art.get("sections", []):
+            accent = sec_item.get("accent") or color
+            self._add_panel_card(
+                sec_item.get("heading", ""),
+                _body_to_html(sec_item.get("body", "")),
+                title_color=accent if accent != "#1F2433" else "#F7B277",
+                accent_color=accent,
+                images=sec_item.get("images"),
+            )

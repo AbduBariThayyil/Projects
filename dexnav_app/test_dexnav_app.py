@@ -50,6 +50,7 @@ def test_modern_dexnav_icon_rail_and_tabs(qapp, tmp_path):
     assert len(win.pokedex_view.filtered_entries) > 0
     assert win.pokedex_view.legendary_card.isVisible()
 
+    win.pokedex_view.set_status_mode("all")
     win.pokedex_view.set_filter_mode("megas")
     qapp.processEvents()
     assert len(win.pokedex_view.filtered_entries) > 0
