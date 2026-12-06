@@ -294,7 +294,7 @@ GBAEmulator* gba_emulator_create(const char* rom_path, uint8_t player_id, int so
 
     emu->player_id = player_id;
     emu->socket_fd = socket_fd;
-    gba_turbo_init(&emu->turbo, player_id, 2);
+    gba_turbo_init(&emu->turbo, player_id, 3);
     gba_turbo_set_callback(&emu->turbo, on_turbo_changed_cb, emu);
 
     emu->core = mCoreFind(rom_path);

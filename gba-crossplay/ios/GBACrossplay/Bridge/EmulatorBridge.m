@@ -195,7 +195,7 @@ static void* s_beacon_worker(void* arg) {
         _autoSaveIntervalSec = 5;
         _emuQueue = dispatch_queue_create("cc.daudau.gba.crossplay.emu", DISPATCH_QUEUE_SERIAL);
 
-        gba_turbo_init(&_turbo, 0, 2);
+        gba_turbo_init(&_turbo, 0, 3);
         gba_turbo_set_callback(&_turbo, s_turbo_callback, (__bridge void*)self);
         [self configureRewindMinutes:10 intervalFrames:10];
         [self setupAudio];

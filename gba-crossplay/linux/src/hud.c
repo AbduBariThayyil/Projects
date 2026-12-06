@@ -133,7 +133,7 @@ void gba_hud_init(GBAHUDState* state) {
     state->net_mode = GBA_NET_SINGLE_PLAYER;
     state->show_hud = false;
     state->selected_slot = 1;
-    state->turbo_multiplier = 2;
+    state->turbo_multiplier = 3;
     state->rewind_minutes = 10;
     state->rewind_interval_frames = 10;
     state->save_interval_sec = 5;

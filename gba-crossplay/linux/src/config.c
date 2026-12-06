@@ -51,7 +51,7 @@ void gba_config_load_defaults(GBAConfig* cfg) {
     cfg->pad_spam_a = SDL_CONTROLLER_BUTTON_X;
     cfg->pad_spam_b = SDL_CONTROLLER_BUTTON_Y;
 
-    cfg->turbo_multiplier = 2;
+    cfg->turbo_multiplier = 3;
     cfg->dark_mode = true;
     cfg->rewind_minutes = 10;
     cfg->rewind_interval_frames = 10;

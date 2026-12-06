@@ -6,7 +6,7 @@ class BridgeObserver: NSObject, ObservableObject, EmulatorBridgeDelegate {
     @Published var isHosting: Bool = false
     @Published var peerName: String = "Offline"
     @Published var isTurbo: Bool = false
-    @Published var turboMultiplier: UInt8 = 2
+    @Published var turboMultiplier: UInt8 = 3
 
     override init() {
         super.init()
