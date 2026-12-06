@@ -1,0 +1,68 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Build libmgba for Android arm64-v8a
+        run: |
+          NDK_HOME=$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -n 1)
+          echo "Using NDK: $NDK_HOME"
+          git clone --depth 1 --branch 0.10.5 https://github.com/mgba-emu/mgba.git /tmp/mgba-src
+          cmake -S /tmp/mgba-src -B /tmp/mgba-android \
+            -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+            -DCMAKE_TOOLCHAIN_FILE="$NDK_HOME/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-24 \
+            -DBUILD_SHARED=OFF \
+            -DBUILD_STATIC=ON \
+            -DBUILD_QT=OFF \
+            -DBUILD_SDL=OFF \
+            -DBUILD_PYTHON=OFF \
+            -DBUILD_LUA=OFF \
+            -DBUILD_TEST=OFF \
+            -DUSE_EDITLINE=OFF \
+            -DUSE_DEBUGGERS=OFF \
+            -DUSE_GDB_STUB=OFF \
+            -DUSE_DISCORD_RPC=OFF \
+            -DUSE_EPOXY=OFF \
+            -DUSE_LIBZIP=OFF \
+            -DUSE_SQLITE3=OFF \
+            -DUSE_FFMPEG=OFF \
+            -DUSE_MAGICK=OFF \
+            -DUSE_PNG=OFF \
+            -DUSE_ZLIB=ON \
+            -DM_CORE_GBA=ON \
+            -DM_CORE_GB=OFF \
+            -DCMAKE_INSTALL_PREFIX="$PWD/gba-crossplay/android/app/src/main/cpp/vendor/mgba"
+          cmake --build /tmp/mgba-android --parallel $(nproc)
+          cmake --install /tmp/mgba-android
+
+      - name: Setup Gradle & Build APK
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Assemble Release APK
+        run: |
+          cd gba-crossplay/android
+          gradle assembleRelease --no-daemon
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LinkBoy-Android-APK
+          path: gba-crossplay/android/app/build/outputs/apk/release/app-release.apk
+          retention-days: 14
