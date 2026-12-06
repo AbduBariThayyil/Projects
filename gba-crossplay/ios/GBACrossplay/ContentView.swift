@@ -54,7 +54,6 @@ struct ContentView: View {
     @AppStorage("cfg_rewind_min") private var rewindMinutes: Int = 10
     @AppStorage("cfg_rewind_step") private var rewindStepFrames: Int = 10
 
-    @State private var keysBitmask: UInt32 = 0
     @State private var hasLoadedROM: Bool = false
     @State private var isShowingLobby: Bool = false
     @State private var isShowingLibrary: Bool = false
@@ -103,7 +102,6 @@ struct ContentView: View {
                         Spacer()
 
                         VirtualGamepad(
-                            keysBitmask: $keysBitmask,
                             layout: gamepadLayout,
                             isEditingLayout: $isEditingLayout,
                             onToast: { msg in showToast(msg) }
@@ -132,9 +130,6 @@ struct ContentView: View {
             }
         }
         .statusBar(hidden: true)
-        .onChange(of: keysBitmask) { newValue in
-            EmulatorBridge.shared.setKeys(newValue)
-        }
         .sheet(isPresented: $isShowingLobby) {
             lobbySheet
         }

@@ -22,6 +22,7 @@
 #include <poll.h>
 #include <unistd.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <zlib.h>
 
 #define GBA_WIDTH  240
@@ -54,8 +55,8 @@ struct IOSAVStream {
 
     GBATurboCoordinator _turbo;
     uint32_t _videoBuffer[GBA_WIDTH * GBA_HEIGHT];
-    uint32_t _touchKeys;
-    uint32_t _controllerKeys;
+    _Atomic uint32_t _touchKeys;
+    _Atomic uint32_t _controllerKeys;
     uint32_t _spamKeys;
     uint32_t _spamTick;
 
@@ -526,11 +527,11 @@ static void* s_beacon_worker(void* arg) {
 }
 
 - (void)setKeys:(uint32_t)keysBitmask {
-    _touchKeys = keysBitmask;
+    atomic_store_explicit(&_touchKeys, keysBitmask, memory_order_release);
 }
 
 - (void)setControllerKeys:(uint32_t)keysBitmask {
-    _controllerKeys = keysBitmask;
+    atomic_store_explicit(&_controllerKeys, keysBitmask, memory_order_release);
 }
 
 - (void)setSpamKeys:(uint32_t)spamBitmask {
@@ -982,7 +983,7 @@ static void* s_emu_thread_main(void* arg) {
 
     if (_core && !_isPaused) {
         uint32_t pulse = (_spamKeys != 0 && (_spamTick++ % 4) < 2) ? _spamKeys : 0;
-        _core->setKeys(_core, _touchKeys | _controllerKeys | pulse);
+        _core->setKeys(_core, atomic_load_explicit(&_touchKeys, memory_order_acquire) | atomic_load_explicit(&_controllerKeys, memory_order_acquire) | pulse);
         if (_rewindActive && _socketFd < 0) {
             if (_gba) _gba->video.frameskip = 0;
             if ((_rewindPlaybackTick++ % 2) == 0) {
@@ -1018,6 +1019,9 @@ static void* s_emu_thread_main(void* arg) {
                 batch = (int)_turbo.multiplier;
             }
             for (int f = 0; f < batch; f++) {
+                if (f > 0) {
+                    _core->setKeys(_core, atomic_load_explicit(&_touchKeys, memory_order_acquire) | atomic_load_explicit(&_controllerKeys, memory_order_acquire) | pulse);
+                }
                 if (_socketFd >= 0) [self processNetworkPackets];
                 _core->runFrame(_core);
             }

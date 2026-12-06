@@ -120,16 +120,16 @@ private struct DraggableControl<Content: View>: View {
 }
 
 struct VirtualGamepad: View {
-    @Binding var keysBitmask: UInt32
     @ObservedObject var layout: GamepadLayoutSettings
     @Binding var isEditingLayout: Bool
     var onToast: ((String) -> Void)? = nil
 
+    @State private var keysBitmask: UInt32 = 0
     @State private var isTurboActive: Bool = false
     @State private var isRewindActive: Bool = false
     @State private var isPickingSpam: Bool = false
     @State private var spamMask: UInt32 = 0
-    private let haptic = UIImpactFeedbackGenerator(style: .medium)
+    private let haptic = UIImpactFeedbackGenerator(style: .light)
 
     var body: some View {
         VStack {
@@ -393,14 +393,22 @@ struct VirtualGamepad: View {
                         let bit: Int = abs(dx) > abs(dy) ? (dx > 0 ? 4 : 5) : (dy > 0 ? 7 : 6)
                         if (keysBitmask & (1 << bit)) == 0 {
                             haptic.impactOccurred()
+                            haptic.prepare()
                         }
                         next |= (1 << bit)
                     }
-                    keysBitmask = next
+                    if next != keysBitmask {
+                        keysBitmask = next
+                        EmulatorBridge.shared.setKeys(next)
+                    }
                 }
                 .onEnded { _ in
                     let dpadMask: UInt32 = (1 << 4) | (1 << 5) | (1 << 6) | (1 << 7)
-                    keysBitmask &= ~dpadMask
+                    let next = keysBitmask & ~dpadMask
+                    if next != keysBitmask {
+                        keysBitmask = next
+                        EmulatorBridge.shared.setKeys(next)
+                    }
                 }
         )
     }
@@ -493,9 +501,14 @@ struct VirtualGamepad: View {
         let wasPressed = (keysBitmask & (1 << bit)) != 0
         if down && !wasPressed {
             haptic.impactOccurred()
-            keysBitmask |= (1 << bit)
+            haptic.prepare()
+            let next = keysBitmask | (1 << bit)
+            keysBitmask = next
+            EmulatorBridge.shared.setKeys(next)
         } else if !down && wasPressed {
-            keysBitmask &= ~(1 << bit)
+            let next = keysBitmask & ~(1 << bit)
+            keysBitmask = next
+            EmulatorBridge.shared.setKeys(next)
         }
     }
 }
