@@ -61,6 +61,9 @@ static bool handle_incoming_packet(GBAEmulator* emu, const GBALinkHeader* hdr, b
     if (hdr->type == PKT_TURBO_STATE) {
         GBAPacketTurbo turbo_pkt;
         if (gba_link_recv_payload(emu->socket_fd, hdr, &turbo_pkt, sizeof(turbo_pkt)) > 0) {
+            if (turbo_pkt.multiplier >= 2 && turbo_pkt.multiplier <= 4) {
+                emu->turbo.multiplier = turbo_pkt.multiplier;
+            }
             gba_turbo_set_remote(&emu->turbo, hdr->player_id, turbo_pkt.is_turbo == 1);
         }
         return true;
@@ -240,7 +243,7 @@ static uint16_t sio_write_register(struct GBASIODriver* driver, uint32_t address
 
 static void on_turbo_changed_cb(bool active, uint8_t multiplier, void* userdata) {
     GBAEmulator* emu = (GBAEmulator*)userdata;
-    if (!emu || emu->socket_fd < 0) return;
+    if (!emu || emu->socket_fd < 0 || emu->player_id != 0) return;
 
     GBAPacketTurbo pkt;
     pkt.is_turbo = active ? 1 : 0;
@@ -427,7 +430,8 @@ void gba_emulator_set_network(GBAEmulator* emu, int socket_fd, uint8_t player_id
     emu->socket_fd = socket_fd;
     emu->player_id = player_id;
     emu->transfer_counter = 0;
-    emu->turbo.local_player_id = player_id;
+    gba_turbo_init(&emu->turbo, player_id, emu->turbo.multiplier);
+    gba_turbo_set_callback(&emu->turbo, on_turbo_changed_cb, emu);
 
     if (socket_fd >= 0) {
         /* Enable TCP_NODELAY and SO_NOSIGPIPE for sub-millisecond packet transmission */
@@ -463,9 +467,9 @@ void gba_emulator_disconnect_network(GBAEmulator* emu) {
         emu->socket_fd = -1;
     }
     emu->player_id = 0;
-    emu->turbo.local_player_id = 0;
     emu->transfer_counter = 0;
     gba_turbo_init(&emu->turbo, 0, emu->turbo.multiplier);
+    gba_turbo_set_callback(&emu->turbo, on_turbo_changed_cb, emu);
 
     if (emu->gba) {
         /* Reset back to Single Player / Master ID 0 */

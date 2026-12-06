@@ -23,6 +23,7 @@ typedef NS_ENUM(NSInteger, GBALinkMode) {
 @property (nonatomic, readonly) BOOL isPaused;
 @property (nonatomic, readonly) BOOL isConnected;
 @property (nonatomic, readonly) GBALinkMode linkMode;
+@property (nonatomic, readonly) BOOL isHostOrSinglePlayer;
 @property (nonatomic, readonly) BOOL isTurboActive;
 @property (nonatomic, readonly) uint8_t turboMultiplier;
 @property (nonatomic, readonly) NSString* gameTitle;

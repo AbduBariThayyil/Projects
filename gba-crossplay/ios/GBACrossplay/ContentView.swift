@@ -155,18 +155,22 @@ struct ContentView: View {
             }
 
             Menu {
-                Button("Save State (Slot 1)") {
-                    let ok = EmulatorBridge.shared.saveStateSlot(1)
-                    showToast(ok ? "Saved Slot 1" : "Save Failed")
+                if EmulatorBridge.shared.isHostOrSinglePlayer {
+                    Button("Save State (Slot 1)") {
+                        let ok = EmulatorBridge.shared.saveStateSlot(1)
+                        showToast(ok ? "Saved Slot 1" : "Save Failed")
+                    }
+                    Button("Load State (Slot 1)") {
+                        let ok = EmulatorBridge.shared.loadStateSlot(1)
+                        showToast(ok ? "Loaded Slot 1" : "Slot 1 Empty")
+                    }
+                    Divider()
+                    Button("Turbo 2x") { EmulatorBridge.shared.setTurboMultiplier(2) }
+                    Button("Turbo 3x") { EmulatorBridge.shared.setTurboMultiplier(3) }
+                    Button("Turbo 4x") { EmulatorBridge.shared.setTurboMultiplier(4) }
+                } else {
+                    Text("Client Mode: Host controls Save/Load/FF")
                 }
-                Button("Load State (Slot 1)") {
-                    let ok = EmulatorBridge.shared.loadStateSlot(1)
-                    showToast(ok ? "Loaded Slot 1" : "Slot 1 Empty")
-                }
-                Divider()
-                Button("Turbo 2x") { EmulatorBridge.shared.setTurboMultiplier(2) }
-                Button("Turbo 3x") { EmulatorBridge.shared.setTurboMultiplier(3) }
-                Button("Turbo 4x") { EmulatorBridge.shared.setTurboMultiplier(4) }
             } label: {
                 Image(systemName: "ellipsis.circle.fill")
                     .font(.title3)

@@ -346,6 +346,7 @@ static void* s_beacon_worker(void* arg) {
     _playerId = 0;
     _linkMode = GBALinkModeHosting;
     gba_turbo_init(&_turbo, 0, _turbo.multiplier);
+    gba_turbo_set_callback(&_turbo, s_turbo_callback, (__bridge void*)self);
 
     _beaconRunning = true;
     pthread_create(&_beaconThread, NULL, s_beacon_worker, (__bridge void*)self);
@@ -380,6 +381,7 @@ static void* s_beacon_worker(void* arg) {
     _isConnected = YES;
     _linkMode = GBALinkModeConnected;
     gba_turbo_init(&_turbo, 1, _turbo.multiplier);
+    gba_turbo_set_callback(&_turbo, s_turbo_callback, (__bridge void*)self);
 
     if (_gba) {
         uint16_t siocnt = _gba->memory.io[REG_SIOCNT >> 1];
@@ -417,6 +419,7 @@ static void* s_beacon_worker(void* arg) {
     _isConnected = NO;
     _linkMode = GBALinkModeSinglePlayer;
     gba_turbo_init(&_turbo, 0, _turbo.multiplier);
+    gba_turbo_set_callback(&_turbo, s_turbo_callback, (__bridge void*)self);
 
     if (_gba) {
         _gba->memory.io[REG_SIOCNT >> 1] &= ~0x003C;
@@ -431,7 +434,12 @@ static void* s_beacon_worker(void* arg) {
     });
 }
 
+- (BOOL)isHostOrSinglePlayer {
+    return !(_linkMode == GBALinkModeConnected && _playerId != 0);
+}
+
 - (BOOL)saveStateSlot:(int)slot {
+    if (![self isHostOrSinglePlayer]) return NO;
     if (slot < 1 || slot > 9) return NO;
     __block BOOL ok = NO;
     dispatch_sync(_emuQueue, ^{
@@ -441,6 +449,7 @@ static void* s_beacon_worker(void* arg) {
 }
 
 - (BOOL)loadStateSlot:(int)slot {
+    if (![self isHostOrSinglePlayer]) return NO;
     if (slot < 1 || slot > 9) return NO;
     __block BOOL ok = NO;
     dispatch_sync(_emuQueue, ^{
@@ -462,6 +471,7 @@ static void* s_beacon_worker(void* arg) {
 }
 
 - (void)setTurboActive:(BOOL)active {
+    if (![self isHostOrSinglePlayer]) return;
     if (gba_turbo_set_local(&_turbo, active)) {
         if (_socketFd >= 0) {
             GBAPacketTurbo pkt;
@@ -474,6 +484,7 @@ static void* s_beacon_worker(void* arg) {
 }
 
 - (void)setTurboMultiplier:(uint8_t)multiplier {
+    if (![self isHostOrSinglePlayer]) return;
     if (multiplier < 2) multiplier = 2;
     if (multiplier > 4) multiplier = 4;
     _turbo.multiplier = multiplier;
@@ -523,6 +534,9 @@ static void* s_beacon_worker(void* arg) {
     if (hdr->type == PKT_TURBO_STATE) {
         GBAPacketTurbo pkt;
         if (gba_link_recv_payload(_socketFd, hdr, &pkt, sizeof(pkt)) > 0) {
+            if (pkt.multiplier >= 2 && pkt.multiplier <= 4) {
+                _turbo.multiplier = pkt.multiplier;
+            }
             gba_turbo_set_remote(&_turbo, hdr->player_id, pkt.is_turbo == 1);
         }
         return true;
