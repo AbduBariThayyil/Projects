@@ -38,6 +38,20 @@ static int speed_step_index(uint8_t mult, bool active) {
     return 4; /* 2x fallback */
 }
 
+static int gba_key_for_sdl_key(SDL_Keycode k, const GBAConfig* cfg) {
+    if (k == cfg->key_a) return GBA_KEY_A;
+    if (k == cfg->key_b) return GBA_KEY_B;
+    if (k == cfg->key_l) return GBA_KEY_L;
+    if (k == cfg->key_r) return GBA_KEY_R;
+    if (k == cfg->key_start) return GBA_KEY_START;
+    if (k == cfg->key_select) return GBA_KEY_SELECT;
+    if (k == cfg->key_up) return GBA_KEY_UP;
+    if (k == cfg->key_down) return GBA_KEY_DOWN;
+    if (k == cfg->key_left) return GBA_KEY_LEFT;
+    if (k == cfg->key_right) return GBA_KEY_RIGHT;
+    return -1;
+}
+
 static bool is_client_locked(const GBAHUDState* hud) {
     return hud && hud->net_mode == GBA_NET_CONNECTED && hud->player_id != 0;
 }
@@ -300,6 +314,7 @@ int main(int argc, char** argv) {
     uint64_t last_autosave_us = get_time_us();
     bool spam_a_active = false;
     bool spam_b_active = false;
+    uint32_t spam_keys_mask = 0;
 
     uint64_t last_frame_time = get_time_us();
     uint64_t fps_timer = last_frame_time;
@@ -602,18 +617,22 @@ int main(int argc, char** argv) {
                             }
                         }
                     }
-                    /* Standard Controls */
-                    else if (k == config.key_a) { down ? (keys |= (1 << GBA_KEY_A)) : (keys &= ~(1 << GBA_KEY_A)); }
-                    else if (k == config.key_b) { down ? (keys |= (1 << GBA_KEY_B)) : (keys &= ~(1 << GBA_KEY_B)); }
-                    else if (k == config.key_l) { down ? (keys |= (1 << GBA_KEY_L)) : (keys &= ~(1 << GBA_KEY_L)); }
-                    else if (k == config.key_r) { down ? (keys |= (1 << GBA_KEY_R)) : (keys &= ~(1 << GBA_KEY_R)); }
-                    else if (k == config.key_start) { down ? (keys |= (1 << GBA_KEY_START)) : (keys &= ~(1 << GBA_KEY_START)); }
-                    else if (k == config.key_select) { down ? (keys |= (1 << GBA_KEY_SELECT)) : (keys &= ~(1 << GBA_KEY_SELECT)); }
-                    else if (k == config.key_up) { down ? (keys |= (1 << GBA_KEY_UP)) : (keys &= ~(1 << GBA_KEY_UP)); }
-                    else if (k == config.key_down) { down ? (keys |= (1 << GBA_KEY_DOWN)) : (keys &= ~(1 << GBA_KEY_DOWN)); }
-                    else if (k == config.key_left) { down ? (keys |= (1 << GBA_KEY_LEFT)) : (keys &= ~(1 << GBA_KEY_LEFT)); }
-                    else if (k == config.key_right) { down ? (keys |= (1 << GBA_KEY_RIGHT)) : (keys &= ~(1 << GBA_KEY_RIGHT)); }
-                    else if (k == config.key_turbo_hold) {
+                    /* Standard Controls + Shift+Button Spam Toggle */
+                    int gba_bit = gba_key_for_sdl_key(k, &config);
+                    if (gba_bit >= 0) {
+                        if (down) {
+                            if (ev.key.repeat == 0) {
+                                if (ev.key.keysym.mod & KMOD_SHIFT) {
+                                    spam_keys_mask ^= (1u << gba_bit);
+                                } else {
+                                    spam_keys_mask &= ~(1u << gba_bit);
+                                    keys |= (1u << gba_bit);
+                                }
+                            }
+                        } else {
+                            keys &= ~(1u << gba_bit);
+                        }
+                    } else if (k == config.key_turbo_hold) {
                         if (config.key_turbo_hold != SDLK_UNKNOWN) {
                             if (is_client_locked(&hud)) {
                                 if (down) gba_hud_show_toast(&hud, "[TURBO: HOST ONLY IN LINK MODE]", (SDL_Color){ 243, 139, 168, 255 }, 1800);
@@ -737,6 +756,13 @@ int main(int argc, char** argv) {
 
         /* Apply Auto-fire / Spam A & B alternating every 2 frames */
         uint32_t active_keys = keys;
+        if (spam_keys_mask) {
+            if ((frame_count % 4) < 2) {
+                active_keys |= spam_keys_mask;
+            } else {
+                active_keys &= ~spam_keys_mask;
+            }
+        }
         if (spam_a_active) {
             if ((frame_count % 4) < 2) {
                 active_keys |= (1 << GBA_KEY_A);

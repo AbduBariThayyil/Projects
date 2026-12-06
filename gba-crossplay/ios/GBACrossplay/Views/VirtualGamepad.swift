@@ -7,6 +7,7 @@ class GamepadLayoutSettings: ObservableObject {
     @AppStorage("btn_show_select") var showSelect: Bool = true
     @AppStorage("btn_show_turbo") var showTurbo: Bool = true
     @AppStorage("btn_show_rewind") var showRewind: Bool = true
+    @AppStorage("btn_show_spam") var showSpam: Bool = true
 
     @AppStorage("pos_dpad_x") var dpadX: Double = 0
     @AppStorage("pos_dpad_y") var dpadY: Double = 0
@@ -20,6 +21,8 @@ class GamepadLayoutSettings: ObservableObject {
     @AppStorage("pos_turbo_y") var turboY: Double = 0
     @AppStorage("pos_rewind_x") var rewindX: Double = 0
     @AppStorage("pos_rewind_y") var rewindY: Double = 0
+    @AppStorage("pos_spam_x") var spamX: Double = 0
+    @AppStorage("pos_spam_y") var spamY: Double = 0
     @AppStorage("pos_menu_x") var menuX: Double = 0
     @AppStorage("pos_menu_y") var menuY: Double = 0
 
@@ -30,6 +33,7 @@ class GamepadLayoutSettings: ObservableObject {
         rX = 0; rY = 0
         turboX = 0; turboY = 0
         rewindX = 0; rewindY = 0
+        spamX = 0; spamY = 0
         menuX = 0; menuY = 0
     }
 }
@@ -41,6 +45,8 @@ struct VirtualGamepad: View {
 
     @State private var isTurboActive: Bool = false
     @State private var isRewindActive: Bool = false
+    @State private var isPickingSpam: Bool = false
+    @State private var spamMask: UInt32 = 0
     private let haptic = UIImpactFeedbackGenerator(style: .medium)
 
     var body: some View {
@@ -58,6 +64,12 @@ struct VirtualGamepad: View {
                 if layout.showRewind {
                     draggableControl(x: $layout.rewindX, y: $layout.rewindY) {
                         rewindPill
+                    }
+                }
+
+                if layout.showSpam {
+                    draggableControl(x: $layout.spamX, y: $layout.spamY) {
+                        spamPill
                     }
                 }
 
@@ -125,17 +137,42 @@ struct VirtualGamepad: View {
     }
 
     private func shoulderButton(_ title: String, bit: Int) -> some View {
-        Text(title)
+        let isSpamming = (spamMask & (1 << bit)) != 0
+        return Text(title)
             .font(.headline)
             .foregroundColor(.white)
             .frame(width: 80, height: 44)
             .background(Color.white.opacity(0.15))
             .cornerRadius(12)
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(isSpamming ? Color.cyan : Color.clear, lineWidth: 2))
             .simultaneousGesture(
                 isEditingLayout ? nil : DragGesture(minimumDistance: 0)
                     .onChanged { _ in setKey(bit, down: true) }
                     .onEnded { _ in setKey(bit, down: false) }
             )
+    }
+
+    private var spamPill: some View {
+        Button(action: {
+            if !isEditingLayout {
+                haptic.impactOccurred()
+                isPickingSpam.toggle()
+            }
+        }) {
+            HStack(spacing: 4) {
+                Image(systemName: "repeat")
+                Text(isPickingSpam ? "PICK" : "SPAM")
+            }
+            .font(.caption.bold())
+            .foregroundColor(isPickingSpam ? .black : .white)
+            .frame(width: 84, height: 38)
+            .background(isPickingSpam ? Color.yellow : (spamMask != 0 ? Color.cyan.opacity(0.55) : Color.cyan.opacity(0.25)))
+            .cornerRadius(19)
+            .overlay(
+                RoundedRectangle(cornerRadius: 19)
+                    .stroke(isPickingSpam ? Color.yellow : Color.cyan, lineWidth: (isPickingSpam || spamMask != 0) ? 2 : 1)
+            )
+        }
     }
 
     private var rewindPill: some View {
@@ -222,12 +259,14 @@ struct VirtualGamepad: View {
     @ViewBuilder
     private func dpadDirection(icon: String, bit: Int) -> some View {
         let isPressed = (keysBitmask & (1 << bit)) != 0
+        let isSpamming = (spamMask & (1 << bit)) != 0
         Image(systemName: icon)
             .font(.title2)
             .foregroundColor(isPressed ? .white : .white.opacity(0.5))
             .frame(width: 48, height: 48)
             .background(isPressed ? Color.white.opacity(0.25) : Color.clear)
             .clipShape(Circle())
+            .overlay(Circle().stroke(isSpamming ? Color.cyan : Color.clear, lineWidth: 2))
             .simultaneousGesture(
                 isEditingLayout ? nil : DragGesture(minimumDistance: 0)
                     .onChanged { _ in setKey(bit, down: true) }
@@ -238,13 +277,14 @@ struct VirtualGamepad: View {
     @ViewBuilder
     private func actionButton(name: String, bit: Int, color: Color) -> some View {
         let isPressed = (keysBitmask & (1 << bit)) != 0
+        let isSpamming = (spamMask & (1 << bit)) != 0
         Text(name)
             .font(.title2.bold())
             .foregroundColor(.white)
             .frame(width: 64, height: 64)
             .background(isPressed ? color.opacity(0.85) : color.opacity(0.45))
             .clipShape(Circle())
-            .overlay(Circle().stroke(Color.white.opacity(0.3), lineWidth: 1.5))
+            .overlay(Circle().stroke(isSpamming ? Color.cyan : Color.white.opacity(0.3), lineWidth: isSpamming ? 3 : 1.5))
             .scaleEffect(isPressed ? 0.92 : 1.0)
             .simultaneousGesture(
                 isEditingLayout ? nil : DragGesture(minimumDistance: 0)
@@ -256,12 +296,14 @@ struct VirtualGamepad: View {
     @ViewBuilder
     private func menuPill(name: String, bit: Int) -> some View {
         let isPressed = (keysBitmask & (1 << bit)) != 0
+        let isSpamming = (spamMask & (1 << bit)) != 0
         Text(name)
             .font(.system(size: 10, weight: .bold))
             .foregroundColor(.white.opacity(0.8))
             .frame(width: 58, height: 26)
             .background(isPressed ? Color.white.opacity(0.4) : Color.white.opacity(0.15))
             .cornerRadius(13)
+            .overlay(RoundedRectangle(cornerRadius: 13).stroke(isSpamming ? Color.cyan : Color.clear, lineWidth: 2))
             .simultaneousGesture(
                 isEditingLayout ? nil : DragGesture(minimumDistance: 0)
                     .onChanged { _ in setKey(bit, down: true) }
@@ -270,6 +312,15 @@ struct VirtualGamepad: View {
     }
 
     private func setKey(_ bit: Int, down: Bool) {
+        if isPickingSpam {
+            if down {
+                haptic.impactOccurred()
+                spamMask ^= (1 << bit)
+                EmulatorBridge.shared.setSpamKeys(spamMask)
+                isPickingSpam = false
+            }
+            return
+        }
         let wasPressed = (keysBitmask & (1 << bit)) != 0
         if down && !wasPressed {
             haptic.impactOccurred()

@@ -450,6 +450,7 @@ struct ContentView: View {
 
                 Section(header: Text("On-Screen Buttons (Add / Remove)")) {
                     Toggle("Rewind Button (REW)", isOn: $gamepadLayout.showRewind)
+                    Toggle("Spam Button (SPAM)", isOn: $gamepadLayout.showSpam)
                     Toggle("Turbo Button", isOn: $gamepadLayout.showTurbo)
                     Toggle("L Shoulder", isOn: $gamepadLayout.showL)
                     Toggle("R Shoulder", isOn: $gamepadLayout.showR)

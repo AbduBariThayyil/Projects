@@ -50,6 +50,7 @@ typedef NS_ENUM(NSInteger, GBALinkMode) {
 /* Input updates */
 - (void)setKeys:(uint32_t)keysBitmask;
 - (void)setControllerKeys:(uint32_t)keysBitmask;
+- (void)setSpamKeys:(uint32_t)spamBitmask;
 - (void)setTurboActive:(BOOL)active;
 - (void)setTurboMultiplier:(uint8_t)multiplier;
 - (void)setRewindActive:(BOOL)active;

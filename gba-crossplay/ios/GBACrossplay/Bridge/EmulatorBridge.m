@@ -56,6 +56,8 @@ struct IOSAVStream {
     uint32_t _videoBuffer[GBA_WIDTH * GBA_HEIGHT];
     uint32_t _touchKeys;
     uint32_t _controllerKeys;
+    uint32_t _spamKeys;
+    uint32_t _spamTick;
 
     dispatch_queue_t _emuQueue;
     dispatch_source_t _timerSource;
@@ -496,6 +498,10 @@ static void* s_beacon_worker(void* arg) {
     _controllerKeys = keysBitmask;
 }
 
+- (void)setSpamKeys:(uint32_t)spamBitmask {
+    _spamKeys = spamBitmask;
+}
+
 - (void)setPaused:(BOOL)paused {
     _isPaused = paused;
 }
@@ -901,7 +907,8 @@ static void* s_beacon_worker(void* arg) {
     [self processNetworkPackets];
 
     if (_core && !_isPaused) {
-        _core->setKeys(_core, _touchKeys | _controllerKeys);
+        uint32_t pulse = (_spamKeys != 0 && (_spamTick++ % 4) < 2) ? _spamKeys : 0;
+        _core->setKeys(_core, _touchKeys | _controllerKeys | pulse);
         if (_rewindActive && _socketFd < 0) {
             if ((_rewindPlaybackTick++ % 2) == 0) {
                 [self rewindStep];
