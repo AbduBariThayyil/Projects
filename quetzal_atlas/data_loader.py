@@ -78,6 +78,115 @@ def _classify_item(name: str, iid: int) -> str:
     return "Battle & Misc"
 
 
+_ES_REPLACEMENTS = [
+    ("Battle Frontierier", "Battle Frontier"),
+    ("Arrecípoles", "Sootopolis City"),
+    ("Cueva Ancestral", "Cave of Origin"),
+    ("Cueva Cardumen", "Shoal Cave"),
+    ("cueva congelada de Shoal Cave", "Ice Room of Shoal Cave"),
+    ("Floristeria Pitiminí", "Pretty Petal Flower Shop"),
+    ("Floristería Pitiminí", "Pretty Petal Flower Shop"),
+    ("Escuela de Entrenadores", "Trainer's School"),
+    ("escuela de Rustboro City", "Trainer's School in Rustboro City"),
+    ("Devon S.A", "Devon Corp"),
+    ("Devon Corp de Rustboro City", "Devon Corp in Rustboro City"),
+    ("Terraza del Centro Comercial de", "Rooftop of the Department Store in"),
+    ("Frente Batalla", "Battle Frontier"),
+    ("Frente batalla", "Battle Frontier"),
+    ("Torre Batalla", "Battle Tower"),
+    ("serpiente de Battle Frontierier", "Battle Pike in Battle Frontier"),
+    ("serpiente de Battle Frontier", "Battle Pike in Battle Frontier"),
+    ("Sky Pilar", "Sky Pillar"),
+    ("Liga Pokémon", "Pokémon League"),
+    ("Liga Pokemon", "Pokémon League"),
+    ("Centro Pokémon", "Pokémon Center"),
+    ("Centro Pokemon", "Pokémon Center"),
+    ("Pokeflauta", "Poké Flute"),
+    ("Nossdeep City", "Mossdeep City"),
+    ("Lilicove City", "Lilycove City"),
+    ("Gimnasio de", "Gym in"),
+    ("Gimnacio de", "Gym in"),
+    ("gimnasio de", "Gym in"),
+    ("En lo mas profundo de", "Deep inside"),
+    ("En lo más profundo de", "Deep inside"),
+    ("En el ultimo piso de la torre de desierto (Mirage Tower) de la", "On the top floor of Mirage Tower on"),
+    ("En el ultimo piso de", "On the top floor of"),
+    ("En el segundo piso de", "On the 2nd floor of"),
+    ("En el interior de", "Inside"),
+    ("En el Laboratorio de", "Inside the Lab in"),
+    ("En el Casino de", "Inside the Game Corner in"),
+    ("En el museo de", "Inside the Museum in"),
+    ("En el area de concursos de", "Inside the Contest Hall in"),
+    ("Dentro del salon de concursos de", "Inside the Contest Hall in"),
+    ("En el teleférico de la", "At the Cable Car on"),
+    ("En la playa de la", "On the beach of"),
+    ("En la playa de", "On the beach of"),
+    ("En la ruta ", "On Route "),
+    ("en la ruta ", "on Route "),
+    ("en la Route ", "on Route "),
+    ("al lado de la senda de bicicletas", "next to Cycling Road"),
+    ("senda de bicicletas", "Cycling Road"),
+    ("En el Gimnasio", "In the Gym"),
+    ("En el Gimnacio", "In the Gym"),
+    ("En la entrada de la", "At the entrance of"),
+    ("en la entrada de la", "at the entrance of"),
+    ("en la entrada de", "at the entrance of"),
+    ("En la entrada de", "At the entrance of"),
+    ("fuera de la", "outside"),
+    ("fuera de", "outside"),
+    ("dentro de la casa del", "inside the house of the"),
+    ("dentro de la", "inside"),
+    ("dentro de ", "inside "),
+    ("Dentro de una de las casas por la derecha de", "Inside one of the houses on the right side of"),
+    ("Dentro del ferry", "Inside the S.S. Tidal ferry"),
+    ("Dentro de", "Inside"),
+    ("Esta en ", "Located in "),
+    ("situado en ", "located in "),
+    ("Detras de", "Behind"),
+    ("Al lado del", "Next to the"),
+    ("al lado de la Guardería", "next to the Day Care"),
+    ("Al sur del desierto de la", "South of the desert on"),
+    ("Buceando en la", "Diving on"),
+    ("subiendo la cascada", "up the waterfall"),
+    ("Viajando en ferry a", "Taking the ferry to"),
+    ("viajando en ferry", "taking the ferry"),
+    ("pasando las corrientes de agua", "past the water currents"),
+    ("casa de una viejita que cura tus Pokémon", "at the Rest House (old lady who heals your Pokémon)"),
+    ("en la senda de bicis", "on Cycling Road"),
+    ("por la senda de bicis", "along Cycling Road"),
+    ("por la Route ", "along Route "),
+    ("disfrazada de un arbol", "disguised as a tree"),
+    ("disfrazado de arbol", "disguised as a tree"),
+    ("que esta en la", "on"),
+    ("que está en la", "on"),
+    ("🇪🇸 El team rocket aparece en un lugar de estos de forma aleatoria (despues de llegar al Battle Frontier)", "Team Rocket appears randomly at one of these locations (after reaching the Battle Frontier)"),
+    ("Dos Charmanders Radiantes equipados con Charizarita X e Y", "Two Radiant Charmanders holding Charizardite X & Y"),
+    ("equipado con la Cemeruptnita", "holding Cameruptite"),
+    ("equipados con ", "holding "),
+    ("equipado con ", "holding "),
+    ("Radiante Shiny", "Radiant Shiny"),
+    ("con factor Gigamax", "with Gigantamax factor"),
+    ("con Battle Bound", "with Battle Bond"),
+    ("Pikachus con gorra", "Cap Pikachus"),
+    ("Un fosil de Unova", "A Unova Fossil"),
+    ("un fosil de Unova", "a Unova Fossil"),
+    ("En la ", "In "),
+    ("En el ", "In "),
+    (" y ", " & "),
+]
+
+
+def _to_english(text: str) -> str:
+    """Translate leftover Spanish wiki location/obtention phrases into English."""
+    if not text:
+        return text
+    out = text.strip()
+    for src, dst in _ES_REPLACEMENTS:
+        if src in out:
+            out = out.replace(src, dst)
+    return re.sub(r"\s{2,}", " ", out).strip()
+
+
 def _parse_rom_item_sources() -> Tuple[Dict[str, List[str]], List[Dict[str, Any]]]:
     """Parse Poké Marts (2.3) and Overworld Item Balls (2.4) from TRAINERS_AND_ITEMS.md."""
     sources: Dict[str, List[str]] = {}
@@ -206,7 +315,7 @@ class AtlasRepository:
                         ln = ln.strip("•- ").strip()
                         if ln:
                             srcs.append(ln)
-                wiki_item_sources[c["title"].lower()] = srcs
+                wiki_item_sources[c["title"].lower()] = [_to_english(s) for s in srcs]
 
         self.items_catalog: List[Dict[str, Any]] = []
         for it in self.items:
@@ -257,11 +366,13 @@ class AtlasRepository:
             gfx_id = matched.get("npc_gfx_id", -1) if matched else -1
             has_npc = gfx_id >= 0 and os.path.exists(os.path.join(NPC_SPRITES_DIR, f"{gfx_id}.png"))
             self.special_trainers.append({
+                "name": title,
                 "title": title,
                 "trainer_id": matched.get("trainer_id") if matched else None,
                 "npc_gfx_id": gfx_id if has_npc else None,
-                "location": tr.get("location") or "",
-                "reward": tr.get("reward") or "",
+                "sprite": f"{gfx_id}.png" if has_npc else "",
+                "location": _to_english(tr.get("location") or ""),
+                "reward": _to_english(tr.get("reward") or ""),
                 "team": team,
                 "notes": tr.get("notes") or [],
                 "sprite_id": c.get("sprite_id"),

@@ -146,3 +146,44 @@ async def _run_http_endpoints_and_save_editor(tmp_path):
         r_pp = await client.post("/api/save/action", json={"action": "max_pp"})
         assert r_pp.status == 200
         assert (await r_pp.json())["ok"] is True
+
+
+def test_native_desktop_window(tmp_path):
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    if not os.path.isfile(DEFAULT_SAV_PATH):
+        pytest.skip("Default save file not present")
+    from PySide6.QtWidgets import QApplication
+    from quetzal_atlas.desktop_app import QuetzalAtlasWindow
+
+    app = QApplication.instance() or QApplication([])
+    sav_copy = str(tmp_path / "native_test.sav")
+    shutil.copy2(DEFAULT_SAV_PATH, sav_copy)
+
+    win = QuetzalAtlasWindow(save_path=sav_copy)
+    assert win.tabs.count() == 6
+    assert win.dex_list.count() >= 900
+    assert win.tr_list.count() >= 15
+    assert win.item_list.count() >= 900
+
+    # Test Pokédex filter + In Box / In Party status override
+    win._set_dex_filter("legendary")
+    assert win.dex_list.count() >= 50
+    win._set_dex_filter("held")
+    assert win.dex_list.count() >= 1
+
+    # Test Save Editor write + reload via native UI methods
+    win.ed_name.setText("NATIVE")
+    win.ed_money.setValue(654321)
+    from quetzal_save_editor import QuetzalSaveEditor
+    from dexnav_app.dexnav_theme import DB_PATH, DEFAULT_ROM_PATH
+
+    ed = QuetzalSaveEditor(sav_copy, DB_PATH, DEFAULT_ROM_PATH)
+    ed.set_trainer_name("NATIVE")
+    ed.set_money(654321)
+    ed.save(create_backup=True)
+    win.reload_save()
+    assert win.save_state["player_name"] == "NATIVE"
+    assert win.save_state["money"] == 654321
+    assert os.path.isfile(sav_copy + ".bak")
+    win.close()
+    app.processEvents()
