@@ -45,7 +45,7 @@ static int gba_key_for_sdl_key(SDL_Keycode k, const GBAConfig* cfg) {
     if (k == cfg->key_l) return GBA_KEY_L;
     if (k == cfg->key_r) return GBA_KEY_R;
     if (k == cfg->key_start) return GBA_KEY_START;
-    if (k == cfg->key_select || (cfg->key_select == SDLK_LCTRL && k == SDLK_RCTRL)) return GBA_KEY_SELECT;
+    if (k == cfg->key_select) return GBA_KEY_SELECT;
     if (k == cfg->key_up) return GBA_KEY_UP;
     if (k == cfg->key_down) return GBA_KEY_DOWN;
     if (k == cfg->key_left) return GBA_KEY_LEFT;
@@ -77,11 +77,12 @@ static SDL_Keycode* config_key_slot(GBAConfig* cfg, int idx) {
 static bool is_spam_mod_held(const GBAConfig* cfg) {
     const Uint8* ks = SDL_GetKeyboardState(NULL);
     if (!ks || !cfg || cfg->key_spam_mod == SDLK_UNKNOWN) return false;
-    if (ks[SDL_GetScancodeFromKey(cfg->key_spam_mod)]) return true;
-    if (cfg->key_spam_mod == SDLK_LSHIFT && ks[SDL_SCANCODE_RSHIFT]) return true;
-    if (cfg->key_spam_mod == SDLK_LCTRL && ks[SDL_SCANCODE_RCTRL]) return true;
-    if (cfg->key_spam_mod == SDLK_LALT && ks[SDL_SCANCODE_RALT]) return true;
-    return false;
+    return ks[SDL_GetScancodeFromKey(cfg->key_spam_mod)] != 0;
+}
+
+static bool is_hold_spam_active(void) {
+    const Uint8* ks = SDL_GetKeyboardState(NULL);
+    return ks && ks[SDL_SCANCODE_LCTRL] != 0;
 }
 
 static void sync_hud_controls(GBAHUDState* hud, GBAConfig* cfg) {
@@ -911,6 +912,13 @@ int main(int argc, char** argv) {
                 active_keys |= spam_keys_mask;
             } else {
                 active_keys &= ~spam_keys_mask;
+            }
+        }
+        if (is_hold_spam_active()) {
+            uint32_t ablr = (1u << GBA_KEY_A) | (1u << GBA_KEY_B) | (1u << GBA_KEY_L) | (1u << GBA_KEY_R);
+            uint32_t held_ablr = active_keys & ablr;
+            if (held_ablr && (frame_count % 4) >= 2) {
+                active_keys &= ~held_ablr;
             }
         }
         if (spam_a_active) {
