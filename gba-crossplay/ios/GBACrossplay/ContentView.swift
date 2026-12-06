@@ -74,9 +74,16 @@ struct ContentView: View {
             ZStack {
                 Color.black.ignoresSafeArea()
 
-                if fillScreen {
-                    MetalView()
-                        .ignoresSafeArea()
+                if hasLoadedROM {
+                    if fillScreen {
+                        MetalView()
+                            .ignoresSafeArea()
+                    } else if isLandscape {
+                        MetalView()
+                            .aspectRatio(1.5, contentMode: .fit)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .ignoresSafeArea()
+                    }
                 }
 
                 VStack(spacing: 8) {
@@ -85,21 +92,12 @@ struct ContentView: View {
                     if !hasLoadedROM {
                         homeMenuView
                     } else {
-                        if !fillScreen {
-                            if isLandscape {
-                                MetalView()
-                                    .aspectRatio(1.5, contentMode: .fit)
-                                    .frame(maxWidth: geo.size.width * 0.72, maxHeight: geo.size.height * 0.62)
-                                    .background(Color.black)
-                                    .cornerRadius(12)
-                            } else {
-                                MetalView()
-                                    .aspectRatio(1.5, contentMode: .fit)
-                                    .frame(maxWidth: .infinity, maxHeight: geo.size.height * 0.45)
-                                    .background(Color.black)
-                                    .cornerRadius(12)
-                                    .padding(.horizontal, 12)
-                            }
+                        if !fillScreen && !isLandscape {
+                            Spacer(minLength: 16)
+                            MetalView()
+                                .aspectRatio(1.5, contentMode: .fit)
+                                .frame(maxWidth: .infinity)
+                                .background(Color.black)
                         }
 
                         Spacer()
