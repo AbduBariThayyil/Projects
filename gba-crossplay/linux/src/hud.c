@@ -285,7 +285,7 @@ void gba_hud_draw(SDL_Renderer* renderer, int window_w, int window_h, const GBAH
         SDL_RenderFillRect(renderer, &dim);
 
         /* Centered Menu Card */
-        int menu_w = 560;
+        int menu_w = 640;
         int menu_h = 330;
         int menu_x = (window_w - menu_w) / 2;
         int menu_y = (window_h - menu_h) / 2;
@@ -316,14 +316,14 @@ void gba_hud_draw(SDL_Renderer* renderer, int window_w, int window_h, const GBAH
 
         if (state->net_mode == GBA_NET_SINGLE_PLAYER) {
             if (state->mp_action_mode == 0) {
-                snprintf(mp_buf, sizeof(mp_buf), "Multiplayer:  < Host Server (Port 8765) >");
+                snprintf(mp_buf, sizeof(mp_buf), "Multiplayer:  < Host (52841) >");
             } else {
-                snprintf(mp_buf, sizeof(mp_buf), "Multiplayer:  < Connect to Remote IP >");
+                snprintf(mp_buf, sizeof(mp_buf), "Multiplayer:  < Join Remote IP >");
             }
         } else if (state->net_mode == GBA_NET_HOSTING) {
-            snprintf(mp_buf, sizeof(mp_buf), "Multiplayer:  < Disconnect (Stop Hosting) >");
+            snprintf(mp_buf, sizeof(mp_buf), "Multiplayer:  < Stop Hosting >");
         } else {
-            snprintf(mp_buf, sizeof(mp_buf), "Multiplayer:  < Disconnect (Leave Session) >");
+            snprintf(mp_buf, sizeof(mp_buf), "Multiplayer:  < Disconnect >");
         }
 
         char sp_lbl[16];
