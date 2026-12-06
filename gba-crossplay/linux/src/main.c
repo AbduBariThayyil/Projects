@@ -17,6 +17,7 @@
 #include <netinet/tcp.h>
 #include <arpa/inet.h>
 #include <fcntl.h>
+#include <time.h>
 #include <sys/time.h>
 
 #include <mgba/internal/gba/input.h>
@@ -107,9 +108,9 @@ static void sigint_handler(int sig) {
 }
 
 static uint64_t get_time_us(void) {
-    struct timeval tv;
-    gettimeofday(&tv, NULL);
-    return (uint64_t)(tv.tv_sec * 1000000 + tv.tv_usec);
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000000ULL + (uint64_t)(ts.tv_nsec / 1000ULL);
 }
 
 int main(int argc, char** argv) {
@@ -168,8 +169,10 @@ int main(int argc, char** argv) {
             return 1;
         }
 
-        /* Use nearest-neighbor scaling for tack-sharp GBA pixel art */
+        /* Use nearest-neighbor scaling & disable VSync so fast-forward (3x..MAX) is never capped at 60Hz */
         SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
+        SDL_SetHint(SDL_HINT_RENDER_VSYNC, "0");
+        setenv("vblank_mode", "0", 0);
 
         window = SDL_CreateWindow("LinkBoy [Arch Linux]",
                                   SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
@@ -956,7 +959,13 @@ int main(int argc, char** argv) {
         }
 
         bool is_max_speed = (!rewind_hold && hud.is_turbo && hud.turbo_multiplier == GBA_SPEED_MAX);
-        if (!headless && renderer && texture && (!is_max_speed || (frame_count & 3) == 0)) {
+        bool skip_render = false;
+        if (is_max_speed) {
+            skip_render = ((frame_count & 7) != 0);
+        } else if (!rewind_hold && hud.is_turbo && hud.turbo_multiplier >= 2 && hud.turbo_multiplier <= 16) {
+            skip_render = ((frame_count % hud.turbo_multiplier) != 0);
+        }
+        if (!headless && renderer && texture && !skip_render) {
             int win_w, win_h;
             SDL_GetWindowSize(window, &win_w, &win_h);
 
