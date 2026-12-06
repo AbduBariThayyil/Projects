@@ -357,8 +357,8 @@ int main(int argc, char** argv) {
     hud.turbo_multiplier = turbo_mult;
 
     uint32_t keys = 0;
-    int last_v_dir = GBA_KEY_UP;
-    int last_h_dir = GBA_KEY_LEFT;
+    int dpad_stack[4] = {0};
+    int dpad_stack_len = 0;
     bool turbo_hold = false;
     bool turbo_toggle = false;
     bool rewind_hold = false;
@@ -777,12 +777,27 @@ int main(int argc, char** argv) {
                                 } else {
                                     spam_keys_mask &= ~(1u << gba_bit);
                                     keys |= (1u << gba_bit);
-                                    if (gba_bit == GBA_KEY_UP || gba_bit == GBA_KEY_DOWN) last_v_dir = gba_bit;
-                                    if (gba_bit == GBA_KEY_LEFT || gba_bit == GBA_KEY_RIGHT) last_h_dir = gba_bit;
+                                    if (gba_bit == GBA_KEY_UP || gba_bit == GBA_KEY_DOWN ||
+                                        gba_bit == GBA_KEY_LEFT || gba_bit == GBA_KEY_RIGHT) {
+                                        int new_len = 0;
+                                        for (int i = 0; i < dpad_stack_len; i++) {
+                                            if (dpad_stack[i] != gba_bit) dpad_stack[new_len++] = dpad_stack[i];
+                                        }
+                                        if (new_len < 4) dpad_stack[new_len++] = gba_bit;
+                                        dpad_stack_len = new_len;
+                                    }
                                 }
                             }
                         } else {
                             keys &= ~(1u << gba_bit);
+                            if (gba_bit == GBA_KEY_UP || gba_bit == GBA_KEY_DOWN ||
+                                gba_bit == GBA_KEY_LEFT || gba_bit == GBA_KEY_RIGHT) {
+                                int new_len = 0;
+                                for (int i = 0; i < dpad_stack_len; i++) {
+                                    if (dpad_stack[i] != gba_bit) dpad_stack[new_len++] = dpad_stack[i];
+                                }
+                                dpad_stack_len = new_len;
+                            }
                         }
                     } else if (k == config.key_turbo_hold) {
                         if (config.key_turbo_hold != SDLK_UNKNOWN) {
@@ -911,14 +926,10 @@ int main(int argc, char** argv) {
 
         /* Apply Auto-fire / Spam A & B alternating every 2 frames */
         uint32_t active_keys = keys;
-        /* SOCD Last-Input-Priority: opposing directions override instead of locking up */
-        if ((active_keys & (1u << GBA_KEY_UP)) && (active_keys & (1u << GBA_KEY_DOWN))) {
-            active_keys &= ~((1u << GBA_KEY_UP) | (1u << GBA_KEY_DOWN));
-            active_keys |= (1u << last_v_dir);
-        }
-        if ((active_keys & (1u << GBA_KEY_LEFT)) && (active_keys & (1u << GBA_KEY_RIGHT))) {
-            active_keys &= ~((1u << GBA_KEY_LEFT) | (1u << GBA_KEY_RIGHT));
-            active_keys |= (1u << last_h_dir);
+        /* 4-way Last-Input-Priority: newest held D-Pad key overrides previous ones */
+        if (dpad_stack_len > 0) {
+            uint32_t dpad_mask = (1u << GBA_KEY_UP) | (1u << GBA_KEY_DOWN) | (1u << GBA_KEY_LEFT) | (1u << GBA_KEY_RIGHT);
+            active_keys = (active_keys & ~dpad_mask) | (1u << dpad_stack[dpad_stack_len - 1]);
         }
         if (spam_keys_mask) {
             if ((frame_count % 4) < 2) {
