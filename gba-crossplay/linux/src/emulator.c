@@ -68,6 +68,7 @@ struct GBAEmulator {
     int rewind_head;
     int rewind_count;
     uint32_t rewind_frame_tick;
+    uint64_t last_rewind_snap_us;
 
     /* Undo Last Save/Load Snapshot */
     uint8_t* undo_buf;
@@ -516,13 +517,32 @@ float gba_emulator_get_rewind_fill(const GBAEmulator* emu) {
 void gba_emulator_step_frame(GBAEmulator* emu) {
     if (!emu || !emu->core) return;
 
-    if (emu->socket_fd < 0 && emu->rewind_max_slots > 0 && emu->rewind_interval_frames > 0) {
-        if ((emu->rewind_frame_tick++ % (uint32_t)emu->rewind_interval_frames) == 0) {
-            rewind_capture_snapshot(emu);
+    bool turbo_on = gba_turbo_is_active(&emu->turbo);
+    if (emu->gba) {
+        if (turbo_on && emu->turbo.multiplier == GBA_SPEED_MAX) {
+            emu->gba->video.frameskip = 7;
+        } else if (turbo_on && emu->turbo.multiplier >= 3 && emu->turbo.multiplier <= 16) {
+            emu->gba->video.frameskip = emu->turbo.multiplier - 1;
+        } else {
+            emu->gba->video.frameskip = 0;
         }
     }
 
-    gba_emulator_process_network(emu);
+    if (emu->socket_fd < 0 && emu->rewind_max_slots > 0 && emu->rewind_interval_frames > 0) {
+        if ((emu->rewind_frame_tick++ % (uint32_t)emu->rewind_interval_frames) == 0) {
+            struct timespec ts;
+            clock_gettime(CLOCK_MONOTONIC, &ts);
+            uint64_t now_us = (uint64_t)ts.tv_sec * 1000000ULL + (uint64_t)ts.tv_nsec / 1000ULL;
+            if (!turbo_on || (now_us - emu->last_rewind_snap_us) >= 200000ULL) {
+                rewind_capture_snapshot(emu);
+                emu->last_rewind_snap_us = now_us;
+            }
+        }
+    }
+
+    if (emu->socket_fd >= 0) {
+        gba_emulator_process_network(emu);
+    }
     emu->core->runFrame(emu->core);
 
     /* Flush any pending batched audio samples */

@@ -95,6 +95,7 @@ struct IOSAVStream {
     BOOL _rewindActive;
     int _autoSaveIntervalSec;
     uint64_t _lastAutoSaveNs;
+    uint64_t _lastRewindSnapNs;
 }
 - (void)processNetworkPackets;
 - (void)pushAudioLeft:(int16_t)left right:(int16_t)right;
@@ -745,7 +746,7 @@ static void* s_emu_thread_main(void* arg) {
         }
         uint32_t frameDelayUs = (_rewindActive && _socketFd < 0) ? GBA_BASE_FRAME_US : gba_turbo_get_frame_us(&_turbo);
         if (frameDelayUs == 0) {
-            struct timespec ts = {0, 500000};
+            struct timespec ts = {0, 50000}; /* 50us yield keeps touches responsive without throttling MAX */
             nanosleep(&ts, NULL);
             nextDeadlineNs = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
             continue;
@@ -972,18 +973,36 @@ static void* s_emu_thread_main(void* arg) {
         uint32_t pulse = (_spamKeys != 0 && (_spamTick++ % 4) < 2) ? _spamKeys : 0;
         _core->setKeys(_core, _touchKeys | _controllerKeys | pulse);
         if (_rewindActive && _socketFd < 0) {
+            if (_gba) _gba->video.frameskip = 0;
             if ((_rewindPlaybackTick++ % 2) == 0) {
                 [self rewindStep];
             }
         } else {
-            if (_socketFd < 0 && _rewindMaxSlots > 0 && _rewindIntervalFrames > 0) {
-                if ((_rewindFrameTick++ % (uint32_t)_rewindIntervalFrames) == 0) {
-                    [self captureRewindSnapshot];
+            bool turboOn = gba_turbo_is_active(&_turbo);
+            bool isMax = (turboOn && _turbo.multiplier == GBA_SPEED_MAX);
+            if (_gba) {
+                if (isMax) {
+                    _gba->video.frameskip = 7;
+                } else if (turboOn && _turbo.multiplier >= 3 && _turbo.multiplier <= 16) {
+                    _gba->video.frameskip = _turbo.multiplier - 1;
+                } else {
+                    _gba->video.frameskip = 0;
                 }
             }
-            if (gba_turbo_is_active(&_turbo) && _turbo.multiplier == GBA_SPEED_MAX) {
-                for (int f = 0; f < 6; f++) {
-                    [self processNetworkPackets];
+
+            if (_socketFd < 0 && _rewindMaxSlots > 0 && _rewindIntervalFrames > 0) {
+                if ((_rewindFrameTick++ % (uint32_t)_rewindIntervalFrames) == 0) {
+                    uint64_t nowNs = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+                    /* Throttle zlib snapshot compression to max ~5/sec during fast-forward to avoid CPU spikes */
+                    if (!turboOn || (nowNs - _lastRewindSnapNs) >= 200000000ULL) {
+                        [self captureRewindSnapshot];
+                        _lastRewindSnapNs = nowNs;
+                    }
+                }
+            }
+            if (isMax) {
+                for (int f = 0; f < 12; f++) {
+                    if (_socketFd >= 0) [self processNetworkPackets];
                     _core->runFrame(_core);
                 }
             } else {
