@@ -744,7 +744,18 @@ static void* s_emu_thread_main(void* arg) {
                 [self stepFrame];
             });
         }
-        uint32_t frameDelayUs = (_rewindActive && _socketFd < 0) ? GBA_BASE_FRAME_US : gba_turbo_get_frame_us(&_turbo);
+        bool turboOn = gba_turbo_is_active(&_turbo);
+        uint8_t mult = _turbo.multiplier;
+        uint32_t frameDelayUs;
+        if (_rewindActive && _socketFd < 0) {
+            frameDelayUs = GBA_BASE_FRAME_US;
+        } else if (turboOn && mult == GBA_SPEED_MAX) {
+            frameDelayUs = 0;
+        } else if (turboOn && mult >= 2 && mult <= 16) {
+            frameDelayUs = GBA_BASE_FRAME_US; /* stepFrame batches mult frames per 60Hz tick */
+        } else {
+            frameDelayUs = gba_turbo_get_frame_us(&_turbo);
+        }
         if (frameDelayUs == 0) {
             struct timespec ts = {0, 50000}; /* 50us yield keeps touches responsive without throttling MAX */
             nanosleep(&ts, NULL);
@@ -1000,12 +1011,14 @@ static void* s_emu_thread_main(void* arg) {
                     }
                 }
             }
+            int batch = 1;
             if (isMax) {
-                for (int f = 0; f < 12; f++) {
-                    if (_socketFd >= 0) [self processNetworkPackets];
-                    _core->runFrame(_core);
-                }
-            } else {
+                batch = 12;
+            } else if (turboOn && _turbo.multiplier >= 2 && _turbo.multiplier <= 16) {
+                batch = (int)_turbo.multiplier;
+            }
+            for (int f = 0; f < batch; f++) {
+                if (_socketFd >= 0) [self processNetworkPackets];
                 _core->runFrame(_core);
             }
         }

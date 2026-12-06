@@ -962,6 +962,13 @@ int main(int argc, char** argv) {
 
         gba_emulator_set_keys(emu, active_keys);
         hud.is_rewinding = rewind_hold;
+        int batch = 1;
+        if (!rewind_hold && gba_turbo_is_active(turbo) && turbo->multiplier >= 2 && turbo->multiplier <= 16) {
+            batch = (int)turbo->multiplier;
+        } else if (!rewind_hold && gba_turbo_is_active(turbo) && turbo->multiplier == GBA_SPEED_MAX) {
+            batch = 8;
+        }
+
         if (rewind_hold) {
             if ((rewind_tick++ % 2) == 0) {
                 if (!gba_emulator_rewind_step(emu)) {
@@ -970,14 +977,17 @@ int main(int argc, char** argv) {
                     hud.is_rewinding = false;
                 }
             }
+            frame_count++;
         } else {
-            gba_emulator_step_frame(emu);
+            for (int bf = 0; bf < batch; bf++) {
+                gba_emulator_step_frame(emu);
+            }
+            frame_count += (uint32_t)batch;
         }
 
         hud.is_turbo = gba_turbo_is_active(turbo);
         if (turbo) hud.turbo_multiplier = turbo->multiplier;
         hud.rewind_fill = gba_emulator_get_rewind_fill(emu);
-        frame_count++;
 
         uint64_t now = get_time_us();
         if (now - fps_timer >= 1000000) {
@@ -990,13 +1000,7 @@ int main(int argc, char** argv) {
             last_autosave_us = now;
         }
 
-        bool is_max_speed = (!rewind_hold && hud.is_turbo && hud.turbo_multiplier == GBA_SPEED_MAX);
         bool skip_render = false;
-        if (is_max_speed) {
-            skip_render = ((frame_count & 7) != 0);
-        } else if (!rewind_hold && hud.is_turbo && hud.turbo_multiplier >= 2 && hud.turbo_multiplier <= 16) {
-            skip_render = ((frame_count % hud.turbo_multiplier) != 0);
-        }
         if (!headless && renderer && texture && !skip_render) {
             int win_w, win_h;
             SDL_GetWindowSize(window, &win_w, &win_h);
@@ -1027,8 +1031,17 @@ int main(int argc, char** argv) {
             SDL_RenderPresent(renderer);
         }
 
-        /* Timing: Fixed-cadence monotonic deadline for true 59.73Hz 1x & steady fast-forward */
-        uint32_t target_delay = rewind_hold ? GBA_BASE_FRAME_US : gba_turbo_get_frame_us(turbo);
+        /* Timing: Fixed-cadence monotonic deadline (60Hz batching for 2x..16x) */
+        uint32_t target_delay;
+        if (rewind_hold) {
+            target_delay = GBA_BASE_FRAME_US;
+        } else if (gba_turbo_is_active(turbo) && turbo->multiplier == GBA_SPEED_MAX) {
+            target_delay = 0;
+        } else if (gba_turbo_is_active(turbo) && turbo->multiplier >= 2 && turbo->multiplier <= 16) {
+            target_delay = GBA_BASE_FRAME_US;
+        } else {
+            target_delay = gba_turbo_get_frame_us(turbo);
+        }
         if (target_delay > 0) {
             last_frame_time += target_delay;
             uint64_t now_us = get_time_us();
