@@ -534,7 +534,7 @@ static void* s_beacon_worker(void* arg) {
     if (hdr->type == PKT_TURBO_STATE) {
         GBAPacketTurbo pkt;
         if (gba_link_recv_payload(_socketFd, hdr, &pkt, sizeof(pkt)) > 0) {
-            if (pkt.multiplier >= 2 && pkt.multiplier <= 4) {
+            if (pkt.multiplier >= 2 && pkt.multiplier <= 8) {
                 _turbo.multiplier = pkt.multiplier;
             }
             gba_turbo_set_remote(&_turbo, hdr->player_id, pkt.is_turbo == 1);

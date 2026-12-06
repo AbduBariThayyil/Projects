@@ -207,8 +207,18 @@ void gba_hud_draw(SDL_Renderer* renderer, int window_w, int window_h, const GBAH
         }
 
         /* Bottom Hints (Left) */
-        draw_string(renderer, "[1-9] Save  [F1-F9] Load  [T] Turbo Toggle  [Tab] Hold  [C/V] Spam  [ESC] Menu",
+        draw_string(renderer, "[1-9] Save  [F1-F9] Load  [Tab] Speed Toggle  [PgUp/PgDn] Speed +/-  [ESC] Menu",
                     14, window_h - 22, 1, (SDL_Color){ 166, 173, 200, 220 });
+    } else if (state->is_turbo) {
+        /* Clean corner speed badge when full HUD is hidden */
+        char sbuf[16];
+        snprintf(sbuf, sizeof(sbuf), "%dx", state->turbo_multiplier);
+        SDL_Rect badge = { window_w - 60, 12, 48, 26 };
+        SDL_SetRenderDrawColor(renderer, 250, 179, 135, 220);
+        SDL_RenderFillRect(renderer, &badge);
+        SDL_SetRenderDrawColor(renderer, 249, 226, 175, 255);
+        SDL_RenderDrawRect(renderer, &badge);
+        draw_string(renderer, sbuf, window_w - 50, 17, 2, (SDL_Color){ 17, 17, 27, 255 });
     }
 
     /* 2. Floating Toast Notification (Centered) */

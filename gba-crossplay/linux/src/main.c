@@ -588,17 +588,13 @@ int main(int argc, char** argv) {
                     else if (k == config.key_left) { down ? (keys |= (1 << GBA_KEY_LEFT)) : (keys &= ~(1 << GBA_KEY_LEFT)); }
                     else if (k == config.key_right) { down ? (keys |= (1 << GBA_KEY_RIGHT)) : (keys &= ~(1 << GBA_KEY_RIGHT)); }
                     else if (k == config.key_turbo_hold) {
-                        if (is_client_locked(&hud)) {
-                            if (down) gba_hud_show_toast(&hud, "[TURBO: HOST ONLY IN LINK MODE]", (SDL_Color){ 243, 139, 168, 255 }, 1800);
-                        } else {
-                            if (down && turbo_toggle) {
-                                turbo_toggle = false;
-                                hud.turbo_is_toggle = false;
-                                turbo_hold = false;
+                        if (config.key_turbo_hold != SDLK_UNKNOWN) {
+                            if (is_client_locked(&hud)) {
+                                if (down) gba_hud_show_toast(&hud, "[TURBO: HOST ONLY IN LINK MODE]", (SDL_Color){ 243, 139, 168, 255 }, 1800);
                             } else {
                                 turbo_hold = down;
+                                gba_turbo_set_local(turbo, turbo_hold || turbo_toggle);
                             }
-                            gba_turbo_set_local(turbo, turbo_hold || turbo_toggle);
                         }
                     } else if (k == config.key_turbo_toggle && down) {
                         if (is_client_locked(&hud)) {
@@ -607,6 +603,26 @@ int main(int argc, char** argv) {
                             turbo_toggle = !turbo_toggle;
                             hud.turbo_is_toggle = turbo_toggle;
                             gba_turbo_set_local(turbo, turbo_hold || turbo_toggle);
+                            char msg[32];
+                            snprintf(msg, sizeof(msg), (turbo_hold || turbo_toggle) ? "[SPEED: %dx]" : "[SPEED: 1x]", hud.turbo_multiplier);
+                            gba_hud_show_toast(&hud, msg, (SDL_Color){ 250, 179, 135, 255 }, 1200);
+                        }
+                    } else if ((k == SDLK_PAGEUP || k == SDLK_PAGEDOWN) && down) {
+                        if (is_client_locked(&hud)) {
+                            gba_hud_show_toast(&hud, "[SPEED: HOST ONLY IN LINK MODE]", (SDL_Color){ 243, 139, 168, 255 }, 1800);
+                        } else {
+                            if (k == SDLK_PAGEUP && hud.turbo_multiplier < 8) hud.turbo_multiplier++;
+                            else if (k == SDLK_PAGEDOWN && hud.turbo_multiplier > 2) hud.turbo_multiplier--;
+                            if (turbo) {
+                                turbo->multiplier = hud.turbo_multiplier;
+                                if (turbo->effective_turbo) {
+                                    turbo->target_frame_us = GBA_BASE_FRAME_US / turbo->multiplier;
+                                    if (turbo->on_change) turbo->on_change(true, turbo->multiplier, turbo->callback_userdata);
+                                }
+                            }
+                            char msg[32];
+                            snprintf(msg, sizeof(msg), turbo_toggle ? "[SPEED: %dx]" : "[TURBO SET: %dx]", hud.turbo_multiplier);
+                            gba_hud_show_toast(&hud, msg, (SDL_Color){ 250, 179, 135, 255 }, 1200);
                         }
                     } else if (k == config.key_spam_a) {
                         spam_a_active = down;

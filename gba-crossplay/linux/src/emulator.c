@@ -61,7 +61,7 @@ static bool handle_incoming_packet(GBAEmulator* emu, const GBALinkHeader* hdr, b
     if (hdr->type == PKT_TURBO_STATE) {
         GBAPacketTurbo turbo_pkt;
         if (gba_link_recv_payload(emu->socket_fd, hdr, &turbo_pkt, sizeof(turbo_pkt)) > 0) {
-            if (turbo_pkt.multiplier >= 2 && turbo_pkt.multiplier <= 4) {
+            if (turbo_pkt.multiplier >= 2 && turbo_pkt.multiplier <= 8) {
                 emu->turbo.multiplier = turbo_pkt.multiplier;
             }
             gba_turbo_set_remote(&emu->turbo, hdr->player_id, turbo_pkt.is_turbo == 1);
