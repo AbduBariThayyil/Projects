@@ -17,9 +17,11 @@ target_include_directories(linkboy PRIVATE
 
 find_library(log-lib log)
 find_library(z-lib z)
+find_library(gles-lib GLESv3)
 
 target_link_libraries(linkboy
     ${MGBA_DIR}/lib/libmgba.a
     ${z-lib}
+    ${gles-lib}
     ${log-lib}
 )

@@ -28,6 +28,9 @@ jobs:
             -DANDROID_PLATFORM=android-24 \
             -DBUILD_SHARED=OFF \
             -DBUILD_STATIC=ON \
+            -DBUILD_GL=OFF \
+            -DBUILD_GLES2=OFF \
+            -DBUILD_GLES3=OFF \
             -DBUILD_QT=OFF \
             -DBUILD_SDL=OFF \
             -DBUILD_PYTHON=OFF \
