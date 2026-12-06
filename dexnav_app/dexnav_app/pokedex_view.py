@@ -266,6 +266,14 @@ class PokedexTrackerView(QWidget):
         self.gen_combo.currentIndexChanged.connect(self.apply_filters)
         left_layout.addWidget(self.gen_combo)
 
+        self.type_combo = QComboBox()
+        self.type_combo.addItem("All Types", None)
+        for tname in TYPE_COLORS:
+            if tname != "Stellar":
+                self.type_combo.addItem(tname, tname.lower())
+        self.type_combo.currentIndexChanged.connect(self.apply_filters)
+        left_layout.addWidget(self.type_combo)
+
         # Category row: NatDex | Legendaries | Megas
         cat_row = QHBoxLayout()
         cat_row.setSpacing(6)
@@ -738,6 +746,7 @@ class PokedexTrackerView(QWidget):
     def apply_filters(self) -> None:
         query = self.search_input.text().strip().lower()
         gen_range = GEN_RANGES[self.gen_combo.currentIndex()][1]
+        selected_type = self.type_combo.currentData()
         nat_caught = self.snapshot.nat_caught
 
         if self.cat_mode == "legendaries":
@@ -768,6 +777,16 @@ class PokedexTrackerView(QWidget):
 
             if gen_range is not None and not (gen_range[0] <= nat <= gen_range[1]):
                 continue
+
+            if selected_type:
+                forms = self.nat_to_forms.get(nat, [entry])
+                form_types = {
+                    (f.get(k) or "").lower()
+                    for f in forms
+                    for k in ("type1", "type2")
+                }
+                if selected_type not in form_types:
+                    continue
 
             if query:
                 forms = self.nat_to_forms.get(nat, [entry])
@@ -1202,6 +1221,7 @@ class PokedexTrackerView(QWidget):
             self.current_nat = nat
             self.current_species_id = species_id
             self.gen_combo.setCurrentIndex(0)
+            self.type_combo.setCurrentIndex(0)
             self.search_input.clear()
             self.set_filter_mode("all")
         else:
