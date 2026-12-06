@@ -14,6 +14,7 @@
 #include <glib/gstdio.h>
 #include <gio/gio.h>
 #include <gio/gdesktopappinfo.h>
+#include <gio/gunixsocketaddress.h>
 #include <gtk/gtk.h>
 #include <gdk/gdk.h>
 
@@ -48,6 +49,8 @@ typedef struct {
 
 typedef struct {
     gboolean is_toggle_mode;
+    gboolean is_daemon;
+    gboolean apps_dirty;
     GtkWidget *window;
     GtkWidget *main_box;
     GtkWidget *entry;
@@ -67,6 +70,8 @@ typedef struct {
     gint64 anim_start_us;
     gboolean anim_closing;
     double anim_ease;
+    GSocketService *ipc_service;
+    GAppInfoMonitor *app_monitor;
 } LauncherState;
 
 static LauncherState app_state = {0};
@@ -114,7 +119,29 @@ static void release_seat_grab(void) {
     }
 }
 
+static void hide_daemon_window(void) {
+    if (app_state.anim_timer_id != 0) {
+        g_source_remove(app_state.anim_timer_id);
+        app_state.anim_timer_id = 0;
+    }
+    release_seat_grab();
+    app_state.anim_closing = FALSE;
+    app_state.anim_ease = 1.0;
+    is_quitting = FALSE;
+    if (app_state.window) {
+        gtk_widget_set_opacity(app_state.window, 1.0);
+        if (app_state.main_box) {
+            gtk_widget_set_opacity(app_state.main_box, 1.0);
+        }
+        gtk_widget_hide(app_state.window);
+    }
+}
+
 static void safe_quit(void) {
+    if (app_state.is_daemon) {
+        hide_daemon_window();
+        return;
+    }
     if (is_quitting) return;
     is_quitting = TRUE;
     if (app_state.icon_idle_id != 0) {
@@ -210,7 +237,7 @@ static gboolean lazy_load_icons_cb(gpointer user_data) {
     }
 
     guint loaded = 0;
-    while (app_state.icon_next_idx < app_state.apps->len && loaded < 6) {
+    while (app_state.icon_next_idx < app_state.apps->len && loaded < 16) {
         AppItem *app = g_ptr_array_index(app_state.apps, app_state.icon_next_idx++);
         if (!app || app->icon_loaded || !app->icon_img) continue;
         app->icon_loaded = TRUE;
@@ -227,81 +254,47 @@ static gboolean lazy_load_icons_cb(gpointer user_data) {
 
 static gboolean anim_tick_cb(gpointer user_data) {
     (void)user_data;
-    if (!app_state.window) {
+    if (!app_state.window || !app_state.anim_closing) {
         app_state.anim_timer_id = 0;
         return G_SOURCE_REMOVE;
     }
 
     gint64 now = g_get_monotonic_time();
-    double duration_us = app_state.anim_closing ? 80000.0 : 110000.0;
-    double t = (double)(now - app_state.anim_start_us) / duration_us;
+    double t = (double)(now - app_state.anim_start_us) / 80000.0;
     if (t < 0.0) t = 0.0;
     if (t > 1.0) t = 1.0;
 
-    if (app_state.anim_closing) {
-        double ease = 1.0 - (t * t);
-        app_state.anim_ease = ease;
-        gtk_widget_set_opacity(app_state.window, ease);
-        if (app_state.main_box) {
-            gtk_widget_set_opacity(app_state.main_box, ease);
+    double ease = 1.0 - (t * t);
+    app_state.anim_ease = ease;
+    gtk_widget_set_opacity(app_state.window, ease);
+    if (app_state.main_box) {
+        gtk_widget_set_opacity(app_state.main_box, ease);
+    }
+    gtk_widget_queue_draw(app_state.window);
+    if (t >= 1.0) {
+        app_state.anim_timer_id = 0;
+        if (app_state.is_daemon) {
+            hide_daemon_window();
+        } else if (gtk_main_level() > 0) {
+            gtk_main_quit();
         }
-        gtk_widget_queue_draw(app_state.window);
-        if (t >= 1.0) {
-            app_state.anim_timer_id = 0;
-            if (gtk_main_level() > 0) {
-                gtk_main_quit();
-            }
-            return G_SOURCE_REMOVE;
-        }
-    } else {
-        double u = 1.0 - t;
-        double ease = 1.0 - (u * u * u);
-        app_state.anim_ease = ease;
-        gtk_widget_set_opacity(app_state.window, 0.35 + 0.65 * ease);
-        if (app_state.main_box) {
-            gtk_widget_set_opacity(app_state.main_box, 0.45 + 0.55 * ease);
-        }
-        gtk_widget_queue_draw(app_state.window);
-        if (t >= 1.0) {
-            app_state.anim_ease = 1.0;
-            gtk_widget_set_opacity(app_state.window, 1.0);
-            if (app_state.main_box) {
-                gtk_widget_set_opacity(app_state.main_box, 1.0);
-            }
-            app_state.anim_timer_id = 0;
-            return G_SOURCE_REMOVE;
-        }
+        return G_SOURCE_REMOVE;
     }
     return G_SOURCE_CONTINUE;
-}
-
-static void start_open_animation(void) {
-    if (!app_state.window) return;
-    if (app_state.anim_timer_id != 0) {
-        g_source_remove(app_state.anim_timer_id);
-        app_state.anim_timer_id = 0;
-    }
-    app_state.anim_closing = FALSE;
-    app_state.anim_ease = 0.0;
-    app_state.anim_start_us = g_get_monotonic_time();
-    /* Never start at 0.0 opacity so Frame 1 is immediately visible */
-    gtk_widget_set_opacity(app_state.window, 0.35);
-    if (app_state.main_box) {
-        gtk_widget_set_opacity(app_state.main_box, 0.45);
-    }
-    app_state.anim_timer_id = g_timeout_add(16, anim_tick_cb, NULL);
 }
 
 static void start_close_animation(void) {
     if (is_quitting) return;
     is_quitting = TRUE;
-    if (app_state.icon_idle_id != 0) {
+    if (!app_state.is_daemon && app_state.icon_idle_id != 0) {
         g_source_remove(app_state.icon_idle_id);
         app_state.icon_idle_id = 0;
     }
     release_seat_grab();
     if (!app_state.window || !gtk_widget_get_mapped(app_state.window) || gtk_main_level() <= 0) {
-        if (gtk_main_level() > 0) {
+        if (app_state.is_daemon) {
+            hide_daemon_window();
+        } else if (gtk_main_level() > 0) {
             gtk_main_quit();
         }
         return;
@@ -1624,10 +1617,9 @@ static gboolean on_window_draw(GtkWidget *widget, cairo_t *cr, gpointer user_dat
     cairo_paint(cr);
     cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
 
-    /* Center-origin scale transform (0.84 -> 1.0 on open, 1.0 -> 0.88 on close) */
-    double min_scale = app_state.anim_closing ? 0.88 : 0.84;
-    double ease = app_state.anim_ease;
-    if (ease <= 0.0 && app_state.anim_timer_id == 0) ease = 1.0;
+    /* Center-origin scale transform (instant 1.0 on open, 1.0 -> 0.88 on close) */
+    double min_scale = app_state.anim_closing ? 0.88 : 1.0;
+    double ease = app_state.anim_closing ? app_state.anim_ease : 1.0;
     double s = min_scale + (1.0 - min_scale) * ease;
     double cw = width * s;
     double ch = height * s;
@@ -1647,7 +1639,7 @@ static gboolean on_window_draw(GtkWidget *widget, cairo_t *cr, gpointer user_dat
     cairo_arc(cr, x0 + radius, y0 + radius, radius, 180 * degrees, 270 * degrees);
     cairo_close_path(cr);
 
-    double alpha_mod = app_state.anim_closing ? ease : (0.55 + 0.45 * ease);
+    double alpha_mod = app_state.anim_closing ? ease : 1.0;
     /* Fill with Dusk Horizon base (#181a2c at 0.95 opacity) */
     cairo_set_source_rgba(cr, 24.0/255.0, 26.0/255.0, 44.0/255.0, 0.95 * alpha_mod);
     cairo_fill_preserve(cr);
@@ -1690,7 +1682,8 @@ static gboolean on_window_map(GtkWidget *widget, GdkEvent *event, gpointer user_
     (void)widget;
     (void)event;
     (void)user_data;
-    start_open_animation();
+    app_state.anim_closing = FALSE;
+    app_state.anim_ease = 1.0;
     if (!try_acquire_seat_grab() && app_state.grab_timer_id == 0) {
         app_state.grab_retry_count = 0;
         app_state.grab_timer_id = g_timeout_add(15, retry_seat_grab_cb, NULL);
@@ -1751,17 +1744,11 @@ static void build_ui(void) {
     gtk_flow_box_set_activate_on_single_click(GTK_FLOW_BOX(app_state.flowbox), TRUE);
     gtk_container_add(GTK_CONTAINER(app_state.scrolled_window), app_state.flowbox);
 
-    gtk_flow_box_set_filter_func(GTK_FLOW_BOX(app_state.flowbox), filter_func, NULL, NULL);
-    gtk_flow_box_set_sort_func(GTK_FLOW_BOX(app_state.flowbox), sort_func, NULL, NULL);
-
     /* Dedicated dynamic custom tile for shell commands (! or >) */
     GtkWidget *cmd_row = gtk_flow_box_child_new();
     GtkWidget *cmd_hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
 
-    GtkIconTheme *theme = gtk_icon_theme_get_default();
-    const char *icon_name = (theme && gtk_icon_theme_has_icon(theme, "utilities-terminal")) ?
-                            "utilities-terminal" : "terminal";
-    GtkWidget *cmd_icon_img = gtk_image_new_from_icon_name(icon_name, GTK_ICON_SIZE_DND);
+    GtkWidget *cmd_icon_img = gtk_image_new_from_icon_name("utilities-terminal", GTK_ICON_SIZE_DND);
     gtk_image_set_pixel_size(GTK_IMAGE(cmd_icon_img), 32);
     gtk_box_pack_start(GTK_BOX(cmd_hbox), cmd_icon_img, FALSE, FALSE, 0);
 
@@ -1799,8 +1786,12 @@ static void build_ui(void) {
     gtk_box_pack_start(GTK_BOX(footer), app_state.footer_hint, TRUE, TRUE, 0);
     gtk_box_pack_end(GTK_BOX(main_box), footer, FALSE, FALSE, 0);
 
-    /* Populate grid */
+    /* Populate grid before attaching filter/sort to avoid O(N log N) re-sorting per insert */
     populate_apps();
+    gtk_flow_box_set_filter_func(GTK_FLOW_BOX(app_state.flowbox), filter_func, NULL, NULL);
+    gtk_flow_box_set_sort_func(GTK_FLOW_BOX(app_state.flowbox), sort_func, NULL, NULL);
+    gtk_flow_box_invalidate_filter(GTK_FLOW_BOX(app_state.flowbox));
+    gtk_flow_box_invalidate_sort(GTK_FLOW_BOX(app_state.flowbox));
 
     /* Signal handlers */
     g_signal_connect(app_state.entry, "search-changed", G_CALLBACK(on_search_changed), NULL);
@@ -1817,16 +1808,206 @@ static void build_ui(void) {
 
     gtk_widget_realize(app_state.window);
     position_window_on_active_monitor(GTK_WINDOW(app_state.window), LAUNCHER_WIDTH, LAUNCHER_HEIGHT);
-    gtk_widget_show_all(app_state.window);
+    app_state.anim_ease = 1.0;
 
-    gtk_widget_grab_focus(app_state.entry);
-    select_first_visible_row(GTK_FLOW_BOX(app_state.flowbox));
+    if (app_state.is_daemon) {
+        g_signal_connect(app_state.window, "delete-event", G_CALLBACK(gtk_widget_hide_on_delete), NULL);
+    } else {
+        gtk_widget_show_all(app_state.window);
+        gtk_widget_grab_focus(app_state.entry);
+        select_first_visible_row(GTK_FLOW_BOX(app_state.flowbox));
+    }
 
     app_state.icon_next_idx = 0;
     if (app_state.icon_idle_id == 0 && app_state.apps && app_state.apps->len > 0) {
-        app_state.icon_idle_id = g_idle_add_full(G_PRIORITY_LOW, lazy_load_icons_cb, NULL, NULL);
+        app_state.icon_idle_id = g_idle_add_full(G_PRIORITY_DEFAULT_IDLE, lazy_load_icons_cb, NULL, NULL);
     }
 }
+
+#ifndef SYS_LAUNCHER_TEST
+/* -------------------------------------------------------------------------
+ * Resident Daemon Mode & Instant Unix Socket IPC
+ * ------------------------------------------------------------------------- */
+static char *get_socket_path(void) {
+    const char *runtime_dir = g_get_user_runtime_dir();
+    return g_build_filename(runtime_dir, "sys-launcher.sock", NULL);
+}
+
+static gboolean try_send_to_daemon(const char *cmd) {
+    char *sock_path = get_socket_path();
+    GSocketClient *client = g_socket_client_new();
+    GSocketAddress *addr = g_unix_socket_address_new(sock_path);
+    GSocketConnection *conn = g_socket_client_connect(client, G_SOCKET_CONNECTABLE(addr), NULL, NULL);
+    gboolean sent = FALSE;
+
+    if (conn) {
+        GOutputStream *out = g_io_stream_get_output_stream(G_IO_STREAM(conn));
+        if (out && cmd) {
+            gsize len = strlen(cmd);
+            if (g_output_stream_write_all(out, cmd, len, NULL, NULL, NULL)) {
+                g_output_stream_flush(out, NULL, NULL);
+                sent = TRUE;
+            }
+        }
+        g_io_stream_close(G_IO_STREAM(conn), NULL, NULL);
+        g_object_unref(conn);
+    }
+
+    g_object_unref(addr);
+    g_object_unref(client);
+    g_free(sock_path);
+    return sent;
+}
+
+static void reload_apps_if_dirty(void) {
+    if (!app_state.apps_dirty) return;
+    app_state.apps_dirty = FALSE;
+
+    if (app_state.icon_idle_id != 0) {
+        g_source_remove(app_state.icon_idle_id);
+        app_state.icon_idle_id = 0;
+    }
+
+    gtk_flow_box_set_filter_func(GTK_FLOW_BOX(app_state.flowbox), NULL, NULL, NULL);
+    gtk_flow_box_set_sort_func(GTK_FLOW_BOX(app_state.flowbox), NULL, NULL, NULL);
+
+    if (app_state.apps) {
+        for (guint i = 0; i < app_state.apps->len; i++) {
+            AppItem *app = g_ptr_array_index(app_state.apps, i);
+            if (app && app->row_widget) {
+                gtk_container_remove(GTK_CONTAINER(app_state.flowbox), app->row_widget);
+            }
+        }
+    }
+    free_apps();
+    populate_apps();
+
+    gtk_flow_box_set_filter_func(GTK_FLOW_BOX(app_state.flowbox), filter_func, NULL, NULL);
+    gtk_flow_box_set_sort_func(GTK_FLOW_BOX(app_state.flowbox), sort_func, NULL, NULL);
+
+    app_state.icon_next_idx = 0;
+    if (app_state.apps && app_state.apps->len > 0) {
+        app_state.icon_idle_id = g_idle_add_full(G_PRIORITY_DEFAULT_IDLE, lazy_load_icons_cb, NULL, NULL);
+    }
+}
+
+static void show_daemon_window(void) {
+    if (!app_state.window) return;
+
+    if (gtk_widget_get_visible(app_state.window)) {
+        hide_daemon_window();
+        return;
+    }
+
+    reload_apps_if_dirty();
+
+    if (app_state.anim_timer_id != 0) {
+        g_source_remove(app_state.anim_timer_id);
+        app_state.anim_timer_id = 0;
+    }
+    is_quitting = FALSE;
+    app_state.anim_closing = FALSE;
+    app_state.anim_ease = 1.0;
+
+    if (gtk_entry_get_text_length(GTK_ENTRY(app_state.entry)) > 0) {
+        gtk_entry_set_text(GTK_ENTRY(app_state.entry), "");
+    }
+    gtk_flow_box_invalidate_sort(GTK_FLOW_BOX(app_state.flowbox));
+    gtk_flow_box_invalidate_filter(GTK_FLOW_BOX(app_state.flowbox));
+
+    position_window_on_active_monitor(GTK_WINDOW(app_state.window), LAUNCHER_WIDTH, LAUNCHER_HEIGHT);
+    gtk_widget_set_opacity(app_state.window, 1.0);
+    if (app_state.main_box) {
+        gtk_widget_set_opacity(app_state.main_box, 1.0);
+    }
+
+    gtk_widget_show_all(app_state.window);
+    gtk_window_present(GTK_WINDOW(app_state.window));
+    gtk_widget_grab_focus(app_state.entry);
+    select_first_visible_row(GTK_FLOW_BOX(app_state.flowbox));
+}
+
+static gboolean on_ipc_incoming(GSocketService *service, GSocketConnection *conn,
+                                GObject *source_object, gpointer user_data) {
+    (void)service;
+    (void)source_object;
+    (void)user_data;
+
+    char buf[64] = {0};
+    GInputStream *in = g_io_stream_get_input_stream(G_IO_STREAM(conn));
+    if (in) {
+        gssize n = g_input_stream_read(in, buf, sizeof(buf) - 1, NULL, NULL);
+        if (n > 0) {
+            buf[n] = '\0';
+        }
+    }
+
+    if (strncmp(buf, "quit", 4) == 0) {
+        if (gtk_main_level() > 0) {
+            gtk_main_quit();
+        }
+    } else {
+        show_daemon_window();
+    }
+
+    return FALSE;
+}
+
+static void on_app_info_changed(GAppInfoMonitor *monitor, gpointer user_data) {
+    (void)monitor;
+    (void)user_data;
+    app_state.apps_dirty = TRUE;
+}
+
+static gboolean start_daemon_ipc(void) {
+    char *sock_path = get_socket_path();
+    g_unlink(sock_path);
+
+    GSocketService *service = g_socket_service_new();
+    GSocketAddress *addr = g_unix_socket_address_new(sock_path);
+    GError *err = NULL;
+
+    if (!g_socket_listener_add_address(G_SOCKET_LISTENER(service), addr,
+                                       G_SOCKET_TYPE_STREAM, G_SOCKET_PROTOCOL_DEFAULT,
+                                       NULL, NULL, &err)) {
+        g_warning("Failed to bind daemon socket %s: %s", sock_path, err ? err->message : "unknown");
+        if (err) g_error_free(err);
+        g_object_unref(addr);
+        g_object_unref(service);
+        g_free(sock_path);
+        return FALSE;
+    }
+
+    g_object_unref(addr);
+    g_free(sock_path);
+
+    g_signal_connect(service, "incoming", G_CALLBACK(on_ipc_incoming), NULL);
+    g_socket_service_start(service);
+    app_state.ipc_service = service;
+
+    app_state.app_monitor = g_app_info_monitor_get();
+    if (app_state.app_monitor) {
+        g_signal_connect(app_state.app_monitor, "changed", G_CALLBACK(on_app_info_changed), NULL);
+    }
+
+    return TRUE;
+}
+
+static void cleanup_daemon_ipc(void) {
+    if (app_state.app_monitor) {
+        g_object_unref(app_state.app_monitor);
+        app_state.app_monitor = NULL;
+    }
+    if (app_state.ipc_service) {
+        g_socket_service_stop(app_state.ipc_service);
+        g_object_unref(app_state.ipc_service);
+        app_state.ipc_service = NULL;
+    }
+    char *sock_path = get_socket_path();
+    g_unlink(sock_path);
+    g_free(sock_path);
+}
+#endif
 
 /* -------------------------------------------------------------------------
  * Usage and Entry Point
@@ -1836,6 +2017,7 @@ static void print_usage(void) {
     printf("Usage:\n");
     printf("  sys-launcher [OPTIONS]\n\n");
     printf("Options:\n");
+    printf("  -d, --daemon    Run as a pre-warmed resident daemon for instant popup\n");
     printf("  -t, --toggle    Launch in App Toggle Manager mode (list all apps & toggle NoDisplay)\n");
     printf("  -h, --help      Display this help message and exit\n");
     printf("  -v, --version   Display version information and exit\n\n");
@@ -1852,24 +2034,46 @@ static void print_usage(void) {
 
 #ifndef SYS_LAUNCHER_TEST
 int main(int argc, char **argv) {
-    if (argc >= 2) {
-        if (strcmp(argv[1], "--help") == 0 || strcmp(argv[1], "-h") == 0) {
+    for (int i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) {
             print_usage();
             return 0;
         }
-        if (strcmp(argv[1], "--version") == 0 || strcmp(argv[1], "-v") == 0) {
+        if (strcmp(argv[i], "--version") == 0 || strcmp(argv[i], "-v") == 0) {
             printf("sys-launcher %s\n", VERSION);
             return 0;
         }
-        if (strcmp(argv[1], "--toggle") == 0 || strcmp(argv[1], "-t") == 0) {
+        if (strcmp(argv[i], "--toggle") == 0 || strcmp(argv[i], "-t") == 0) {
             app_state.is_toggle_mode = TRUE;
+        }
+        if (strcmp(argv[i], "--daemon") == 0 || strcmp(argv[i], "-d") == 0) {
+            app_state.is_daemon = TRUE;
+        }
+    }
+
+    if (!app_state.is_daemon && !app_state.is_toggle_mode) {
+        if (try_send_to_daemon("show\n")) {
+            return 0;
         }
     }
 
     gtk_init(&argc, &argv);
     init_frecency();
     build_ui();
+
+    if (app_state.is_daemon) {
+        if (!start_daemon_ipc()) {
+            free_apps();
+            free_frecency();
+            return 1;
+        }
+    }
+
     gtk_main();
+
+    if (app_state.is_daemon) {
+        cleanup_daemon_ipc();
+    }
     free_apps();
     free_frecency();
 
