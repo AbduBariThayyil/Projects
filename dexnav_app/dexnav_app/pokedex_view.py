@@ -272,9 +272,6 @@ class PokedexTrackerView(QWidget):
             ("caught", "Caught"),
             ("legendaries", "Legendaries"),
             ("megas", "Megas (99)"),
-            ("shiny", "Shiny"),
-            ("radiant", "Radiant"),
-            ("wild", "Wild"),
             ("all", "All"),
         ]):
             btn = QPushButton(label)
@@ -283,7 +280,10 @@ class PokedexTrackerView(QWidget):
             btn.setStyleSheet("padding: 5px 8px; font-size: 11px;")
             btn.clicked.connect(lambda _c, k=key: self.set_filter_mode(k))
             self.mode_buttons[key] = btn
-            btn_grid.addWidget(btn, idx // 2, idx % 2)
+            if key == "all":
+                btn_grid.addWidget(btn, 2, 0, 1, 2)
+            else:
+                btn_grid.addWidget(btn, idx // 2, idx % 2)
         left_layout.addLayout(btn_grid)
 
         self.list_summary_lbl = QLabel("0 entries shown")
@@ -711,22 +711,16 @@ class PokedexTrackerView(QWidget):
 
         missing_total = sum(1 for e in self.all_nat_entries if e["national_dex_num"] not in nat_caught)
         caught_total = len(self.all_nat_entries) - missing_total
-        shiny_total = len(self.snapshot.shiny_species)
-        radiant_total = len(self.snapshot.radiant_species)
         self.mode_buttons["missing"].setText(f"Missing ({missing_total})")
         self.mode_buttons["caught"].setText(f"Caught ({caught_total})")
         self.mode_buttons["legendaries"].setText(f"Legendaries ({len(self.legendary_nat_set)})")
         self.mode_buttons["megas"].setText("Megas (99)")
-        self.mode_buttons["shiny"].setText(f"Shiny ({shiny_total})")
-        self.mode_buttons["radiant"].setText(f"Radiant ({radiant_total})")
         self.mode_buttons["all"].setText(f"All ({len(self.all_nat_entries)})")
 
         filtered: List[Dict[str, Any]] = []
         for entry in self.all_nat_entries:
             nat = entry["national_dex_num"]
             is_c = nat in nat_caught
-            is_r = nat in radiant_nat
-            is_s = nat in self.snapshot.shiny_species
 
             if self.filter_mode == "missing" and is_c:
                 continue
@@ -735,12 +729,6 @@ class PokedexTrackerView(QWidget):
             if self.filter_mode == "legendaries" and nat not in self.legendary_nat_set:
                 continue
             if self.filter_mode == "megas" and nat not in self.mega_nat_set:
-                continue
-            if self.filter_mode == "shiny" and not is_s:
-                continue
-            if self.filter_mode == "radiant" and not is_r:
-                continue
-            if self.filter_mode == "wild" and nat not in self.wild_nat_set:
                 continue
 
             if gen_range is not None and not (gen_range[0] <= nat <= gen_range[1]):
