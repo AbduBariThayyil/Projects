@@ -236,16 +236,66 @@ struct VirtualGamepad: View {
     }
 
     private var dpadView: some View {
-        ZStack {
+        let upOn    = (keysBitmask & (1 << 6)) != 0
+        let downOn  = (keysBitmask & (1 << 7)) != 0
+        let leftOn  = (keysBitmask & (1 << 5)) != 0
+        let rightOn = (keysBitmask & (1 << 4)) != 0
+
+        return ZStack {
             Circle()
                 .fill(Color.white.opacity(0.08))
                 .frame(width: 150, height: 150)
 
-            dpadDirection(icon: "arrowtriangle.up.fill", bit: 6).offset(y: -44)
-            dpadDirection(icon: "arrowtriangle.down.fill", bit: 7).offset(y: 44)
-            dpadDirection(icon: "arrowtriangle.left.fill", bit: 5).offset(x: -44)
-            dpadDirection(icon: "arrowtriangle.right.fill", bit: 4).offset(x: 44)
+            dpadArrow(icon: "arrowtriangle.up.fill", pressed: upOn, bit: 6).offset(y: -44)
+            dpadArrow(icon: "arrowtriangle.down.fill", pressed: downOn, bit: 7).offset(y: 44)
+            dpadArrow(icon: "arrowtriangle.left.fill", pressed: leftOn, bit: 5).offset(x: -44)
+            dpadArrow(icon: "arrowtriangle.right.fill", pressed: rightOn, bit: 4).offset(x: 44)
         }
+        .contentShape(Circle())
+        .gesture(
+            isEditingLayout ? nil : DragGesture(minimumDistance: 0)
+                .onChanged { value in
+                    let dx = value.location.x - 75.0
+                    let dy = value.location.y - 75.0
+                    let dist = hypot(dx, dy)
+                    let dpadMask: UInt32 = (1 << 4) | (1 << 5) | (1 << 6) | (1 << 7)
+                    if isPickingSpam {
+                        if dist > 14.0 {
+                            let bit: Int = abs(dx) > abs(dy) ? (dx > 0 ? 4 : 5) : (dy > 0 ? 7 : 6)
+                            haptic.impactOccurred()
+                            spamMask ^= (1 << bit)
+                            EmulatorBridge.shared.setSpamKeys(spamMask)
+                            isPickingSpam = false
+                        }
+                        return
+                    }
+                    var next = keysBitmask & ~dpadMask
+                    if dist > 14.0 {
+                        let bit: Int = abs(dx) > abs(dy) ? (dx > 0 ? 4 : 5) : (dy > 0 ? 7 : 6)
+                        if (keysBitmask & (1 << bit)) == 0 {
+                            haptic.impactOccurred()
+                        }
+                        next |= (1 << bit)
+                    }
+                    keysBitmask = next
+                }
+                .onEnded { _ in
+                    let dpadMask: UInt32 = (1 << 4) | (1 << 5) | (1 << 6) | (1 << 7)
+                    keysBitmask &= ~dpadMask
+                }
+        )
+    }
+
+    @ViewBuilder
+    private func dpadArrow(icon: String, pressed: Bool, bit: Int) -> some View {
+        let isSpamming = (spamMask & (1 << bit)) != 0
+        Image(systemName: icon)
+            .font(.title2)
+            .foregroundColor(pressed ? .white : .white.opacity(0.5))
+            .frame(width: 48, height: 48)
+            .background(pressed ? Color.white.opacity(0.25) : Color.clear)
+            .clipShape(Circle())
+            .overlay(Circle().stroke(isSpamming ? Color.cyan : Color.clear, lineWidth: 2))
     }
 
     private var abView: some View {
