@@ -40,8 +40,8 @@ def test_modern_dexnav_icon_rail_and_tabs(qapp, tmp_path):
     win.show()
     qapp.processEvents()
 
-    # 3 icon-only rail buttons
-    assert len(win.nav_buttons) == 3
+    # 4 icon-only rail buttons (Pokédex, Map, Save Editor, Wiki)
+    assert len(win.nav_buttons) == 4
     assert all(b.text() == "" for b in win.nav_buttons)
 
     # Pokédex tab: Legendary & Mega toggles work
@@ -83,5 +83,11 @@ def test_modern_dexnav_icon_rail_and_tabs(qapp, tmp_path):
     qapp.processEvents()
     assert win.save_editor_view.b_shiny.isVisible()
     assert win.save_editor_view.b_radiant.isVisible()
+
+    # Wiki tab: loads exported Discord guides
+    win.switch_tab(3)
+    qapp.processEvents()
+    assert win.stack.currentIndex() == 3
+    assert len(win.wiki_view.articles) > 0
 
     win.close()

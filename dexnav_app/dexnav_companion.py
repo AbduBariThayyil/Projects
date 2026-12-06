@@ -67,6 +67,14 @@ def _draw_vector_icon(kind: str, active: bool = False) -> QIcon:
                 p.setBrush(QColor(color_hex))
                 p.drawEllipse(QRectF(x_knob - 2, y - 2, 4, 4))
                 p.setBrush(Qt.NoBrush)
+        elif kind == "wiki":
+            # Open book / Wiki icon
+            p.drawRoundedRect(QRectF(4, 5, 16, 14), 2, 2)
+            p.drawLine(QPointF(12, 5), QPointF(12, 19))
+            p.drawLine(QPointF(6.5, 9), QPointF(10, 9))
+            p.drawLine(QPointF(6.5, 12.5), QPointF(10, 12.5))
+            p.drawLine(QPointF(14, 9), QPointF(17.5, 9))
+            p.drawLine(QPointF(14, 12.5), QPointF(17.5, 12.5))
 
         p.end()
         icon.addPixmap(pm, QIcon.Normal, QIcon.On if state_active else QIcon.Off)
@@ -99,6 +107,7 @@ class DexNavCompanionApp(QMainWindow):
         self.snapshot = SaveSnapshot()
         self._map_view = None
         self._save_editor_view = None
+        self._wiki_view = None
 
         self.setWindowTitle("DexNav")
         icon_path = "/home/vibecoder/Projects/dexnav_app/assets/dexnav_icon.png"
@@ -142,9 +151,10 @@ class DexNavCompanionApp(QMainWindow):
 
         self.nav_buttons = []
         nav_specs = [
-            ("pokedex", "Pokédex (NatDex · Legendaries · Megas · Shiny & Radiant)"),
+            ("pokedex", "Pokédex (NatDex · Legendaries · Megas)"),
             ("map", "Map (Hoenn Overworld & Interiors)"),
-            ("save", "Save Editor (Party · PC Boxes · Bag · Trainer & Flags)"),
+            ("save", "Save Editor (Party · PC Boxes · Bag · Trainer)"),
+            ("wiki", "Quetzal Wiki (Mechanics · Modes · Cheats · Legendaries · Trainers)"),
         ]
         for idx, (kind, tip) in enumerate(nav_specs):
             btn = QPushButton()
@@ -189,10 +199,15 @@ class DexNavCompanionApp(QMainWindow):
             "Loading Save Editor...",
             "Reading party, PC boxes, bag pockets & trainer data",
         )
+        self._wiki_placeholder = self._make_loading_placeholder(
+            "Loading Quetzal Wiki...",
+            "Indexing mechanics, game modes, cheats, trainers & legendaries",
+        )
 
         self.stack.addWidget(self.pokedex_view)
         self.stack.addWidget(self._map_placeholder)
         self.stack.addWidget(self._save_placeholder)
+        self.stack.addWidget(self._wiki_placeholder)
         root.addWidget(self.stack, 1)
 
     def _make_loading_placeholder(self, title: str, subtitle: str) -> QWidget:
@@ -252,6 +267,19 @@ class DexNavCompanionApp(QMainWindow):
                 self.stack.setCurrentIndex(2)
         return self._save_editor_view
 
+    @property
+    def wiki_view(self):
+        if self._wiki_view is None:
+            from .dexnav_app.wiki_view import WikiView
+            self._wiki_view = WikiView()
+            was_current = self.stack.currentIndex() == 3
+            self.stack.removeWidget(self._wiki_placeholder)
+            self._wiki_placeholder.deleteLater()
+            self.stack.insertWidget(3, self._wiki_view)
+            if was_current:
+                self.stack.setCurrentIndex(3)
+        return self._wiki_view
+
     def switch_tab(self, index: int) -> None:
         self.stack.setCurrentIndex(index)
         for idx, btn in enumerate(self.nav_buttons):
@@ -262,6 +290,9 @@ class DexNavCompanionApp(QMainWindow):
         elif index == 2 and self._save_editor_view is None:
             QApplication.setOverrideCursor(Qt.WaitCursor)
             QTimer.singleShot(20, lambda: self._finish_lazy_tab(2))
+        elif index == 3 and self._wiki_view is None:
+            QApplication.setOverrideCursor(Qt.WaitCursor)
+            QTimer.singleShot(20, lambda: self._finish_lazy_tab(3))
 
     def closeEvent(self, event) -> None:
         if hasattr(self, "_prewarm_thread") and self._prewarm_thread.isRunning():
@@ -274,6 +305,8 @@ class DexNavCompanionApp(QMainWindow):
                 _ = self.map_view
             elif index == 2 and self._save_editor_view is None:
                 _ = self.save_editor_view
+            elif index == 3 and self._wiki_view is None:
+                _ = self.wiki_view
             if self.stack.currentIndex() == index:
                 self.stack.setCurrentIndex(index)
         finally:
