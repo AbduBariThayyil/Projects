@@ -6,8 +6,8 @@ import os
 import sys
 from typing import Any, Dict, List, Optional
 
-from PySide6.QtCore import Qt, QRectF, QSize
-from PySide6.QtGui import QBrush, QColor, QFont, QIcon, QPainter, QPen, QPixmap
+from PySide6.QtCore import Qt, QModelIndex, QRectF, QSize
+from PySide6.QtGui import QBrush, QColor, QFont, QFontMetrics, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -31,6 +31,9 @@ from PySide6.QtWidgets import (
     QSpinBox,
     QSplitter,
     QStackedWidget,
+    QStyle,
+    QStyledItemDelegate,
+    QStyleOptionViewItem,
     QTabWidget,
     QVBoxLayout,
     QWidget,
@@ -57,6 +60,9 @@ QMainWindow, QWidget {
   color: #e6edf7;
   font-family: "Inter", "Segoe UI", sans-serif;
   font-size: 13px;
+}
+QLabel, QCheckBox {
+  background: transparent;
 }
 QTabWidget::pane {
   border: 1px solid #26314d;
@@ -192,6 +198,91 @@ def clear_layout(layout) -> None:
             w.deleteLater()
         elif item.layout() is not None:
             clear_layout(item.layout())
+
+
+class PokedexCardDelegate(QStyledItemDelegate):
+    """DexNav-grade custom QPainter card delegate for Pokédex rows."""
+
+    def __init__(self, pix: PixmapBank, parent=None) -> None:
+        super().__init__(parent)
+        self.pix = pix
+
+    def sizeHint(self, _option: QStyleOptionViewItem, _index: QModelIndex) -> QSize:
+        return QSize(420, 74)
+
+    def paint(self, painter: QPainter, option: QStyleOptionViewItem, index: QModelIndex) -> None:
+        data = index.data(Qt.UserRole + 1)
+        if not data:
+            super().paint(painter, option, index)
+            return
+
+        painter.save()
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        r = option.rect.adjusted(4, 3, -4, -3)
+        selected = bool(option.state & QStyle.State_Selected)
+
+        bg = QColor("#f6b272") if selected else QColor("#131b2e")
+        border = QColor("#ffd8a8") if selected else QColor("#253352")
+        painter.setBrush(QBrush(bg))
+        painter.setPen(QPen(border, 1.5 if selected else 1.0))
+        painter.drawRoundedRect(r, 10, 10)
+
+        # Sprite
+        pm = self.pix.pokemon(data["sprite_id"], 52)
+        if not pm.isNull():
+            sx = r.left() + 10
+            sy = r.top() + (r.height() - pm.height()) // 2
+            painter.drawPixmap(sx, sy, pm)
+
+        # Title: #0001 Name
+        title_col = QColor("#111827") if selected else QColor("#f1f5f9")
+        painter.setPen(title_col)
+        title_font = QFont("Inter", 11, QFont.Bold)
+        painter.setFont(title_font)
+        tx = r.left() + 72
+        painter.drawText(tx, r.top() + 26, f"#{data['nat']:04d}  {data['name']}")
+
+        # Type pills
+        pill_x = tx
+        pill_y = r.top() + 36
+        pill_font = QFont("Inter", 8, QFont.Bold)
+        painter.setFont(pill_font)
+        fm = QFontMetrics(pill_font)
+        types = [data["type1"]]
+        if data["type2"] and data["type2"] != data["type1"]:
+            types.append(data["type2"])
+        for tp in types:
+            t_col = QColor(TYPE_COLORS.get(tp, "#475569"))
+            tw = fm.horizontalAdvance(tp.upper()) + 16
+            tr_rect = QRectF(pill_x, pill_y, tw, 20)
+            painter.setBrush(QBrush(t_col))
+            painter.setPen(Qt.NoPen)
+            painter.drawRoundedRect(tr_rect, 5, 5)
+            painter.setPen(QColor("#ffffff"))
+            painter.drawText(tr_rect, Qt.AlignCenter, tp.upper())
+            pill_x += tw + 6
+
+        # Right-side status badge pill (IN PARTY / IN BOX / CAUGHT / SEEN / MISSING)
+        st_text, st_hex = data["status"], data["status_color"]
+        sw = max(76, fm.horizontalAdvance(st_text) + 20)
+        st_rect = QRectF(r.right() - sw - 12, r.top() + 12, sw, 22)
+        painter.setBrush(QBrush(QColor(st_hex)))
+        painter.setPen(Qt.NoPen)
+        painter.drawRoundedRect(st_rect, 6, 6)
+        painter.setPen(QColor("#ffffff"))
+        painter.drawText(st_rect, Qt.AlignCenter, st_text)
+
+        # Location hint under status pill
+        loc_hint = data.get("loc_hint", "")
+        if loc_hint:
+            loc_font = QFont("Inter", 8)
+            painter.setFont(loc_font)
+            painter.setPen(QColor("#1f2937") if selected else QColor("#94a3b8"))
+            loc_rect = QRectF(pill_x + 8, pill_y, r.right() - pill_x - 20, 20)
+            elided = QFontMetrics(loc_font).elidedText(loc_hint, Qt.ElideRight, int(loc_rect.width()))
+            painter.drawText(loc_rect, Qt.AlignRight | Qt.AlignVCenter, elided)
+
+        painter.restore()
 
 
 class MapGraphicsView(QGraphicsView):
@@ -387,13 +478,9 @@ class QuetzalAtlasWindow(QMainWindow):
 
         split = QSplitter(Qt.Horizontal)
         self.dex_list = QListWidget()
-        self.dex_list.setViewMode(QListWidget.IconMode)
-        self.dex_list.setResizeMode(QListWidget.Adjust)
-        self.dex_list.setMovement(QListWidget.Static)
-        self.dex_list.setWrapping(True)
-        self.dex_list.setSpacing(6)
-        self.dex_list.setIconSize(QSize(56, 56))
-        self.dex_list.setGridSize(QSize(134, 108))
+        self.dex_list.setItemDelegate(PokedexCardDelegate(self.pix, self.dex_list))
+        self.dex_list.setUniformItemSizes(True)
+        self.dex_list.setSpacing(2)
         self.dex_list.currentItemChanged.connect(self._on_dex_selected)
         split.addWidget(self.dex_list)
 
@@ -404,7 +491,7 @@ class QuetzalAtlasWindow(QMainWindow):
         self.dex_detail_lay.setAlignment(Qt.AlignTop)
         self.dex_detail.setWidget(self.dex_detail_inner)
         split.addWidget(self.dex_detail)
-        split.setSizes([760, 620])
+        split.setSizes([580, 780])
 
         lay.addWidget(split, 1)
         return w
@@ -435,16 +522,18 @@ class QuetzalAtlasWindow(QMainWindow):
                 loc_blob = " ".join(e["locations"]).lower()
                 if q not in e["name"].lower() and q != str(e["nat"]) and q not in loc_blob:
                     continue
-            it = QListWidgetItem(f"#{e['nat']:03d} {e['name']}\n[{status}]")
+            it = QListWidgetItem()
             it.setData(Qt.UserRole, e["nat"])
-            it.setTextAlignment(Qt.AlignCenter)
-            if status in ("IN PARTY", "IN BOX", "CAUGHT"):
-                it.setForeground(QBrush(QColor("#e2e8f0")))
-            else:
-                it.setForeground(QBrush(QColor("#64748b")))
-            pm = self.pix.pokemon(e["sprite_id"], 54)
-            if not pm.isNull():
-                it.setIcon(QIcon(pm))
+            it.setData(Qt.UserRole + 1, {
+                "nat": e["nat"],
+                "name": e["name"],
+                "type1": e["type1"],
+                "type2": e["type2"],
+                "sprite_id": e["sprite_id"],
+                "status": status,
+                "status_color": st_col,
+                "loc_hint": e["locations"][0] if e["locations"] else "Evolution / Gift / Event",
+            })
             self.dex_list.addItem(it)
         if self.dex_list.count() > 0:
             self.dex_list.setCurrentRow(0)
