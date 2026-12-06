@@ -55,6 +55,12 @@ int main() {
         gba_emulator_step_frame(emu);
     }
 
+    printf("[TEST] Testing rewind ring buffer...\n");
+    for (int i = 0; i < 15; i++) {
+        gba_emulator_step_frame(emu);
+    }
+    assert(gba_emulator_rewind_step(emu) && "Rewind step must succeed after capturing snapshots");
+
     printf("[TEST] Testing savestates slots 1-9...\n");
     for (int slot = 1; slot <= 9; slot++) {
         bool saved = gba_emulator_save_state(emu, slot);

@@ -53,6 +53,15 @@ struct GBAEmulator {
     GBATurboCoordinator turbo;
     char title[16];
     uint32_t crc32;
+
+    /* In-Memory Rewind Ring Buffer */
+    struct {
+        uint8_t* data;
+        size_t size;
+    } rewind_ring[120];
+    int rewind_head;
+    int rewind_count;
+    uint32_t rewind_frame_tick;
 };
 
 static bool handle_incoming_packet(GBAEmulator* emu, const GBALinkHeader* hdr, bool* got_sio_reply, GBAPacketSIOMulti* out_sio_reply) {
@@ -351,11 +360,77 @@ void gba_emulator_destroy(GBAEmulator* emu) {
         emu->core->unloadROM(emu->core);
         emu->core->deinit(emu->core);
     }
+    for (int i = 0; i < 120; i++) {
+        free(emu->rewind_ring[i].data);
+        emu->rewind_ring[i].data = NULL;
+    }
     free(emu);
+}
+
+static void rewind_capture_snapshot(GBAEmulator* emu) {
+    if (!emu || !emu->core) return;
+    struct VFile* vf = VFileMemChunk(NULL, 0);
+    if (!vf) return;
+    if (mCoreSaveStateNamed(emu->core, vf, 0)) {
+        size_t sz = vf->size(vf);
+        if (sz > 0) {
+            uint8_t* buf = (uint8_t*)malloc(sz);
+            if (buf) {
+                vf->seek(vf, 0, SEEK_SET);
+                if (vf->read(vf, buf, sz) == (ssize_t)sz) {
+                    int idx = emu->rewind_head;
+                    free(emu->rewind_ring[idx].data);
+                    emu->rewind_ring[idx].data = buf;
+                    emu->rewind_ring[idx].size = sz;
+                    emu->rewind_head = (idx + 1) % 120;
+                    if (emu->rewind_count < 120) emu->rewind_count++;
+                } else {
+                    free(buf);
+                }
+            }
+        }
+    }
+    vf->close(vf);
+}
+
+bool gba_emulator_rewind_step(GBAEmulator* emu) {
+    if (!emu || !emu->core || emu->rewind_count <= 0) return false;
+
+    emu->rewind_head = (emu->rewind_head - 1 + 120) % 120;
+    emu->rewind_count--;
+    int idx = emu->rewind_head;
+
+    uint8_t* data = emu->rewind_ring[idx].data;
+    size_t sz = emu->rewind_ring[idx].size;
+    if (!data || sz == 0) return false;
+
+    struct VFile* vf = VFileMemChunk(data, sz);
+    bool ok = false;
+    if (vf) {
+        ok = mCoreLoadStateNamed(emu->core, vf, 0);
+        vf->close(vf);
+    }
+    free(data);
+    emu->rewind_ring[idx].data = NULL;
+    emu->rewind_ring[idx].size = 0;
+
+    if (ok) {
+        gba_audio_clear();
+        emu->audio_buf_count = 0;
+        /* Render one frame so video_buffer updates immediately */
+        emu->core->runFrame(emu->core);
+    }
+    return ok;
 }
 
 void gba_emulator_step_frame(GBAEmulator* emu) {
     if (!emu || !emu->core) return;
+
+    if (emu->socket_fd < 0) {
+        if ((emu->rewind_frame_tick++ % 10) == 0) {
+            rewind_capture_snapshot(emu);
+        }
+    }
 
     gba_emulator_process_network(emu);
     emu->core->runFrame(emu->core);

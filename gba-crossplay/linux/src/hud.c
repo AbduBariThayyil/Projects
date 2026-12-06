@@ -208,6 +208,13 @@ void gba_hud_draw(SDL_Renderer* renderer, int window_w, int window_h, const GBAH
         /* Bottom Hints (Left) */
         draw_string(renderer, "[1-9] Save  [F1-F9] Load  [Tab] Speed Toggle  [PgUp/PgDn] Speed +/-  [ESC] Menu",
                     14, window_h - 22, 1, (SDL_Color){ 166, 173, 200, 220 });
+    } else if (state->is_rewinding) {
+        SDL_Rect badge = { window_w - 116, 12, 104, 26 };
+        SDL_SetRenderDrawColor(renderer, 203, 166, 247, 225); /* Mauve for Rewind */
+        SDL_RenderFillRect(renderer, &badge);
+        SDL_SetRenderDrawColor(renderer, 249, 226, 175, 255);
+        SDL_RenderDrawRect(renderer, &badge);
+        draw_string(renderer, "<< REW", window_w - 108, 17, 2, (SDL_Color){ 17, 17, 27, 255 });
     } else if (state->is_turbo) {
         /* Clean corner speed badge when full HUD is hidden */
         char sbuf[16];

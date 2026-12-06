@@ -291,6 +291,8 @@ int main(int argc, char** argv) {
     uint32_t keys = 0;
     bool turbo_hold = false;
     bool turbo_toggle = false;
+    bool rewind_hold = false;
+    uint32_t rewind_tick = 0;
     bool spam_a_active = false;
     bool spam_b_active = false;
 
@@ -609,6 +611,13 @@ int main(int argc, char** argv) {
                                 gba_turbo_set_local(turbo, turbo_hold || turbo_toggle);
                             }
                         }
+                    } else if (k == SDLK_BACKQUOTE) {
+                        if (hud.net_mode == GBA_NET_CONNECTED) {
+                            if (down) gba_hud_show_toast(&hud, "[REWIND: SINGLE PLAYER ONLY]", (SDL_Color){ 243, 139, 168, 255 }, 1600);
+                            rewind_hold = false;
+                        } else {
+                            rewind_hold = down;
+                        }
                     } else if (k == config.key_turbo_toggle && down) {
                         if (is_client_locked(&hud)) {
                             gba_hud_show_toast(&hud, "[SPEED: HOST ONLY IN LINK MODE]", (SDL_Color){ 243, 139, 168, 255 }, 1800);
@@ -742,7 +751,18 @@ int main(int argc, char** argv) {
         }
 
         gba_emulator_set_keys(emu, active_keys);
-        gba_emulator_step_frame(emu);
+        hud.is_rewinding = rewind_hold;
+        if (rewind_hold) {
+            if ((rewind_tick++ % 2) == 0) {
+                if (!gba_emulator_rewind_step(emu)) {
+                    gba_hud_show_toast(&hud, "[REWIND BUFFER EMPTY]", (SDL_Color){ 203, 166, 247, 255 }, 1000);
+                    rewind_hold = false;
+                    hud.is_rewinding = false;
+                }
+            }
+        } else {
+            gba_emulator_step_frame(emu);
+        }
 
         hud.is_turbo = gba_turbo_is_active(turbo);
         if (turbo) hud.turbo_multiplier = turbo->multiplier;

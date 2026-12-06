@@ -45,6 +45,7 @@ uint32_t gba_emulator_get_crc32(const GBAEmulator* emu);
 bool gba_emulator_save_state(GBAEmulator* emu, int slot);
 bool gba_emulator_load_state(GBAEmulator* emu, int slot);
 bool gba_emulator_has_state(GBAEmulator* emu, int slot);
+bool gba_emulator_rewind_step(GBAEmulator* emu);
 
 /* Dynamic Network attach / detach */
 void gba_emulator_set_network(GBAEmulator* emu, int socket_fd, uint8_t player_id);
