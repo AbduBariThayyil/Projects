@@ -1,6 +1,6 @@
 CC ?= gcc
 CFLAGS ?= -Wall -Wextra -O2 -I../core -I../linux/include -I/usr/include/SDL2
-LDFLAGS ?= -lmgba -lSDL2
+LDFLAGS ?= -lmgba -lz -lSDL2
 
 all: test_protocol test_turbo test_features
 	./test_protocol

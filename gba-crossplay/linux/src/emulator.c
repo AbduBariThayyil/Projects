@@ -17,6 +17,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <zlib.h>
 #include <poll.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -54,11 +55,14 @@ struct GBAEmulator {
     char title[16];
     uint32_t crc32;
 
-    /* In-Memory Rewind Ring Buffer */
+    /* In-Memory Rewind Ring Buffer (zlib-compressed: 720 slots x 10 frames = 2 minutes) */
+    #define REWIND_MAX_SLOTS 720
+    #define REWIND_INTERVAL_FRAMES 10
     struct {
         uint8_t* data;
-        size_t size;
-    } rewind_ring[120];
+        size_t comp_size;
+        size_t raw_size;
+    } rewind_ring[REWIND_MAX_SLOTS];
     int rewind_head;
     int rewind_count;
     uint32_t rewind_frame_tick;
@@ -360,7 +364,7 @@ void gba_emulator_destroy(GBAEmulator* emu) {
         emu->core->unloadROM(emu->core);
         emu->core->deinit(emu->core);
     }
-    for (int i = 0; i < 120; i++) {
+    for (int i = 0; i < REWIND_MAX_SLOTS; i++) {
         free(emu->rewind_ring[i].data);
         emu->rewind_ring[i].data = NULL;
     }
@@ -374,19 +378,26 @@ static void rewind_capture_snapshot(GBAEmulator* emu) {
     if (mCoreSaveStateNamed(emu->core, vf, 0)) {
         size_t sz = vf->size(vf);
         if (sz > 0) {
-            uint8_t* buf = (uint8_t*)malloc(sz);
-            if (buf) {
+            uint8_t* raw = (uint8_t*)malloc(sz);
+            if (raw) {
                 vf->seek(vf, 0, SEEK_SET);
-                if (vf->read(vf, buf, sz) == (ssize_t)sz) {
-                    int idx = emu->rewind_head;
-                    free(emu->rewind_ring[idx].data);
-                    emu->rewind_ring[idx].data = buf;
-                    emu->rewind_ring[idx].size = sz;
-                    emu->rewind_head = (idx + 1) % 120;
-                    if (emu->rewind_count < 120) emu->rewind_count++;
-                } else {
-                    free(buf);
+                if (vf->read(vf, raw, sz) == (ssize_t)sz) {
+                    uLongf comp_bound = compressBound((uLong)sz);
+                    uint8_t* comp = (uint8_t*)malloc(comp_bound);
+                    if (comp && compress2(comp, &comp_bound, raw, (uLong)sz, Z_BEST_SPEED) == Z_OK) {
+                        uint8_t* shrunk = (uint8_t*)realloc(comp, comp_bound);
+                        int idx = emu->rewind_head;
+                        free(emu->rewind_ring[idx].data);
+                        emu->rewind_ring[idx].data = shrunk ? shrunk : comp;
+                        emu->rewind_ring[idx].comp_size = (size_t)comp_bound;
+                        emu->rewind_ring[idx].raw_size = sz;
+                        emu->rewind_head = (idx + 1) % REWIND_MAX_SLOTS;
+                        if (emu->rewind_count < REWIND_MAX_SLOTS) emu->rewind_count++;
+                    } else {
+                        free(comp);
+                    }
                 }
+                free(raw);
             }
         }
     }
@@ -396,23 +407,34 @@ static void rewind_capture_snapshot(GBAEmulator* emu) {
 bool gba_emulator_rewind_step(GBAEmulator* emu) {
     if (!emu || !emu->core || emu->rewind_count <= 0) return false;
 
-    emu->rewind_head = (emu->rewind_head - 1 + 120) % 120;
+    emu->rewind_head = (emu->rewind_head - 1 + REWIND_MAX_SLOTS) % REWIND_MAX_SLOTS;
     emu->rewind_count--;
     int idx = emu->rewind_head;
 
-    uint8_t* data = emu->rewind_ring[idx].data;
-    size_t sz = emu->rewind_ring[idx].size;
-    if (!data || sz == 0) return false;
-
-    struct VFile* vf = VFileMemChunk(data, sz);
-    bool ok = false;
-    if (vf) {
-        ok = mCoreLoadStateNamed(emu->core, vf, 0);
-        vf->close(vf);
-    }
-    free(data);
+    uint8_t* comp = emu->rewind_ring[idx].data;
+    size_t comp_sz = emu->rewind_ring[idx].comp_size;
+    size_t raw_sz = emu->rewind_ring[idx].raw_size;
     emu->rewind_ring[idx].data = NULL;
-    emu->rewind_ring[idx].size = 0;
+    emu->rewind_ring[idx].comp_size = 0;
+    emu->rewind_ring[idx].raw_size = 0;
+
+    if (!comp || comp_sz == 0 || raw_sz == 0) {
+        free(comp);
+        return false;
+    }
+
+    uint8_t* raw = (uint8_t*)malloc(raw_sz);
+    bool ok = false;
+    uLongf dest_len = (uLongf)raw_sz;
+    if (raw && uncompress(raw, &dest_len, comp, (uLong)comp_sz) == Z_OK) {
+        struct VFile* vf = VFileMemChunk(raw, (size_t)dest_len);
+        if (vf) {
+            ok = mCoreLoadStateNamed(emu->core, vf, 0);
+            vf->close(vf);
+        }
+    }
+    free(raw);
+    free(comp);
 
     if (ok) {
         gba_audio_clear();
@@ -427,7 +449,7 @@ void gba_emulator_step_frame(GBAEmulator* emu) {
     if (!emu || !emu->core) return;
 
     if (emu->socket_fd < 0) {
-        if ((emu->rewind_frame_tick++ % 10) == 0) {
+        if ((emu->rewind_frame_tick++ % REWIND_INTERVAL_FRAMES) == 0) {
             rewind_capture_snapshot(emu);
         }
     }
