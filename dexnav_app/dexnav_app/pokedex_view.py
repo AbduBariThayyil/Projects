@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 from ..dexnav_save_reader import SaveSnapshot
 from ..dexnav_delegates import DexNavEntryDelegate
 from ..dexnav_theme import DB_PATH, TYPE_COLORS, get_sprite_pixmap, style_type_pill, get_form_label
+from .sticky_card import StickyCardWindow, _extract_legendary_party
 
 GEN_RANGES: List[Tuple[str, Optional[Tuple[int, int]]]] = [
     ("All Generations", None),
@@ -116,6 +117,9 @@ class PokedexTrackerView(QWidget):
         super().__init__(parent)
         self.db_path = db_path
         self.snapshot = SaveSnapshot()
+        self._sticky_cards: Dict[str, StickyCardWindow] = {}
+        self._current_leg: Optional[Dict[str, Any]] = None
+        self._current_mega: Optional[Dict[str, Any]] = None
 
         self.all_nat_entries: List[Dict[str, Any]] = []
         self.by_species_id: Dict[int, Dict[str, Any]] = {}
@@ -138,6 +142,11 @@ class PokedexTrackerView(QWidget):
         self._load_catalog()
         self._build_ui()
         self.apply_filters()
+        for card in list(self._sticky_cards.values()):
+            if card.kind == "legendary" and card.nat_dex is not None:
+                card.update_status(card.nat_dex in snapshot.nat_caught)
+            elif card.kind == "mega" and card.flag_id is not None:
+                card.update_status(card.flag_id in snapshot.set_flags)
 
     def _load_catalog(self) -> None:
         conn = sqlite3.connect(self.db_path, timeout=10.0)
@@ -458,8 +467,12 @@ class PokedexTrackerView(QWidget):
         self.leg_map_btn = QPushButton("Show on Map ↗")
         self.leg_map_btn.setStyleSheet("padding: 4px 10px; font-size: 11px;")
         self.leg_map_btn.clicked.connect(self._on_open_legendary_map)
+        self.leg_pin_btn = QPushButton("Pin Card 📌")
+        self.leg_pin_btn.setStyleSheet("padding: 4px 10px; font-size: 11px;")
+        self.leg_pin_btn.clicked.connect(self._pin_legendary_card)
         leg_hdr.addWidget(self.leg_title_lbl)
         leg_hdr.addStretch()
+        leg_hdr.addWidget(self.leg_pin_btn)
         leg_hdr.addWidget(self.leg_map_btn)
         leg_lay.addLayout(leg_hdr)
         self.leg_loc_lbl = QLabel("")
@@ -490,9 +503,13 @@ class PokedexTrackerView(QWidget):
         self.mega_map_btn = QPushButton("View Trial on Map ↗")
         self.mega_map_btn.setStyleSheet("padding: 4px 10px; font-size: 11px;")
         self.mega_map_btn.clicked.connect(self._on_open_mega_map)
+        self.mega_pin_btn = QPushButton("Pin Card 📌")
+        self.mega_pin_btn.setStyleSheet("padding: 4px 10px; font-size: 11px;")
+        self.mega_pin_btn.clicked.connect(self._pin_mega_card)
         meg_hdr.addWidget(self.mega_title_lbl)
         meg_hdr.addWidget(self.mega_status_pill)
         meg_hdr.addStretch()
+        meg_hdr.addWidget(self.mega_pin_btn)
         meg_hdr.addWidget(self.mega_map_btn)
         meg_lay.addLayout(meg_hdr)
         self.mega_recipe_lbl = QLabel("")
@@ -721,18 +738,33 @@ class PokedexTrackerView(QWidget):
                 held_locs=snapshot.held_locations
             )
         self.apply_filters()
+        for card in list(self._sticky_cards.values()):
+            if card.kind == "legendary" and card.nat_dex is not None:
+                card.update_status(card.nat_dex in snapshot.nat_caught)
+            elif card.kind == "mega" and card.flag_id is not None:
+                card.update_status(card.flag_id in snapshot.set_flags)
 
     def set_category_mode(self, mode: str) -> None:
         self.cat_mode = mode
         for key, btn in self.cat_buttons.items():
             btn.setChecked(key == mode)
         self.apply_filters()
+        for card in list(self._sticky_cards.values()):
+            if card.kind == "legendary" and card.nat_dex is not None:
+                card.update_status(card.nat_dex in snapshot.nat_caught)
+            elif card.kind == "mega" and card.flag_id is not None:
+                card.update_status(card.flag_id in snapshot.set_flags)
 
     def set_status_mode(self, mode: str) -> None:
         self.status_mode = mode
         for key, btn in self.status_buttons.items():
             btn.setChecked(key == mode)
         self.apply_filters()
+        for card in list(self._sticky_cards.values()):
+            if card.kind == "legendary" and card.nat_dex is not None:
+                card.update_status(card.nat_dex in snapshot.nat_caught)
+            elif card.kind == "mega" and card.flag_id is not None:
+                card.update_status(card.flag_id in snapshot.set_flags)
 
     def set_filter_mode(self, mode: str) -> None:
         self.filter_mode = mode
@@ -742,6 +774,11 @@ class PokedexTrackerView(QWidget):
             self.set_status_mode(mode)
         else:
             self.apply_filters()
+        for card in list(self._sticky_cards.values()):
+            if card.kind == "legendary" and card.nat_dex is not None:
+                card.update_status(card.nat_dex in snapshot.nat_caught)
+            elif card.kind == "mega" and card.flag_id is not None:
+                card.update_status(card.flag_id in snapshot.set_flags)
 
     def apply_filters(self) -> None:
         query = self.search_input.text().strip().lower()
@@ -975,6 +1012,7 @@ class PokedexTrackerView(QWidget):
 
         # Legendary Info Card
         leg = self.legendary_by_nat.get(nat)
+        self._current_leg = leg
         if leg:
             self._current_leg_loc = leg["location"]
             lv_txt = str(leg["level"]).strip()
@@ -996,6 +1034,7 @@ class PokedexTrackerView(QWidget):
         if not mega:
             megas_for_base = self.mega_base_to_megas.get(species_id, [])
             mega = megas_for_base[0] if megas_for_base else None
+        self._current_mega = mega
         if mega:
             self._current_mega_coords = (mega["map_group"], mega["map_num"])
             unlocked = mega["flag_id"] in self.snapshot.set_flags
@@ -1022,6 +1061,75 @@ class PokedexTrackerView(QWidget):
         loc = getattr(self, "_current_leg_loc", "")
         if loc:
             self.open_on_map.emit(loc)
+
+    def _pin_legendary_card(self) -> None:
+        leg = self._current_leg
+        if not leg:
+            return
+        nat = self.current_nat
+        key = f"leg:{nat}"
+        existing = self._sticky_cards.get(key)
+        if existing is not None:
+            existing.show()
+            existing.raise_()
+            existing.activateWindow()
+            return
+        lv_txt = str(leg["level"]).strip()
+        if not lv_txt.lower().startswith("lv"):
+            lv_txt = f"Lv.{lv_txt}"
+        req_parts = [leg.get("requirements") or ""]
+        if leg.get("notes"):
+            req_parts.append(leg["notes"])
+        req_text = " · ".join(p for p in req_parts if p) or "—"
+        sp_id = leg.get("species_id") or self.current_species_id
+        card = StickyCardWindow(
+            card_key=key,
+            kind="legendary",
+            title=f"{leg['name']} · {lv_txt}",
+            species_id=sp_id,
+            location_text=leg["location"],
+            party_text=_extract_legendary_party(leg),
+            requirements_text=req_text,
+            is_completed=nat in self.snapshot.nat_caught,
+            nat_dex=nat,
+        )
+        loc = leg["location"]
+        card.open_map_requested.connect(lambda l=loc: self.open_on_map.emit(l))
+        card.destroyed.connect(lambda _o=None, k=key: self._sticky_cards.pop(k, None))
+        self._sticky_cards[key] = card
+        card.show()
+
+    def _pin_mega_card(self) -> None:
+        mega = self._current_mega
+        if not mega:
+            return
+        key = f"mega:{mega['species_id']}"
+        existing = self._sticky_cards.get(key)
+        if existing is not None:
+            existing.show()
+            existing.raise_()
+            existing.activateWindow()
+            return
+        types_txt = mega["type1"] if mega["type2"] == mega["type1"] else f"{mega['type1']} / {mega['type2']}"
+        party_txt = f"Lead: {mega['base_name']} (#{mega['base_species_id']}) + all 6 party share {types_txt}"
+        loc_txt = f"{mega['map_name']} (5% Lv.100 Trial) → Artisan Cave (24, 99)"
+        req_txt = f"Encounter & defeat/catch {mega['display_name']} in {mega['map_name']} to unlock permanently."
+        mg, mn = mega["map_group"], mega["map_num"]
+        card = StickyCardWindow(
+            card_key=key,
+            kind="mega",
+            title=mega["display_name"],
+            species_id=mega["species_id"],
+            location_text=loc_txt,
+            party_text=party_txt,
+            requirements_text=req_txt,
+            is_completed=mega["flag_id"] in self.snapshot.set_flags,
+            flag_id=mega["flag_id"],
+        )
+        card.open_map_requested.connect(lambda g=mg, n=mn: self.open_map_coords.emit(g, n))
+        card.destroyed.connect(lambda _o=None, k=key: self._sticky_cards.pop(k, None))
+        self._sticky_cards[key] = card
+        card.show()
 
     def _on_open_mega_map(self) -> None:
         coords = getattr(self, "_current_mega_coords", None)

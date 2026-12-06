@@ -32,9 +32,7 @@ if not __package__:
         sys.path.insert(0, _parent)
     __package__ = "dexnav_app"
 
-from .dexnav_app.map_view import MapTrainersBossesView
 from .dexnav_app.pokedex_view import PokedexTrackerView
-from .dexnav_app.save_editor_view import SaveEditorView
 from .dexnav_save_sync import SaveSnapshot, SaveSyncController
 from .dexnav_theme import APP_STYLESHEET, DB_PATH, DEFAULT_SAV_PATH
 
@@ -87,6 +85,8 @@ class DexNavCompanionApp(QMainWindow):
         self.save_path = save_path
         self.db_path = db_path
         self.snapshot = SaveSnapshot()
+        self._map_view = None
+        self._save_editor_view = None
 
         self.setWindowTitle("DexNav")
         icon_path = "/home/vibecoder/Projects/dexnav_app/assets/dexnav_icon.png"
@@ -167,18 +167,42 @@ class DexNavCompanionApp(QMainWindow):
         self.pokedex_view.open_on_map.connect(self._open_location_on_map)
         self.pokedex_view.open_map_coords.connect(self._open_map_coords)
 
-        self.map_view = MapTrainersBossesView(db_path=self.db_path)
-        self.map_view.open_in_pokedex.connect(self._open_species_in_pokedex)
-
-        self.save_editor_view = SaveEditorView(save_path=self.save_path, db_path=self.db_path)
-        self.save_editor_view.save_written.connect(lambda: self.sync_controller.refresh_now(force=True))
+        self._map_placeholder = QWidget()
+        self._save_placeholder = QWidget()
 
         self.stack.addWidget(self.pokedex_view)
-        self.stack.addWidget(self.map_view)
-        self.stack.addWidget(self.save_editor_view)
+        self.stack.addWidget(self._map_placeholder)
+        self.stack.addWidget(self._save_placeholder)
         root.addWidget(self.stack, 1)
 
+    @property
+    def map_view(self):
+        if self._map_view is None:
+            from .dexnav_app.map_view import MapTrainersBossesView
+            self._map_view = MapTrainersBossesView(db_path=self.db_path)
+            self._map_view.open_in_pokedex.connect(self._open_species_in_pokedex)
+            self._map_view.set_snapshot(self.snapshot)
+            self.stack.removeWidget(self._map_placeholder)
+            self._map_placeholder.deleteLater()
+            self.stack.insertWidget(1, self._map_view)
+        return self._map_view
+
+    @property
+    def save_editor_view(self):
+        if self._save_editor_view is None:
+            from .dexnav_app.save_editor_view import SaveEditorView
+            self._save_editor_view = SaveEditorView(save_path=self.save_path, db_path=self.db_path)
+            self._save_editor_view.save_written.connect(lambda: self.sync_controller.refresh_now(force=True))
+            self.stack.removeWidget(self._save_placeholder)
+            self._save_placeholder.deleteLater()
+            self.stack.insertWidget(2, self._save_editor_view)
+        return self._save_editor_view
+
     def switch_tab(self, index: int) -> None:
+        if index == 1:
+            _ = self.map_view
+        elif index == 2:
+            _ = self.save_editor_view
         self.stack.setCurrentIndex(index)
         for idx, btn in enumerate(self.nav_buttons):
             btn.setChecked(idx == index)
@@ -199,7 +223,8 @@ class DexNavCompanionApp(QMainWindow):
         self.snapshot = snap
         self._refresh_rail_telemetry()
         self.pokedex_view.set_snapshot(snap)
-        self.map_view.set_snapshot(snap)
+        if self._map_view is not None:
+            self._map_view.set_snapshot(snap)
 
     def _refresh_rail_telemetry(self) -> None:
         s = self.snapshot
@@ -244,7 +269,8 @@ class DexNavCompanionApp(QMainWindow):
         conn.close()
         self._refresh_rail_telemetry()
         self.pokedex_view.set_snapshot(self.snapshot)
-        self.map_view.set_snapshot(self.snapshot)
+        if self._map_view is not None:
+            self._map_view.set_snapshot(self.snapshot)
 
 
 def main() -> int:

@@ -54,6 +54,17 @@ def test_modern_dexnav_icon_rail_and_tabs(qapp, tmp_path):
     qapp.processEvents()
     assert len(win.pokedex_view.filtered_entries) > 0
 
+    # Sticky floating card for Zapdos (Legendary) & Mega
+    win.pokedex_view.set_filter_mode("legendaries")
+    win.pokedex_view.jump_to_species(145)  # Zapdos
+    qapp.processEvents()
+    win.pokedex_view._pin_legendary_card()
+    qapp.processEvents()
+    assert "leg:145" in win.pokedex_view._sticky_cards
+    z_card = win.pokedex_view._sticky_cards["leg:145"]
+    assert z_card.isVisible()
+    z_card.close()
+
     # Map tab: drawers hidden by default, pins off by default
     win.switch_tab(1)
     qapp.processEvents()
