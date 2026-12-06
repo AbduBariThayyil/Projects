@@ -58,6 +58,18 @@ _REQUIRED_SPECIES_NATS = {
 
 _CHECK_MOVES = ("Wish", "Surf", "Dive", "Flash", "Rock Smash", "Dig", "Waterfall", "Strength")
 
+# Exact NatDex IDs accepted by ROM function IsSpeciesLegendaryOrMythical (0x081bab98)
+_LEGENDARY_MYTHICAL_NATS = frozenset(
+    list(range(144, 147)) + [150, 151]
+    + list(range(243, 246)) + list(range(249, 252))
+    + list(range(377, 387))
+    + list(range(480, 495))
+    + list(range(638, 650))
+    + list(range(716, 722)) + [772, 773]
+    + list(range(785, 810))
+    + list(range(888, 899))
+)
+
 
 def get_party_slots(snapshot: Any, by_species_id: Dict[int, Dict[str, Any]]) -> List[Dict[str, Any]]:
     """Return active party Pokémon sorted by slot 1..6 with species metadata."""
@@ -202,6 +214,12 @@ def evaluate_legendary_requirements(
     if "level 100" in req_low or "lv.100" in req_low:
         all_100 = len(party) > 0 and all(m["level"] >= 100 for m in party)
         checks.append(("Party Pokémon at Level 100", all_100))
+
+    # 5b. Party 5-6 Legendary/Mythical requirement (e.g. Type: Null special 0x0265)
+    if "legendary/mythical" in req_low:
+        leg_cnt = sum(1 for m in party if m["national_dex_num"] in _LEGENDARY_MYTHICAL_NATS)
+        ok = len(party) >= 5 and leg_cnt == len(party)
+        checks.append((f"5–6 Legendary/Mythical Pokémon, all party ({leg_cnt}/{max(5, len(party))})", ok))
 
     # 6. Slot 1 / Slot 6 species requirements
     for m_slot in re.finditer(r"([A-Za-z\-]+)\s+(?:in\s+)?Slot\s+(\d)", req, re.IGNORECASE):
