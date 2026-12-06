@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QSizePolicy,
     QSpinBox,
+    QTabBar,
     QTabWidget,
     QTableWidget,
     QTableWidgetItem,
@@ -406,21 +407,26 @@ class SaveEditorView(QWidget):
         al.addWidget(btn_add)
         lay.addWidget(add_card)
 
-        flt_lay = QHBoxLayout()
-        self.bag_pocket_filter = QComboBox()
-        self.bag_pocket_filter.addItem("All Pockets", 0)
-        for pid, pname in POCKET_NAMES.items():
-            self.bag_pocket_filter.addItem(pname, pid)
-        self.bag_pocket_filter.currentIndexChanged.connect(self._load_bag_table)
+        # Pocket Tabs (authentic Bag feel)
+        self.bag_pocket_tabs = QTabBar()
+        self.bag_pocket_tabs.setExpanding(False)
+        self.bag_pocket_tabs.addTab("All")
+        self.bag_pocket_tabs.setTabData(0, 0)
+        for pid in (1, 2, 3, 4, 5, 6, 7):
+            idx = self.bag_pocket_tabs.addTab(POCKET_NAMES.get(pid, f"Pocket {pid}"))
+            self.bag_pocket_tabs.setTabData(idx, pid)
+        self.bag_pocket_tabs.currentChanged.connect(lambda _i: self._load_bag_table())
+        lay.addWidget(self.bag_pocket_tabs)
+
         self.bag_search = QLineEdit()
-        self.bag_search.setPlaceholderText("Filter current bag items...")
+        self.bag_search.setPlaceholderText("Filter current pocket...")
         self.bag_search.textChanged.connect(self._load_bag_table)
-        flt_lay.addWidget(self.bag_pocket_filter)
-        flt_lay.addWidget(self.bag_search, 1)
-        lay.addLayout(flt_lay)
+        lay.addWidget(self.bag_search)
 
         self.bag_table = QTableWidget(0, 5)
-        self.bag_table.setMinimumHeight(260)
+        self.bag_table.setMinimumHeight(280)
+        self.bag_table.verticalHeader().setDefaultSectionSize(42)
+        self.bag_table.verticalHeader().setVisible(False)
         self.bag_table.setHorizontalHeaderLabels(["Pocket", "Item", "Qty", "Set", "Max"])
         hdr = self.bag_table.horizontalHeader()
         hdr.setSectionResizeMode(0, QHeaderView.ResizeToContents)
@@ -434,7 +440,8 @@ class SaveEditorView(QWidget):
 
     def _load_bag_table(self) -> None:
         items = self.editor.list_bag_items()
-        pf = self.bag_pocket_filter.currentData() or 0
+        cur_tab = self.bag_pocket_tabs.currentIndex()
+        pf = self.bag_pocket_tabs.tabData(cur_tab) if cur_tab >= 0 else 0
         q = self.bag_search.text().strip().lower()
         filtered = [
             it for it in items
@@ -448,13 +455,19 @@ class SaveEditorView(QWidget):
             spin = QSpinBox()
             spin.setRange(0, 9999)
             spin.setValue(it["qty"])
+            spin.setMinimumWidth(96)
+            spin.setMinimumHeight(30)
             self.bag_table.setCellWidget(row, 2, spin)
 
             btn_set = QPushButton("Set")
+            btn_set.setMinimumWidth(52)
+            btn_set.setMinimumHeight(30)
             btn_set.clicked.connect(lambda _=False, iid=it["item_id"], sp=spin: self._on_set_bag_qty(iid, sp.value()))
             self.bag_table.setCellWidget(row, 3, btn_set)
 
             btn_max = QPushButton("9999")
+            btn_max.setMinimumWidth(58)
+            btn_max.setMinimumHeight(30)
             btn_max.clicked.connect(lambda _=False, iid=it["item_id"]: self._on_set_bag_qty(iid, 9999))
             self.bag_table.setCellWidget(row, 4, btn_max)
 
@@ -512,7 +525,13 @@ class SaveEditorView(QWidget):
         fg = QGridLayout(form_card)
         fg.setContentsMargins(12, 10, 12, 10)
         fg.setSpacing(8)
+        self.box_sprite = QLabel()
+        self.box_sprite.setFixedSize(64, 64)
+        self.box_sprite.setAlignment(Qt.AlignCenter)
+        fg.addWidget(self.box_sprite, 0, 0, 2, 1)
+
         self.b_species = _make_searchable_combo(self._catalogs["pokemon"])
+        self.b_species.currentIndexChanged.connect(self._update_box_sprite)
         self.b_nick = QLineEdit()
         self.b_nick.setMaxLength(10)
         self.b_exp = QSpinBox()
@@ -525,27 +544,27 @@ class SaveEditorView(QWidget):
         self.b_shiny = QCheckBox("Shiny ★")
         self.b_radiant = QCheckBox("Radiant ✦")
 
-        fg.addWidget(QLabel("Species:"), 0, 0)
-        fg.addWidget(self.b_species, 0, 1)
-        fg.addWidget(QLabel("Nickname:"), 0, 2)
-        fg.addWidget(self.b_nick, 0, 3)
-        fg.addWidget(QLabel("EXP:"), 1, 0)
-        fg.addWidget(self.b_exp, 1, 1)
-        fg.addWidget(QLabel("Held Item:"), 1, 2)
-        fg.addWidget(self.b_item, 1, 3)
-        fg.addWidget(QLabel("Nature:"), 2, 0)
-        fg.addWidget(self.b_nature, 2, 1)
-        fg.addWidget(QLabel("Ability:"), 2, 2)
-        fg.addWidget(self.b_ability, 2, 3)
+        fg.addWidget(QLabel("Species:"), 0, 1)
+        fg.addWidget(self.b_species, 0, 2)
+        fg.addWidget(QLabel("Nickname:"), 0, 3)
+        fg.addWidget(self.b_nick, 0, 4)
+        fg.addWidget(QLabel("EXP:"), 1, 1)
+        fg.addWidget(self.b_exp, 1, 2)
+        fg.addWidget(QLabel("Held Item:"), 1, 3)
+        fg.addWidget(self.b_item, 1, 4)
+        fg.addWidget(QLabel("Nature:"), 2, 1)
+        fg.addWidget(self.b_nature, 2, 2)
+        fg.addWidget(QLabel("Ability:"), 2, 3)
+        fg.addWidget(self.b_ability, 2, 4)
 
         b_sr_row = QHBoxLayout()
         b_sr_row.addWidget(self.b_shiny)
         b_sr_row.addWidget(self.b_radiant)
-        fg.addLayout(b_sr_row, 3, 0, 1, 2)
+        fg.addLayout(b_sr_row, 2, 0)
 
         btn_b_6x31 = QPushButton("6×31 IVs")
         btn_b_6x31.clicked.connect(lambda: [s.setValue(31) for s in self.b_ivs])
-        fg.addWidget(btn_b_6x31, 3, 2, 1, 2)
+        fg.addWidget(btn_b_6x31, 3, 1, 1, 4)
         lay.addWidget(form_card)
 
         iv_card = QFrame()
@@ -621,12 +640,14 @@ class SaveEditorView(QWidget):
         coord = (self.box_num.value(), self.box_slot.value())
         m = self._box_cache.get(coord)
         if not m:
+            self.box_sprite.clear()
             self.b_nick.clear()
             self.b_exp.setValue(0)
             self.b_shiny.setChecked(False)
             self.b_radiant.setChecked(False)
             return
         _set_combo_by_data(self.b_species, m["species_id"])
+        self._update_box_sprite()
         self.b_nick.setText(m["nickname"])
         self.b_exp.setValue(m["exp"])
         _set_combo_by_data(self.b_item, m["item_id"])
@@ -640,6 +661,15 @@ class SaveEditorView(QWidget):
         moves = m["moves"] + [0] * (4 - len(m["moves"]))
         for j in range(4):
             _set_combo_by_data(self.b_moves[j], moves[j])
+
+    def _update_box_sprite(self) -> None:
+        sp = self.b_species.currentData() or 0
+        if sp:
+            pix = get_sprite_pixmap(sp, 0, 56)
+            if pix:
+                self.box_sprite.setPixmap(pix)
+                return
+        self.box_sprite.clear()
 
     def _on_apply_box(self) -> None:
         b, s = self.box_num.value(), self.box_slot.value()
@@ -717,6 +747,8 @@ class SaveEditorView(QWidget):
 
         self.statics_table = QTableWidget(0, 5)
         self.statics_table.setMinimumHeight(260)
+        self.statics_table.verticalHeader().setDefaultSectionSize(38)
+        self.statics_table.verticalHeader().setVisible(False)
         self.statics_table.setHorizontalHeaderLabels(["Pokémon", "Lv", "Map", "Status", "Action"])
         hdr = self.statics_table.horizontalHeader()
         hdr.setSectionResizeMode(0, QHeaderView.Stretch)

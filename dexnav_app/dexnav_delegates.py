@@ -160,18 +160,7 @@ class DexNavEntryDelegate(BaseEntryDelegate):
         # Status badges (right side)
         is_caught = nat in self._caught_nat
         is_seen = nat in self._seen_nat
-        is_radiant = nat in self._radiant_nat
         held = sp_id in self._held_locs
-
-        # Radiant badge (if radiant)
-        if is_radiant:
-            rad_text = "★ RADIANT"
-            rad_fm = QFontMetrics(QFont("Inter", 8, QFont.Bold))
-            rad_w = rad_fm.horizontalAdvance(f"  {rad_text}  ") + 8
-            rad_rect = QRect(card_rect.right() - rad_w - 8, card_rect.top() + 4, rad_w, 20)
-            self._draw_badge(painter, rad_rect, rad_text, QColor("#7c3aed"), QColor("#e9d5ff"),
-                             font_size=8, radius=5)
-            card_rect.setRight(rad_rect.left() - 4)
 
         # Status pill
         if is_caught:
@@ -182,10 +171,6 @@ class DexNavEntryDelegate(BaseEntryDelegate):
             status_text = "SEEN"
             status_bg = QColor("#1e3a8a")
             status_fg = QColor("#93c5fd")
-        elif is_radiant:
-            status_text = "RADIANT"
-            status_bg = QColor("#7c3aed")
-            status_fg = QColor("#e9d5ff")
         elif held:
             status_text = "IN BOX"
             status_bg = QColor("#1e3d32")
@@ -203,15 +188,6 @@ class DexNavEntryDelegate(BaseEntryDelegate):
         status_w = fm.horizontalAdvance(f"  {status_text}  ") + 8
         status_rect = QRect(card_rect.right() - status_w - 8, card_rect.top() + (card_rect.height() - 20) // 2, status_w, 20)
         self._draw_badge(painter, status_rect, status_text, status_bg, status_fg, font_size=8, radius=5)
-
-        # Shiny indicator (small star on sprite)
-        if sp_id in self._held_locs:
-            for loc in self._held_locs[sp_id]:
-                if "SHINY" in loc or "★" in loc:
-                    painter.setPen(QPen(QColor("#fbbf24")))
-                    painter.setFont(QFont("Inter", 10, QFont.Bold))
-                    painter.drawText(QRect(sprite_x + sprite_size - 14, sprite_y - 2, 14, 14), Qt.AlignCenter, "★")
-                    break
 
         painter.restore()
 

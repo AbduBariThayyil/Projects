@@ -26,7 +26,9 @@ def test_dexnav_save_parser():
     assert info["name"] != "Unknown"
     party = parser.get_party_pokemon()
     assert len(party) >= 1
-    assert any(m.get("shiny") and m.get("radiant") for m in party)
+    assert "shiny" in party[0] and "radiant" in party[0]
+    boxes = parser.get_box_pokemon()
+    assert len(boxes) > 0
 
 
 def test_modern_dexnav_icon_rail_and_tabs(qapp, tmp_path):

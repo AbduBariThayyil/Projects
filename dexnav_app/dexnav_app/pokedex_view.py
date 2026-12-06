@@ -4,9 +4,9 @@ import sqlite3
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from PySide6.QtCore import (
-    QAbstractListModel, QModelIndex, Qt, Signal
+    QAbstractListModel, QModelIndex, QSize, Qt, Signal
 )
-from PySide6.QtGui import QColor
+from PySide6.QtGui import QColor, QIcon
 from PySide6.QtWidgets import (
     QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
     QLineEdit, QListView, QProgressBar, QPushButton, QScrollArea,
@@ -129,6 +129,8 @@ class PokedexTrackerView(QWidget):
         self.mega_base_to_megas: Dict[int, List[Dict[str, Any]]] = {}
         self.filtered_entries: List[Dict[str, Any]] = []
 
+        self.cat_mode = "natdex"      # "natdex" | "legendaries" | "megas"
+        self.status_mode = "missing"  # "all" | "missing" | "caught"
         self.filter_mode = "missing"
         self.current_nat: int = 1
         self.current_species_id: int = 1
@@ -264,27 +266,42 @@ class PokedexTrackerView(QWidget):
         self.gen_combo.currentIndexChanged.connect(self.apply_filters)
         left_layout.addWidget(self.gen_combo)
 
-        btn_grid = QGridLayout()
-        btn_grid.setSpacing(6)
-        self.mode_buttons: Dict[str, QPushButton] = {}
-        for idx, (key, label) in enumerate([
-            ("missing", "Missing"),
-            ("caught", "Caught"),
+        # Category row: NatDex | Legendaries | Megas
+        cat_row = QHBoxLayout()
+        cat_row.setSpacing(6)
+        self.cat_buttons: Dict[str, QPushButton] = {}
+        for key, label in [
+            ("natdex", "NatDex"),
             ("legendaries", "Legendaries"),
-            ("megas", "Megas (99)"),
-            ("all", "All"),
-        ]):
+            ("megas", "Megas"),
+        ]:
             btn = QPushButton(label)
             btn.setCheckable(True)
-            btn.setChecked(key == self.filter_mode)
+            btn.setChecked(key == self.cat_mode)
             btn.setStyleSheet("padding: 5px 8px; font-size: 11px;")
-            btn.clicked.connect(lambda _c, k=key: self.set_filter_mode(k))
-            self.mode_buttons[key] = btn
-            if key == "all":
-                btn_grid.addWidget(btn, 2, 0, 1, 2)
-            else:
-                btn_grid.addWidget(btn, idx // 2, idx % 2)
-        left_layout.addLayout(btn_grid)
+            btn.clicked.connect(lambda _c, k=key: self.set_category_mode(k))
+            self.cat_buttons[key] = btn
+            cat_row.addWidget(btn)
+        left_layout.addLayout(cat_row)
+
+        # Status row: All | Missing | Caught (applies to whichever category is active)
+        status_row = QHBoxLayout()
+        status_row.setSpacing(6)
+        self.status_buttons: Dict[str, QPushButton] = {}
+        for key, label in [
+            ("all", "All"),
+            ("missing", "Missing"),
+            ("caught", "Caught"),
+        ]:
+            btn = QPushButton(label)
+            btn.setCheckable(True)
+            btn.setChecked(key == self.status_mode)
+            btn.setStyleSheet("padding: 5px 8px; font-size: 11px;")
+            btn.clicked.connect(lambda _c, k=key: self.set_status_mode(k))
+            self.status_buttons[key] = btn
+            status_row.addWidget(btn)
+        left_layout.addLayout(status_row)
+        self.mode_buttons = {**self.cat_buttons, **self.status_buttons}
 
         self.list_summary_lbl = QLabel("0 entries shown")
         self.list_summary_lbl.setStyleSheet("color: #94a3b8; font-size: 12px;")
@@ -697,38 +714,56 @@ class PokedexTrackerView(QWidget):
             )
         self.apply_filters()
 
-    def set_filter_mode(self, mode: str) -> None:
-        self.filter_mode = mode
-        for key, btn in self.mode_buttons.items():
+    def set_category_mode(self, mode: str) -> None:
+        self.cat_mode = mode
+        for key, btn in self.cat_buttons.items():
             btn.setChecked(key == mode)
         self.apply_filters()
+
+    def set_status_mode(self, mode: str) -> None:
+        self.status_mode = mode
+        for key, btn in self.status_buttons.items():
+            btn.setChecked(key == mode)
+        self.apply_filters()
+
+    def set_filter_mode(self, mode: str) -> None:
+        self.filter_mode = mode
+        if mode in self.cat_buttons:
+            self.set_category_mode(mode)
+        elif mode in self.status_buttons:
+            self.set_status_mode(mode)
+        else:
+            self.apply_filters()
 
     def apply_filters(self) -> None:
         query = self.search_input.text().strip().lower()
         gen_range = GEN_RANGES[self.gen_combo.currentIndex()][1]
         nat_caught = self.snapshot.nat_caught
-        radiant_nat = self.snapshot.radiant_species
 
-        missing_total = sum(1 for e in self.all_nat_entries if e["national_dex_num"] not in nat_caught)
-        caught_total = len(self.all_nat_entries) - missing_total
-        self.mode_buttons["missing"].setText(f"Missing ({missing_total})")
-        self.mode_buttons["caught"].setText(f"Caught ({caught_total})")
-        self.mode_buttons["legendaries"].setText(f"Legendaries ({len(self.legendary_nat_set)})")
-        self.mode_buttons["megas"].setText("Megas (99)")
-        self.mode_buttons["all"].setText(f"All ({len(self.all_nat_entries)})")
+        if self.cat_mode == "legendaries":
+            base_pool = [e for e in self.all_nat_entries if e["national_dex_num"] in self.legendary_nat_set]
+        elif self.cat_mode == "megas":
+            base_pool = [e for e in self.all_nat_entries if e["national_dex_num"] in self.mega_nat_set]
+        else:
+            base_pool = self.all_nat_entries
+
+        missing_total = sum(1 for e in base_pool if e["national_dex_num"] not in nat_caught)
+        caught_total = len(base_pool) - missing_total
+        self.cat_buttons["natdex"].setText(f"NatDex ({len(self.all_nat_entries)})")
+        self.cat_buttons["legendaries"].setText(f"Legendaries ({len(self.legendary_nat_set)})")
+        self.cat_buttons["megas"].setText("Megas (99)")
+        self.status_buttons["all"].setText(f"All ({len(base_pool)})")
+        self.status_buttons["missing"].setText(f"Missing ({missing_total})")
+        self.status_buttons["caught"].setText(f"Caught ({caught_total})")
 
         filtered: List[Dict[str, Any]] = []
-        for entry in self.all_nat_entries:
+        for entry in base_pool:
             nat = entry["national_dex_num"]
             is_c = nat in nat_caught
 
-            if self.filter_mode == "missing" and is_c:
+            if self.status_mode == "missing" and is_c:
                 continue
-            if self.filter_mode == "caught" and not is_c:
-                continue
-            if self.filter_mode == "legendaries" and nat not in self.legendary_nat_set:
-                continue
-            if self.filter_mode == "megas" and nat not in self.mega_nat_set:
+            if self.status_mode == "caught" and not is_c:
                 continue
 
             if gen_range is not None and not (gen_range[0] <= nat <= gen_range[1]):
@@ -833,12 +868,7 @@ class PokedexTrackerView(QWidget):
             )
             self.toggle_caught_btn.setText("Mark Caught")
 
-        # Radiant pill
-        if is_radiant:
-            self.radiant_pill.setText("★ RADIANT")
-            self.radiant_pill.setVisible(True)
-        else:
-            self.radiant_pill.setVisible(False)
+        self.radiant_pill.setVisible(False)
 
         # Storage location details for this species and sibling forms
         held_here = self.snapshot.held_locations.get(species_id, [])
@@ -898,7 +928,14 @@ class PokedexTrackerView(QWidget):
                 btn = QPushButton(f"{f_mon['form_label']}{in_box}")
                 btn.setCheckable(True)
                 btn.setChecked(fid == species_id)
-                btn.setStyleSheet("padding: 3px 9px; font-size: 11px;")
+                fpm = get_sprite_pixmap(fid, nat, size=20)
+                if fpm is not None:
+                    btn.setIcon(QIcon(fpm))
+                    btn.setIconSize(QSize(20, 20))
+                btn.setStyleSheet(
+                    "QPushButton { padding: 4px 10px; font-size: 11px; color: #D1D5DB; }"
+                    "QPushButton:checked { background-color: #F7B277; color: #0B0D12; border-color: #F7B277; font-weight: 700; }"
+                )
                 btn.clicked.connect(lambda _c, target=fid: self.select_species(target))
                 self.forms_layout.addWidget(btn)
             self.forms_layout.addStretch()
@@ -921,7 +958,10 @@ class PokedexTrackerView(QWidget):
         leg = self.legendary_by_nat.get(nat)
         if leg:
             self._current_leg_loc = leg["location"]
-            self.leg_title_lbl.setText(f"Legendary · {leg['name']} ({leg['generation']}, Lv.{leg['level']})")
+            lv_txt = str(leg["level"]).strip()
+            if not lv_txt.lower().startswith("lv"):
+                lv_txt = f"Lv.{lv_txt}"
+            self.leg_title_lbl.setText(f"Legendary · {leg['name']} ({leg['generation']}, {lv_txt})")
             self.leg_loc_lbl.setText(f"Location: {leg['location']}")
             self.leg_req_lbl.setText(f"Requirements: {leg['requirements']}")
             extra = "  ·  ".join(x for x in (leg.get("synergy"), leg.get("notes")) if x)
