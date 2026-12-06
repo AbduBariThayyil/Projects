@@ -112,7 +112,7 @@ class SaveEditorView(QWidget):
         self.subtabs.addTab(self._build_party_tab(), "Party Editor")
         self.subtabs.addTab(self._build_bag_tab(), "Bag && Items")
         self.subtabs.addTab(self._build_box_tab(), "PC Boxes")
-        self.subtabs.addTab(self._build_trainer_tab(), "Trainer && Flags")
+        self.subtabs.addTab(self._build_trainer_tab(), "Trainer")
         root.addWidget(self.subtabs, 1)
         root.addWidget(self.status_lbl)
 
@@ -696,7 +696,7 @@ class SaveEditorView(QWidget):
         self._commit_save(f"Cleared PC Box {b} Slot {s}")
 
     # ------------------------------------------------------------------
-    # Tab 4: Trainer & Flags
+    # Tab 4: Trainer
     # ------------------------------------------------------------------
     def _build_trainer_tab(self) -> QWidget:
         scroll = QScrollArea()
@@ -728,35 +728,7 @@ class SaveEditorView(QWidget):
         tg.addWidget(btn_max_money, 1, 2)
         tg.addWidget(btn_save_tr, 2, 0, 1, 3)
         lay.addWidget(tr_card)
-
-        cheat_card = QFrame()
-        cheat_card.setObjectName("PanelCard")
-        cheat_card.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
-        cl = QHBoxLayout(cheat_card)
-        cl.setContentsMargins(12, 10, 12, 10)
-        self.btn_unlock_megas = QPushButton("Unlock All 99 Permanent Megas")
-        self.btn_unlock_megas.clicked.connect(self._on_unlock_megas)
-        self.btn_complete_dex = QPushButton("Complete NatDex (Seen + Owned)")
-        self.btn_complete_dex.clicked.connect(self._on_complete_dex)
-        cl.addWidget(self.btn_unlock_megas)
-        cl.addWidget(self.btn_complete_dex)
-        lay.addWidget(cheat_card)
-
-        resp_lbl = QLabel("<b>Static & Legendary Encounters (Respawn / Flag Manager)</b>")
-        lay.addWidget(resp_lbl)
-
-        self.statics_table = QTableWidget(0, 5)
-        self.statics_table.setMinimumHeight(260)
-        self.statics_table.verticalHeader().setDefaultSectionSize(38)
-        self.statics_table.verticalHeader().setVisible(False)
-        self.statics_table.setHorizontalHeaderLabels(["Pokémon", "Lv", "Map", "Status", "Action"])
-        hdr = self.statics_table.horizontalHeader()
-        hdr.setSectionResizeMode(0, QHeaderView.Stretch)
-        hdr.setSectionResizeMode(1, QHeaderView.ResizeToContents)
-        hdr.setSectionResizeMode(2, QHeaderView.Stretch)
-        hdr.setSectionResizeMode(3, QHeaderView.ResizeToContents)
-        hdr.setSectionResizeMode(4, QHeaderView.ResizeToContents)
-        lay.addWidget(self.statics_table, 1)
+        lay.addStretch(1)
         scroll.setWidget(w)
         return scroll
 
@@ -764,42 +736,8 @@ class SaveEditorView(QWidget):
         st = self.editor.get_trainer_state()
         self.t_name.setText(st["name"])
         self.t_money.setValue(min(9999999, max(0, st["money"])))
-        self.btn_unlock_megas.setText(f"Unlock All 99 Permanent Megas ({st['megas_unlocked']}/99)")
-        self.btn_complete_dex.setText(f"Complete NatDex ({st['dex_owned']} owned / {st['dex_seen']} seen)")
-
-        statics = self.editor.get_respawnable_statics()
-        self.statics_table.setRowCount(len(statics))
-        for row, s in enumerate(statics):
-            self.statics_table.setItem(row, 0, QTableWidgetItem(s["species_name"]))
-            self.statics_table.setItem(row, 1, QTableWidgetItem(str(s["level"])))
-            self.statics_table.setItem(row, 2, QTableWidgetItem(s["map_name"]))
-            status_txt = "Hidden/Caught" if s["is_hidden"] else "Ready"
-            self.statics_table.setItem(row, 3, QTableWidgetItem(status_txt))
-            btn = QPushButton("Respawn" if s["is_hidden"] else "Hide")
-            btn.clicked.connect(
-                lambda _=False, fid=s["flag_id"], hidden=s["is_hidden"], nm=s["species_name"]: self._on_toggle_static(fid, not hidden, nm)
-            )
-            self.statics_table.setCellWidget(row, 4, btn)
 
     def _on_save_trainer(self) -> None:
         self.editor.set_trainer_name(self.t_name.text())
         self.editor.set_money(self.t_money.value())
         self._commit_save("Updated Trainer Name & Money")
-
-    def _on_unlock_megas(self) -> None:
-        self.editor.unlock_all_megas()
-        self._commit_save("Unlocked all 99 Permanent Megas")
-
-    def _on_complete_dex(self) -> None:
-        reply = QMessageBox.question(
-            self,
-            "Complete National Pokédex",
-            "Mark all National Pokédex species (1–1025) as Seen and Owned?",
-        )
-        if reply == QMessageBox.Yes:
-            self.editor.complete_natdex()
-            self._commit_save("Completed NatDex (1–1025)")
-
-    def _on_toggle_static(self, flag_id: int, hide: bool, name: str) -> None:
-        self.editor.set_flag(flag_id, hide)
-        self._commit_save(f"{'Hid' if hide else 'Respawned'} {name} (flag 0x{flag_id:X})")

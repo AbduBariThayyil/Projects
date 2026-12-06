@@ -980,7 +980,7 @@ class PokedexTrackerView(QWidget):
         if mega:
             self._current_mega_coords = (mega["map_group"], mega["map_num"])
             unlocked = mega["flag_id"] in self.snapshot.set_flags
-            self.mega_title_lbl.setText(f"Permanent Mega · {mega['display_name']} (Flag 0x{mega['flag_id']:X})")
+            self.mega_title_lbl.setText(f"Permanent Mega · {mega['display_name']}")
             self.mega_status_pill.setText("UNLOCKED" if unlocked else "LOCKED")
             self.mega_status_pill.setStyleSheet(
                 "background-color: #064E3B; color: #34D399; border-radius: 4px; padding: 2px 8px; font-size: 11px; font-weight: 700;"
