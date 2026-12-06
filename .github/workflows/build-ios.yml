@@ -17,10 +17,11 @@ jobs:
           cmake -S /tmp/mgba-src -B /tmp/mgba-build \
             -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
             -DCMAKE_SYSTEM_NAME=iOS \
+            -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_OSX_SYSROOT="$IOS_SDK" \
             -DCMAKE_OSX_ARCHITECTURES=arm64 \
             -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
-            -DCMAKE_C_FLAGS="-miphoneos-version-min=15.0" \
+            -DCMAKE_C_FLAGS="-O3 -DNDEBUG -miphoneos-version-min=15.0" \
             -DBUILD_SHARED=OFF \
             -DBUILD_STATIC=ON \
             -DBUILD_QT=OFF \
