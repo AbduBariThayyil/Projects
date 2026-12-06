@@ -166,8 +166,6 @@ struct ContentView: View {
             refreshROMFiles()
             if let firstROM = romFiles.first {
                 loadROM(url: firstROM)
-            } else {
-                isShowingLibrary = true
             }
         }
     }
@@ -242,7 +240,20 @@ struct ContentView: View {
 
             Spacer()
 
-            if bridgeObserver.isTurbo {
+            if EmulatorBridge.shared.isRewinding {
+                HStack(spacing: 6) {
+                    Text("<< REW")
+                        .font(.caption2.bold())
+                        .foregroundColor(.black)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background(Color.purple)
+                        .cornerRadius(6)
+                    ProgressView(value: Double(EmulatorBridge.shared.rewindFillProgress))
+                        .tint(.purple)
+                        .frame(width: 60)
+                }
+            } else if bridgeObserver.isTurbo {
                 Text(speedLabel(bridgeObserver.turboMultiplier))
                     .font(.caption2.bold())
                     .foregroundColor(.black)
@@ -509,7 +520,6 @@ struct ContentView: View {
     private func setSpeed(_ mult: UInt8, active: Bool) {
         EmulatorBridge.shared.setTurboMultiplier(mult)
         EmulatorBridge.shared.setTurboActive(active)
-        showToast("Speed: \(active ? speedLabel(mult) : "1x")")
     }
 
     private func speedLabel(_ mult: UInt8) -> String {

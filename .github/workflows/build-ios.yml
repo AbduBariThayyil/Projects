@@ -1,11 +1,6 @@
 name: Build iOS IPA
 
 on:
-  push:
-    branches: [ master ]
-    paths:
-      - 'gba-crossplay/**'
-      - '.github/workflows/build-ios.yml'
   workflow_dispatch:
 
 jobs:

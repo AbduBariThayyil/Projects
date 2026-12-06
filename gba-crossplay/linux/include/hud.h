@@ -17,14 +17,11 @@ typedef enum {
 
 typedef enum {
     MENU_RESUME = 0,
-    MENU_SAVE_STATE,
-    MENU_LOAD_STATE,
     MENU_MULTIPLAYER,
     MENU_TURBO_SPEED,
     MENU_REWIND_LEN,
     MENU_REWIND_STEP,
     MENU_SAVE_INTERVAL,
-    MENU_TOGGLE_HUD,
     MENU_QUIT,
     MENU_COUNT
 } GBAMenuItem;
@@ -38,6 +35,7 @@ typedef struct {
     uint32_t ping_ms;
     bool is_turbo;
     bool is_rewinding;
+    float rewind_fill;
     bool turbo_is_toggle;
     uint8_t turbo_multiplier;
     float current_fps;

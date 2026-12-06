@@ -25,6 +25,8 @@ typedef NS_ENUM(NSInteger, GBALinkMode) {
 @property (nonatomic, readonly) GBALinkMode linkMode;
 @property (nonatomic, readonly) BOOL isHostOrSinglePlayer;
 @property (nonatomic, readonly) BOOL isTurboActive;
+@property (nonatomic, readonly) BOOL isRewinding;
+@property (nonatomic, readonly) float rewindFillProgress;
 @property (nonatomic, readonly) uint8_t turboMultiplier;
 @property (nonatomic, readonly) NSString* gameTitle;
 @property (nonatomic, readonly) NSString* romPath;

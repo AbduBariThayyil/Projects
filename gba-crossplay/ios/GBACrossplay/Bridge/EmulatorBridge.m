@@ -651,6 +651,18 @@ static void* s_beacon_worker(void* arg) {
     return gba_turbo_is_active(&_turbo);
 }
 
+- (BOOL)isRewinding {
+    return _rewindActive;
+}
+
+- (float)rewindFillProgress {
+    if (_rewindMaxSlots <= 0) return 0.0f;
+    float r = (float)_rewindCount / (float)_rewindMaxSlots;
+    if (r < 0.0f) r = 0.0f;
+    if (r > 1.0f) r = 1.0f;
+    return r;
+}
+
 - (uint8_t)turboMultiplier {
     return _turbo.multiplier;
 }

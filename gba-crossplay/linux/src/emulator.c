@@ -486,6 +486,14 @@ bool gba_emulator_rewind_step(GBAEmulator* emu) {
     return ok;
 }
 
+float gba_emulator_get_rewind_fill(const GBAEmulator* emu) {
+    if (!emu || emu->rewind_max_slots <= 0) return 0.0f;
+    float r = (float)emu->rewind_count / (float)emu->rewind_max_slots;
+    if (r < 0.0f) r = 0.0f;
+    if (r > 1.0f) r = 1.0f;
+    return r;
+}
+
 void gba_emulator_step_frame(GBAEmulator* emu) {
     if (!emu || !emu->core) return;
 

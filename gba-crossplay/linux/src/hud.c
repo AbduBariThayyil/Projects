@@ -218,6 +218,23 @@ void gba_hud_draw(SDL_Renderer* renderer, int window_w, int window_h, const GBAH
         SDL_SetRenderDrawColor(renderer, 249, 226, 175, 255);
         SDL_RenderDrawRect(renderer, &badge);
         draw_string(renderer, "<< REW", window_w - 108, 17, 2, (SDL_Color){ 17, 17, 27, 255 });
+
+        /* Rewind Buffer Progress Bar */
+        int bar_w = 160;
+        int bar_h = 10;
+        int bar_x = window_w - bar_w - 12;
+        int bar_y = 44;
+        SDL_Rect bg = { bar_x, bar_y, bar_w, bar_h };
+        SDL_SetRenderDrawColor(renderer, 24, 24, 37, 220);
+        SDL_RenderFillRect(renderer, &bg);
+        int fill_w = (int)(state->rewind_fill * (float)(bar_w - 2));
+        if (fill_w > 0) {
+            SDL_Rect fg = { bar_x + 1, bar_y + 1, fill_w, bar_h - 2 };
+            SDL_SetRenderDrawColor(renderer, 203, 166, 247, 245);
+            SDL_RenderFillRect(renderer, &fg);
+        }
+        SDL_SetRenderDrawColor(renderer, 203, 166, 247, 255);
+        SDL_RenderDrawRect(renderer, &bg);
     } else if (state->is_turbo) {
         /* Clean corner speed badge when full HUD is hidden */
         char sbuf[16];
@@ -269,7 +286,7 @@ void gba_hud_draw(SDL_Renderer* renderer, int window_w, int window_h, const GBAH
 
         /* Centered Menu Card */
         int menu_w = 560;
-        int menu_h = 420;
+        int menu_h = 330;
         int menu_x = (window_w - menu_w) / 2;
         int menu_y = (window_h - menu_h) / 2;
 
@@ -291,17 +308,11 @@ void gba_hud_draw(SDL_Renderer* renderer, int window_w, int window_h, const GBAH
 
         /* Menu Items */
         const char* labels[MENU_COUNT];
-        char slot_save_buf[64];
-        char slot_load_buf[64];
         char mp_buf[64];
         char turbo_buf[64];
         char rew_len_buf[64];
         char rew_step_buf[64];
         char save_int_buf[64];
-        char hud_buf[64];
-
-        snprintf(slot_save_buf, sizeof(slot_save_buf), "Save State:   < Slot %d >  (Enter: Save)", state->selected_slot);
-        snprintf(slot_load_buf, sizeof(slot_load_buf), "Load State:   < Slot %d >  (Enter: Load)", state->selected_slot);
 
         if (state->net_mode == GBA_NET_SINGLE_PLAYER) {
             if (state->mp_action_mode == 0) {
@@ -329,17 +340,13 @@ void gba_hud_draw(SDL_Renderer* renderer, int window_w, int window_h, const GBAH
         } else {
             snprintf(save_int_buf, sizeof(save_int_buf), "Auto-Save:    < Every %ds >", state->save_interval_sec);
         }
-        snprintf(hud_buf, sizeof(hud_buf), "HUD Overlay:  < %s >", state->show_hud ? "ON" : "OFF");
 
         labels[MENU_RESUME] = "Resume Game";
-        labels[MENU_SAVE_STATE] = slot_save_buf;
-        labels[MENU_LOAD_STATE] = slot_load_buf;
         labels[MENU_MULTIPLAYER] = mp_buf;
         labels[MENU_TURBO_SPEED] = turbo_buf;
         labels[MENU_REWIND_LEN] = rew_len_buf;
         labels[MENU_REWIND_STEP] = rew_step_buf;
         labels[MENU_SAVE_INTERVAL] = save_int_buf;
-        labels[MENU_TOGGLE_HUD] = hud_buf;
         labels[MENU_QUIT] = "Quit Emulator";
 
         int start_y = menu_y + 60;
