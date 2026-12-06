@@ -206,13 +206,13 @@ struct ContentView: View {
 
             Menu {
                 if EmulatorBridge.shared.isHostOrSinglePlayer {
-                    Button("Save State (Slot 1)") {
+                    Button("Save slot 1") {
                         let ok = EmulatorBridge.shared.saveStateSlot(1)
-                        showToast(ok ? "Saved Slot 1" : "Save Failed")
+                        showToast(ok ? "Save slot 1" : "Save Failed")
                     }
-                    Button("Load State (Slot 1)") {
+                    Button("Load slot 1") {
                         let ok = EmulatorBridge.shared.loadStateSlot(1)
-                        showToast(ok ? "Loaded Slot 1" : "Slot 1 Empty")
+                        showToast(ok ? "Load slot 1" : "Slot 1 Empty")
                     }
                     Divider()
                     Button("0.25x (Slow)") { setSpeed(25, active: true) }

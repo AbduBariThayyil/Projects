@@ -583,36 +583,36 @@ int main(int argc, char** argv) {
                     bool down = (ev.type == SDL_KEYDOWN);
                     SDL_Keycode k = ev.key.keysym.sym;
 
-                    /* 1-9: Instant Save States (Host or Single Player only) */
-                    if (down && k >= SDLK_1 && k <= SDLK_9) {
+                    /* 1-9 & Q: Save State (Host or Single Player only) */
+                    if (down && ((k >= SDLK_1 && k <= SDLK_9) || k == config.key_quicksave)) {
                         if (is_client_locked(&hud)) {
                             gba_hud_show_toast(&hud, "[SAVE: HOST ONLY IN LINK MODE]", (SDL_Color){ 243, 139, 168, 255 }, 2000);
                         } else {
-                            int slot = k - SDLK_1 + 1;
+                            int slot = (k == config.key_quicksave) ? 1 : (k - SDLK_1 + 1);
                             bool ok = gba_emulator_save_state(emu, slot);
                             char msg[64];
                             if (ok) {
-                                snprintf(msg, sizeof(msg), "[SAVED STATE SLOT %d]", slot);
+                                snprintf(msg, sizeof(msg), "[Save slot %d]", slot);
                                 gba_hud_show_toast(&hud, msg, (SDL_Color){ 166, 227, 161, 255 }, 2000);
                             } else {
-                                snprintf(msg, sizeof(msg), "[SAVE FAILED SLOT %d]", slot);
+                                snprintf(msg, sizeof(msg), "[Save slot %d failed]", slot);
                                 gba_hud_show_toast(&hud, msg, (SDL_Color){ 243, 139, 168, 255 }, 2000);
                             }
                         }
                     }
-                    /* F1-F9: Instant Load States (Host or Single Player only) */
-                    else if (down && k >= SDLK_F1 && k <= SDLK_F9) {
+                    /* F1-F9 & E: Load State (Host or Single Player only) */
+                    else if (down && ((k >= SDLK_F1 && k <= SDLK_F9) || k == config.key_quickload)) {
                         if (is_client_locked(&hud)) {
                             gba_hud_show_toast(&hud, "[LOAD: HOST ONLY IN LINK MODE]", (SDL_Color){ 243, 139, 168, 255 }, 2000);
                         } else {
-                            int slot = k - SDLK_F1 + 1;
+                            int slot = (k == config.key_quickload) ? 1 : (k - SDLK_F1 + 1);
                             bool ok = gba_emulator_load_state(emu, slot);
                             char msg[64];
                             if (ok) {
-                                snprintf(msg, sizeof(msg), "[LOADED STATE SLOT %d]", slot);
+                                snprintf(msg, sizeof(msg), "[Load slot %d]", slot);
                                 gba_hud_show_toast(&hud, msg, (SDL_Color){ 148, 226, 213, 255 }, 2000);
                             } else {
-                                snprintf(msg, sizeof(msg), "[SLOT %d EMPTY]", slot);
+                                snprintf(msg, sizeof(msg), "[Slot %d empty]", slot);
                                 gba_hud_show_toast(&hud, msg, (SDL_Color){ 243, 139, 168, 255 }, 2000);
                             }
                         }
