@@ -42,6 +42,7 @@ struct IOSAVStream {
 };
 
 @interface EmulatorBridge () {
+@public
     struct mCore* _core;
     struct GBA* _gba;
     struct IOSSSIODriver _sioDriver;
@@ -65,7 +66,6 @@ struct IOSAVStream {
     BOOL _emuThreadActive;
 
     /* UDP Discovery Beacon (when hosting) */
-@public
     pthread_t _beaconThread;
     volatile bool _beaconRunning;
     uint16_t _hostPort;
