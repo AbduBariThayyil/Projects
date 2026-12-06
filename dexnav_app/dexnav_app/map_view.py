@@ -870,11 +870,11 @@ class MapTrainersBossesView(QWidget):
         chk_grid = QGridLayout()
         chk_grid.setSpacing(4)
         self.chk_special = QCheckBox("★ Special")
-        self.chk_special.setChecked(True)
+        self.chk_special.setChecked(False)
         self.chk_normal = QCheckBox("● Normal")
-        self.chk_normal.setChecked(True)
+        self.chk_normal.setChecked(False)
         self.chk_static = QCheckBox("◆ Statics")
-        self.chk_static.setChecked(True)
+        self.chk_static.setChecked(False)
         self.chk_mega_only = QCheckBox("✦ Megas")
         self.chk_mega_only.setChecked(False)
         self.chk_gym_only = QCheckBox("🏆 Gym/E4")
@@ -968,8 +968,24 @@ class MapTrainersBossesView(QWidget):
         )
         self.btn_where_am_i.clicked.connect(self.locate_player)
 
+        self.btn_toggle_dir = QPushButton("☰ Directory")
+        self.btn_toggle_dir.setCheckable(True)
+        self.btn_toggle_dir.setChecked(False)
+        self.btn_toggle_dir.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+        self.btn_toggle_dir.setStyleSheet("padding: 4px 8px; font-size: 11px;")
+        self.btn_toggle_dir.toggled.connect(lambda on: self.left_drawer.setVisible(on))
+
+        self.btn_toggle_pins = QPushButton("◈ Pins")
+        self.btn_toggle_pins.setCheckable(True)
+        self.btn_toggle_pins.setChecked(False)
+        self.btn_toggle_pins.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+        self.btn_toggle_pins.setStyleSheet("padding: 4px 8px; font-size: 11px;")
+        self.btn_toggle_pins.toggled.connect(self._on_toggle_all_pins)
+
+        nav_bar.addWidget(self.btn_toggle_dir)
         nav_bar.addWidget(self.btn_back)
         nav_bar.addWidget(self.btn_home_overworld)
+        nav_bar.addWidget(self.btn_toggle_pins)
         nav_bar.addWidget(self.breadcrumb_lbl, 1)
         nav_bar.addWidget(self.btn_where_am_i)
         c_lay.addLayout(nav_bar)
@@ -983,6 +999,8 @@ class MapTrainersBossesView(QWidget):
 
         # ---- Right Inspector Drawer ----
         right_panel = QFrame()
+        self.left_drawer = left_panel
+        self.right_drawer = right_panel
         right_panel.setObjectName("PanelCard")
         right_panel.setMinimumWidth(190)
         right_panel.setMaximumWidth(340)
@@ -992,6 +1010,15 @@ class MapTrainersBossesView(QWidget):
 
         right_box = QVBoxLayout(right_panel)
         right_box.setContentsMargins(0, 0, 0, 0)
+        close_row = QHBoxLayout()
+        close_row.setContentsMargins(8, 6, 8, 0)
+        close_row.addStretch()
+        btn_close_insp = QPushButton("×")
+        btn_close_insp.setFixedSize(22, 22)
+        btn_close_insp.setStyleSheet("padding: 0px; font-size: 14px;")
+        btn_close_insp.clicked.connect(right_panel.hide)
+        close_row.addWidget(btn_close_insp)
+        right_box.addLayout(close_row)
         right_box.addWidget(r_scroll)
 
         insp_inner = QWidget()
@@ -1057,6 +1084,8 @@ class MapTrainersBossesView(QWidget):
 
         r_scroll.setWidget(insp_inner)
         splitter.addWidget(right_panel)
+        self.left_drawer.hide()
+        self.right_drawer.hide()
         splitter.setStretchFactor(0, 1)
         splitter.setStretchFactor(1, 3)
         splitter.setStretchFactor(2, 1)
@@ -1405,6 +1434,13 @@ class MapTrainersBossesView(QWidget):
         self.current_mode = self.mode_combo.currentData()
         self._load_scene_for_mode(fit=True)
 
+    def _on_toggle_all_pins(self, on: bool) -> None:
+        for chk in (self.chk_special, self.chk_normal, self.chk_static):
+            chk.blockSignals(True)
+            chk.setChecked(on)
+            chk.blockSignals(False)
+        self._on_filter_toggled()
+
     def _on_filter_toggled(self) -> None:
         self._rebuild_directory()
         self._load_scene_for_mode(fit=False)
@@ -1501,6 +1537,7 @@ class MapTrainersBossesView(QWidget):
             self.canvas.center_on_world_tile(ox + it["width"] * 0.5, oy + it["height"] * 0.5, min_zoom=8.0)
 
     def _on_pin_clicked(self, pin: Dict[str, Any]) -> None:
+        self.right_drawer.show()
         if pin["pin_kind"] == "static":
             self._show_static_details(pin["data"])
         else:
@@ -1530,6 +1567,7 @@ class MapTrainersBossesView(QWidget):
         m = self.maps_by_id.get(map_id)
         if not m:
             return
+        self.right_drawer.show()
         self.selected_species_for_dex = None
         self.current_single_map = map_id
         self.insp_action_btn.hide()

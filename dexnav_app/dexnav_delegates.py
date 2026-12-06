@@ -39,23 +39,23 @@ class BaseEntryDelegate(QStyledItemDelegate):
         is_mouse_over = bool(option.state & QStyle.State_MouseOver)
 
         if is_selected:
-            bg_color = QColor("#f7b277")
-            border_color = QColor("#f7b277")
-            text_color = QColor("#0f131e")
-            sub_text_color = QColor("#3d3b5a")
-            loc_text_color = QColor("#5a5a7a")
+            bg_color = QColor("#F7B277")
+            border_color = QColor("#F7B277")
+            text_color = QColor("#0B0D12")
+            sub_text_color = QColor("#374151")
+            loc_text_color = QColor("#4B5563")
         elif is_mouse_over:
-            bg_color = QColor("#252b42")
-            border_color = QColor("#3d3b5a")
-            text_color = QColor("#f8fafc")
-            sub_text_color = QColor("#94a3b8")
-            loc_text_color = QColor("#64748b")
+            bg_color = QColor("#181C28")
+            border_color = QColor("#2D344A")
+            text_color = QColor("#F9FAFB")
+            sub_text_color = QColor("#9CA3AF")
+            loc_text_color = QColor("#6B7280")
         else:
-            bg_color = QColor("#1c2130")
-            border_color = QColor("#2d3248")
-            text_color = QColor("#f8fafc")
-            sub_text_color = QColor("#94a3b8")
-            loc_text_color = QColor("#64748b")
+            bg_color = QColor("#12151E")
+            border_color = QColor("#1F2433")
+            text_color = QColor("#F3F4F6")
+            sub_text_color = QColor("#9CA3AF")
+            loc_text_color = QColor("#6B7280")
 
         return bg_color, border_color, text_color, sub_text_color, loc_text_color, is_selected
 

@@ -1,14 +1,10 @@
 #!/usr/bin/env python3
 """
-DexNav — Complete Pokémon Quetzal Companion for 100% Game Completion
-Workspace modules:
-  1. Pokédex Completion Tracker (1,034 NatDex / 1,528 Forms) — shiny/radiant tracking
-  2. Legendaries & Mythicals Tracker — prerequisites, PC readiness, encounter radar
-  3. Permanent Megas & Primals Guide (99 ROM entries) — unlock recipes, Artisan Cave respawns
-  4. 1:1 World Map — real 16x16 tilesets, clickable warps, live trainer/static pins
-  5. Search & Checklist — unified search across all data, custom checklists
-  6. Breeding Center — IV/EV calculator, egg move chains, shiny hunting odds
-  7. Battle Sim — type effectiveness, damage calc, team builder
+DexNav — Modern Linear-Style Pokémon Quetzal Companion
+Left Vertical Icon Rail (zero header clutter, auto-syncing):
+  0. Pokédex (NatDex + Legendaries + Megas (99) + Shiny/Radiant + Tabbed Inspector)
+  1. Map (Decluttered 1:1 Hoenn & Interiors with collapsible drawers)
+  2. Save Editor (Party, PC Boxes, Bag, Trainer & Flags, Shiny + Radiant)
 """
 
 import os
@@ -16,11 +12,18 @@ import sqlite3
 import sys
 from typing import Optional
 
-from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QIcon
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt
+from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
-    QApplication, QFrame, QHBoxLayout, QLabel, QMainWindow,
-    QPushButton, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget,
+    QApplication,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QMainWindow,
+    QPushButton,
+    QStackedWidget,
+    QVBoxLayout,
+    QWidget,
 )
 
 if not __package__:
@@ -29,22 +32,50 @@ if not __package__:
         sys.path.insert(0, _parent)
     __package__ = "dexnav_app"
 
-from .dexnav_save_reader import DexNavSaveParser
+from .dexnav_app.map_view import MapTrainersBossesView
+from .dexnav_app.pokedex_view import PokedexTrackerView
+from .dexnav_app.save_editor_view import SaveEditorView
 from .dexnav_save_sync import SaveSnapshot, SaveSyncController
 from .dexnav_theme import APP_STYLESHEET, DB_PATH, DEFAULT_SAV_PATH
 
-# Import views
-from .dexnav_app.pokedex_view import PokedexTrackerView
-from .dexnav_app.legendaries_view import LegendariesTrackerView
-from .dexnav_app.megas_view import PermanentMegasView
-from .dexnav_app.map_view import MapTrainersBossesView
-from .dexnav_app.search_view import SearchChecklistView
-from .dexnav_app.breeding_view import BreedingCenterView
-from .dexnav_app.battle_view import BattleSimView
+
+def _draw_vector_icon(kind: str, active: bool = False) -> QIcon:
+    """Render crisp 22x22 vector icons for the Left Icon Rail."""
+    icon = QIcon()
+    for state_active, color_hex in ((False, "#9CA3AF"), (True, "#F7B277")):
+        pm = QPixmap(24, 24)
+        pm.fill(Qt.transparent)
+        p = QPainter(pm)
+        p.setRenderHint(QPainter.Antialiasing, True)
+        pen = QPen(QColor(color_hex), 1.8, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+        p.setPen(pen)
+
+        if kind == "pokedex":
+            # Pokeball / Dex icon
+            p.drawEllipse(QRectF(4, 4, 16, 16))
+            p.drawLine(QPointF(4, 12), QPointF(9.5, 12))
+            p.drawLine(QPointF(14.5, 12), QPointF(20, 12))
+            p.drawEllipse(QRectF(9.5, 9.5, 5, 5))
+        elif kind == "map":
+            # Map pin / compass icon
+            p.drawEllipse(QRectF(5, 4, 14, 14))
+            p.drawEllipse(QRectF(9.5, 8.5, 5, 5))
+            p.drawLine(QPointF(12, 18), QPointF(12, 21))
+        elif kind == "save":
+            # Sliders / Save Editor icon
+            for y, x_knob in ((7, 9), (12, 16), (17, 11)):
+                p.drawLine(QPointF(4, y), QPointF(20, y))
+                p.setBrush(QColor(color_hex))
+                p.drawEllipse(QRectF(x_knob - 2, y - 2, 4, 4))
+                p.setBrush(Qt.NoBrush)
+
+        p.end()
+        icon.addPixmap(pm, QIcon.Normal, QIcon.On if state_active else QIcon.Off)
+    return icon
 
 
 class DexNavCompanionApp(QMainWindow):
-    """Main window hosting all DexNav companion views."""
+    """Main DexNav window with Left Vertical Icon Rail and zero top clutter."""
 
     def __init__(
         self,
@@ -57,12 +88,12 @@ class DexNavCompanionApp(QMainWindow):
         self.db_path = db_path
         self.snapshot = SaveSnapshot()
 
-        self.setWindowTitle("DexNav — Quetzal 100% Completion")
+        self.setWindowTitle("DexNav")
         icon_path = "/home/vibecoder/Projects/dexnav_app/assets/dexnav_icon.png"
         if os.path.exists(icon_path):
             self.setWindowIcon(QIcon(icon_path))
-        self.resize(1440, 920)
-        self.setMinimumSize(720, 560)
+        self.resize(1380, 880)
+        self.setMinimumSize(680, 520)
 
         self._build_ui()
         self.sync_controller = SaveSyncController(save_path=save_path, db_path=db_path, parent=self)
@@ -72,104 +103,79 @@ class DexNavCompanionApp(QMainWindow):
     def _build_ui(self) -> None:
         central = QWidget()
         self.setCentralWidget(central)
-        root = QVBoxLayout(central)
+        root = QHBoxLayout(central)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
 
-        # ---- Top Bar ----
-        header = QFrame()
-        header.setObjectName("HeaderBar")
-        header.setFixedHeight(56)
-        h_layout = QHBoxLayout(header)
-        h_layout.setContentsMargins(12, 4, 12, 4)
-        h_layout.setSpacing(8)
+        # ---- Left Vertical Icon Rail ----
+        rail = QFrame()
+        rail.setObjectName("IconRail")
+        rail.setFixedWidth(60)
+        r_lay = QVBoxLayout(rail)
+        r_lay.setContentsMargins(8, 12, 8, 12)
+        r_lay.setSpacing(10)
 
-        brand = QLabel("DexNav")
-        brand.setStyleSheet("font-size: 16px; font-weight: 800; color: #f8fafc; letter-spacing: 0.5px;")
-        h_layout.addWidget(brand)
+        brand_lbl = QLabel("DN")
+        brand_lbl.setAlignment(Qt.AlignCenter)
+        brand_lbl.setFixedSize(42, 34)
+        brand_lbl.setToolTip("DexNav — Quetzal 100% Completion")
+        brand_lbl.setStyleSheet(
+            "font-size: 13px; font-weight: 800; color: #F7B277; "
+            "background-color: #151924; border: 1px solid #262C3E; border-radius: 9px;"
+        )
+        r_lay.addWidget(brand_lbl, 0, Qt.AlignHCenter)
+        r_lay.addSpacing(6)
 
-        # Navigation buttons
         self.nav_buttons = []
-        nav_labels = [
-            ("Pokédex", "Complete NatDex with shiny/radiant tracking"),
-            ("Legendaries", "Mythicals, UBs, Paradox — prerequisites & encounter radar"),
-            ("Megas (99)", "Permanent Megas/Primals — unlock recipes & Artisan Cave"),
-            ("1:1 Map", "Real 16×16 tilesets — clickable warps & live pins"),
-            ("Search ✓", "Unified search + custom checklists for 100% goals"),
-            ("Breeding", "IV/EV calc, egg moves, shiny hunting odds"),
-            ("Battle", "Type effectiveness, damage calc, team builder"),
+        nav_specs = [
+            ("pokedex", "Pokédex (NatDex · Legendaries · Megas · Shiny & Radiant)"),
+            ("map", "Map (Hoenn Overworld & Interiors)"),
+            ("save", "Save Editor (Party · PC Boxes · Bag · Trainer & Flags)"),
         ]
-        for idx, (text, tooltip) in enumerate(nav_labels):
-            btn = QPushButton(text)
+        for idx, (kind, tip) in enumerate(nav_specs):
+            btn = QPushButton()
+            btn.setObjectName("RailButton")
             btn.setCheckable(True)
             btn.setChecked(idx == 0)
-            btn.setFixedHeight(28)
-            btn.setToolTip(tooltip)
-            btn.setStyleSheet("padding: 2px 8px; font-size: 11px;")
+            btn.setFixedSize(42, 42)
+            btn.setIcon(_draw_vector_icon(kind))
+            btn.setIconSize(QSize(22, 22))
+            btn.setToolTip(tip)
             btn.clicked.connect(lambda _c, i=idx: self.switch_tab(i))
             self.nav_buttons.append(btn)
-            h_layout.addWidget(btn)
+            r_lay.addWidget(btn, 0, Qt.AlignHCenter)
 
-        h_layout.addStretch(1)
+        r_lay.addStretch(1)
 
-        # Telemetry
-        self.telemetry_lbl = QLabel("Loading save...")
-        self.telemetry_lbl.setStyleSheet("color: #cbd5e1; font-size: 11px; font-weight: 600;")
-        self.telemetry_lbl.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
-        h_layout.addWidget(self.telemetry_lbl, 1)
+        # Compact auto-sync progress badge at bottom of rail
+        self.rail_pct_lbl = QLabel("—%")
+        self.rail_pct_lbl.setAlignment(Qt.AlignCenter)
+        self.rail_pct_lbl.setFixedSize(44, 28)
+        self.rail_pct_lbl.setStyleSheet(
+            "font-size: 11px; font-weight: 700; color: #34D399; "
+            "background-color: #12151E; border: 1px solid #1F2433; border-radius: 7px;"
+        )
+        r_lay.addWidget(self.rail_pct_lbl, 0, Qt.AlignHCenter)
 
-        self.sync_btn = QPushButton("↻ Sync")
-        self.sync_btn.setFixedHeight(26)
-        self.sync_btn.setStyleSheet("padding: 2px 8px; font-size: 11px;")
-        self.sync_btn.clicked.connect(lambda: self.sync_controller.refresh_now(force=True))
-        h_layout.addWidget(self.sync_btn)
+        root.addWidget(rail)
 
-        root.addWidget(header)
-
-        # ---- Page Stack ----
+        # ---- Main Workspace Stack ----
         self.stack = QStackedWidget()
 
-        # Tab 0: Pokédex
         self.pokedex_view = PokedexTrackerView(db_path=self.db_path)
         self.pokedex_view.manual_catch_changed.connect(self._on_manual_catch)
+        self.pokedex_view.open_on_map.connect(self._open_location_on_map)
+        self.pokedex_view.open_map_coords.connect(self._open_map_coords)
 
-        # Tab 1: Legendaries
-        self.legendaries_view = LegendariesTrackerView(db_path=self.db_path)
-        self.legendaries_view.manual_catch_changed.connect(self._on_manual_catch)
-        self.legendaries_view.open_in_pokedex.connect(self._open_species_in_pokedex)
-        self.legendaries_view.open_on_map.connect(self._open_location_on_map)
-
-        # Tab 2: Megas
-        self.megas_view = PermanentMegasView(db_path=self.db_path)
-        self.megas_view.open_species_in_pokedex.connect(self._open_species_in_pokedex)
-        self.megas_view.navigate_to_map.connect(self._open_map_coords)
-
-        # Tab 3: 1:1 Map
         self.map_view = MapTrainersBossesView(db_path=self.db_path)
         self.map_view.open_in_pokedex.connect(self._open_species_in_pokedex)
 
-        # Tab 4: Search & Checklist
-        self.search_view = SearchChecklistView(db_path=self.db_path)
-        self.search_view.open_in_pokedex.connect(self._open_species_in_pokedex)
-        self.search_view.open_on_map.connect(self._open_location_on_map)
+        self.save_editor_view = SaveEditorView(save_path=self.save_path, db_path=self.db_path)
+        self.save_editor_view.save_written.connect(lambda: self.sync_controller.refresh_now(force=True))
 
-        # Tab 5: Breeding Center
-        self.breeding_view = BreedingCenterView(db_path=self.db_path)
-
-        # Tab 6: Battle Sim
-        self.battle_view = BattleSimView(db_path=self.db_path)
-
-        for view in (
-            self.pokedex_view,
-            self.legendaries_view,
-            self.megas_view,
-            self.map_view,
-            self.search_view,
-            self.breeding_view,
-            self.battle_view,
-        ):
-            self.stack.addWidget(view)
-
+        self.stack.addWidget(self.pokedex_view)
+        self.stack.addWidget(self.map_view)
+        self.stack.addWidget(self.save_editor_view)
         root.addWidget(self.stack, 1)
 
     def switch_tab(self, index: int) -> None:
@@ -182,34 +188,30 @@ class DexNavCompanionApp(QMainWindow):
         self.pokedex_view.jump_to_species(species_id)
 
     def _open_location_on_map(self, query_name: str) -> None:
-        self.switch_tab(3)
+        self.switch_tab(1)
         self.map_view.focus_location(query_name)
 
     def _open_map_coords(self, mg: int, mn: int) -> None:
-        self.switch_tab(3)
+        self.switch_tab(1)
         self.map_view.focus_location("", mg, mn)
 
     def _on_snapshot_updated(self, snap: SaveSnapshot) -> None:
         self.snapshot = snap
-        self._refresh_header_telemetry()
+        self._refresh_rail_telemetry()
         self.pokedex_view.set_snapshot(snap)
-        self.legendaries_view.set_snapshot(snap)
-        self.megas_view.update_save_snapshot(snap)
         self.map_view.set_snapshot(snap)
-        self.search_view.set_snapshot(snap)
 
-    def _refresh_header_telemetry(self) -> None:
+    def _refresh_rail_telemetry(self) -> None:
         s = self.snapshot
         total_nat = len(self.pokedex_view.all_nat_entries) or 1034
-        total_sp = len(self.pokedex_view.by_species_id) or 1528
         pct = (len(s.nat_caught) / total_nat * 100.0) if total_nat else 0.0
-        rad_pct = (len(s.radiant_species) / total_sp * 100.0) if total_sp else 0.0
-        shiny_count = len(s.shiny_species)
-
-        self.telemetry_lbl.setText(
-            f"Player: {s.player_name}  •  NatDex: {len(s.nat_caught)}/{total_nat} ({pct:.1f}%)  •  "
-            f"Shiny: {shiny_count}  •  Radiant: {len(s.radiant_species)}/{total_sp} ({rad_pct:.1f}%)  •  "
-            f"Seen: {len(s.nat_seen)}  •  Party {s.party_count} / PC {s.box_count}"
+        self.rail_pct_lbl.setText(f"{pct:.0f}%")
+        self.rail_pct_lbl.setToolTip(
+            f"Auto-Sync Active ({s.synced_at})\n"
+            f"Player: {s.player_name}\n"
+            f"NatDex: {len(s.nat_caught)}/{total_nat} ({pct:.1f}%)\n"
+            f"Shiny: {len(s.shiny_species)}  ·  Radiant: {len(s.radiant_species)}\n"
+            f"Party: {s.party_count}  ·  PC: {s.box_count}"
         )
 
     def _on_manual_catch(self, nat_dex: int, mark_caught: bool) -> None:
@@ -240,12 +242,9 @@ class DexNavCompanionApp(QMainWindow):
 
         conn.commit()
         conn.close()
-        self._refresh_header_telemetry()
+        self._refresh_rail_telemetry()
         self.pokedex_view.set_snapshot(self.snapshot)
-        self.legendaries_view.set_snapshot(self.snapshot)
-        self.megas_view.update_save_snapshot(self.snapshot)
         self.map_view.set_snapshot(self.snapshot)
-        self.search_view.set_snapshot(self.snapshot)
 
 
 def main() -> int:
@@ -253,7 +252,6 @@ def main() -> int:
     app.setStyle("Fusion")
     app.setStyleSheet(APP_STYLESHEET)
 
-    # Initialize database on first run
     if not os.path.exists(DB_PATH):
         from .dexnav_database import build_database
         print("Building DexNav database...")

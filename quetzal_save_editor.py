@@ -344,6 +344,9 @@ class QuetzalSaveEditor:
                 int.from_bytes(pdata[0x5A + 2 * j : 0x5C + 2 * j], "little") for j in range(6)
             ]
             party[slot]["max_hp"] = party[slot]["stats"][0]
+            pid = int.from_bytes(pdata[0x00:0x04], "little")
+            party[slot]["shiny"] = bool((pid & 0x100) or (pdata[0x13] & 0x08))
+            party[slot]["radiant"] = bool((pid & 0x200) or (pdata[0x13] & 0x10))
         return party
 
     def update_party_pokemon(
@@ -363,6 +366,7 @@ class QuetzalSaveEditor:
         item_id: Optional[int] = None,
         ability_num: Optional[int] = None,
         shiny: Optional[bool] = None,
+        radiant: Optional[bool] = None,
     ) -> None:
         """Edit fields of party slot (1-based: 1..6)."""
         sec1 = bytearray(self._get_sec(1))
@@ -411,32 +415,24 @@ class QuetzalSaveEditor:
             struct.pack_into("<I", pdata, 0x50, iv_w)
         if shiny is not None:
             pid = int.from_bytes(pdata[0x00:0x04], "little")
-            ot_id = int.from_bytes(pdata[0x04:0x08], "little")
-            tid = ot_id & 0xFFFF
-            sid = (ot_id >> 16) & 0xFFFF
-            pid_lo = pid & 0xFFFF
-            pid_hi = (pid >> 16) & 0xFFFF
-            is_currently_shiny = ((tid ^ sid ^ pid_hi ^ pid_lo) < 8)
-            if shiny and not is_currently_shiny:
-                # Preserve nature (pid % 25) while forcing shiny xor < 8?
-                # Adjust upper 16 bits or brute-force nearby pid_hi keeping pid % 25
-                nature = pid % 25
-                target_hi = pid_lo ^ tid ^ sid
-                new_pid = (target_hi << 16) | pid_lo
-                # Adjust by small delta so % 25 matches nature while xor < 8
-                for delta in range(25):
-                    cand = ((target_hi ^ (delta & 7)) << 16) | pid_lo
-                    if cand % 25 == nature:
-                        new_pid = cand
-                        break
-                struct.pack_into("<I", pdata, 0x00, new_pid)
-            elif not shiny and is_currently_shiny:
-                nature = pid % 25
-                for delta in range(8, 256):
-                    cand = (((pid_hi ^ delta) & 0xFFFF) << 16) | pid_lo
-                    if cand % 25 == nature and ((tid ^ sid ^ (cand >> 16) ^ pid_lo) >= 8):
-                        struct.pack_into("<I", pdata, 0x00, cand)
-                        break
+            if shiny:
+                pid |= 0x100
+                pdata[0x13] |= 0x08
+                struct.pack_into("<H", pdata, 0x20, 1)
+            else:
+                pid &= ~0x100
+                pdata[0x13] &= ~0x08
+            struct.pack_into("<I", pdata, 0x00, pid)
+        if radiant is not None:
+            pid = int.from_bytes(pdata[0x00:0x04], "little")
+            if radiant:
+                pid |= 0x200
+                pdata[0x13] |= 0x10
+                struct.pack_into("<H", pdata, 0x26, 1)
+            else:
+                pid &= ~0x200
+                pdata[0x13] &= ~0x10
+            struct.pack_into("<I", pdata, 0x00, pid)
 
         sec1[off : off + PARTY_MON_SIZE] = pdata
         self._write_sec(1, sec1)
@@ -495,6 +491,7 @@ class QuetzalSaveEditor:
         exp: Optional[int] = None,
         item_id: Optional[int] = None,
         shiny: Optional[bool] = None,
+        radiant: Optional[bool] = None,
         nature_id: Optional[int] = None,
         ability_num: Optional[int] = None,
         ivs: Optional[List[int]] = None,
@@ -515,8 +512,6 @@ class QuetzalSaveEditor:
         rec = bytearray(storage[off : off + size])
         is_new = not any(rec)
         bits = read_bits(rec[:db], db)
-        if is_new:
-            bits = set_bitfield(bits, 45, 3, 1)  # default marker bits
 
         if species_id is not None:
             bits = set_bitfield(bits, 0, 11, int(species_id))
@@ -526,6 +521,8 @@ class QuetzalSaveEditor:
             bits = set_bitfield(bits, 21, 17, max(0, int(exp) // 10))
         if shiny is not None:
             bits = set_bitfield(bits, 44, 1, 1 if shiny else 0)
+        if radiant is not None:
+            bits = set_bitfield(bits, 45, 1, 1 if radiant else 0)
         if moves is not None and len(moves) == 4:
             for j, mv in enumerate(moves):
                 bits = set_bitfield(bits, 48 + 10 * j, 10, max(0, int(mv)))

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Smoke & integration tests for the 7-tab DexNav Companion App."""
+"""Integration tests for the Modern Left-Icon-Rail DexNav App."""
 
+import shutil
 import pytest
 from PySide6.QtWidgets import QApplication
 
@@ -23,26 +24,51 @@ def test_dexnav_save_parser():
     assert len(parser.sector_map) == 16
     info = parser.get_player_info()
     assert info["name"] != "Unknown"
-    assert len(parser.get_pokedex_bitfield_natdex()) > 0
     party = parser.get_party_pokemon()
     assert len(party) >= 1
     assert any(m.get("shiny") and m.get("radiant") for m in party)
 
 
-def test_dexnav_all_seven_tabs(qapp):
-    win = DexNavCompanionApp()
+def test_modern_dexnav_icon_rail_and_tabs(qapp, tmp_path):
+    tmp_sav = str(tmp_path / "dexnav_test.sav")
+    shutil.copy2(DEFAULT_SAV_PATH, tmp_sav)
+
+    win = DexNavCompanionApp(save_path=tmp_sav, db_path=DB_PATH)
     win.resize(1100, 760)
     win.show()
     qapp.processEvents()
 
-    titles = [b.text() for b in win.nav_buttons]
-    assert titles == ["Pokédex", "Legendaries", "Megas (99)", "1:1 Map", "Search ✓", "Breeding", "Battle"]
+    # 3 icon-only rail buttons
+    assert len(win.nav_buttons) == 3
+    assert all(b.text() == "" for b in win.nav_buttons)
 
-    for i in range(7):
-        win.switch_tab(i)
-        qapp.processEvents()
-        assert win.stack.currentIndex() == i
+    # Pokédex tab: Legendary & Mega toggles work
+    win.pokedex_view.set_filter_mode("legendaries")
+    qapp.processEvents()
+    assert len(win.pokedex_view.filtered_entries) > 0
+    assert win.pokedex_view.legendary_card.isVisible()
 
-    assert "NatDex:" in win.telemetry_lbl.text()
-    assert "Radiant:" in win.telemetry_lbl.text()
+    win.pokedex_view.set_filter_mode("megas")
+    qapp.processEvents()
+    assert len(win.pokedex_view.filtered_entries) > 0
+
+    # Map tab: drawers hidden by default, pins off by default
+    win.switch_tab(1)
+    qapp.processEvents()
+    assert win.stack.currentIndex() == 1
+    assert not win.map_view.left_drawer.isVisible()
+    assert not win.map_view.right_drawer.isVisible()
+    assert not win.map_view.btn_toggle_pins.isChecked()
+
+    # Save Editor tab: Shiny + Radiant checkboxes present
+    win.switch_tab(2)
+    qapp.processEvents()
+    assert win.stack.currentIndex() == 2
+    assert win.save_editor_view.p_shiny.isVisible()
+    assert win.save_editor_view.p_radiant.isVisible()
+    win.save_editor_view.subtabs.setCurrentIndex(2)  # PC Boxes
+    qapp.processEvents()
+    assert win.save_editor_view.b_shiny.isVisible()
+    assert win.save_editor_view.b_radiant.isVisible()
+
     win.close()

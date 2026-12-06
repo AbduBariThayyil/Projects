@@ -10,7 +10,7 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
     QLineEdit, QListView, QProgressBar, QPushButton, QScrollArea,
-    QSplitter, QVBoxLayout, QWidget, QTableWidget, QTableWidgetItem,
+    QSplitter, QTabWidget, QVBoxLayout, QWidget, QTableWidget, QTableWidgetItem,
     QHeaderView, QAbstractItemView, QSpinBox, QCheckBox
 )
 
@@ -109,6 +109,8 @@ class PokedexTrackerView(QWidget):
     """Two-pane modern Pokédex completion view focused on obtaining missing species + shiny/radiant hunting."""
 
     manual_catch_changed = Signal(int, bool)
+    open_on_map = Signal(str)
+    open_map_coords = Signal(int, int)
 
     def __init__(self, db_path: str = DB_PATH, parent: Optional[QWidget] = None):
         super().__init__(parent)
@@ -120,6 +122,11 @@ class PokedexTrackerView(QWidget):
         self.by_nat_base: Dict[int, Dict[str, Any]] = {}
         self.nat_to_forms: Dict[int, List[Dict[str, Any]]] = {}
         self.wild_nat_set: Set[int] = set()
+        self.legendary_nat_set: Set[int] = set()
+        self.legendary_by_nat: Dict[int, Dict[str, Any]] = {}
+        self.mega_nat_set: Set[int] = set()
+        self.megas_by_species: Dict[int, Dict[str, Any]] = {}
+        self.mega_base_to_megas: Dict[int, List[Dict[str, Any]]] = {}
         self.filtered_entries: List[Dict[str, Any]] = []
 
         self.filter_mode = "missing"
@@ -153,6 +160,16 @@ class PokedexTrackerView(QWidget):
             """
         ).fetchall()
         self.wild_nat_set = {r[0] for r in wild_rows}
+
+        # Legendaries metadata
+        leg_rows = cur.execute(
+            "SELECT name, generation, level, location, requirements, synergy, notes, species_id FROM legendaries"
+        ).fetchall()
+        # Permanent Megas metadata
+        mega_rows = cur.execute(
+            "SELECT species_id, display_name, base_species_id, base_name, type1, type2, is_za, flag_id, map_group, map_num, map_name "
+            "FROM permanent_megas ORDER BY idx"
+        ).fetchall()
         conn.close()
 
         self.by_species_id.clear()
@@ -188,6 +205,34 @@ class PokedexTrackerView(QWidget):
             self.nat_to_forms.setdefault(nat, []).append(mon)
 
         self.all_nat_entries = [self.by_nat_base[n] for n in sorted(self.by_nat_base)]
+
+        self.legendary_nat_set.clear()
+        self.legendary_by_nat.clear()
+        for lname, lgen, llevel, lloc, lreq, lsyn, lnotes, lsp_id in leg_rows:
+            nat = self.by_species_id.get(lsp_id, {}).get("national_dex_num") or lsp_id
+            if nat:
+                self.legendary_nat_set.add(nat)
+                self.legendary_by_nat[nat] = {
+                    "name": lname, "generation": lgen, "level": llevel,
+                    "location": lloc or "Unknown", "requirements": lreq or "None",
+                    "synergy": lsyn or "", "notes": lnotes or "", "species_id": lsp_id,
+                }
+
+        self.mega_nat_set.clear()
+        self.megas_by_species.clear()
+        self.mega_base_to_megas.clear()
+        for msp, mdisp, bsp, bname, t1, t2, is_za, fid, mg, mn, mname in mega_rows:
+            rec = {
+                "species_id": msp, "display_name": mdisp, "base_species_id": bsp,
+                "base_name": bname, "type1": t1 or "Normal", "type2": t2 or t1 or "Normal",
+                "is_za": bool(is_za), "flag_id": fid or 0,
+                "map_group": mg or 0, "map_num": mn or 0, "map_name": mname or "Hoenn",
+            }
+            self.megas_by_species[msp] = rec
+            self.mega_base_to_megas.setdefault(bsp, []).append(rec)
+            nat = self.by_species_id.get(bsp, {}).get("national_dex_num") or bsp
+            if nat:
+                self.mega_nat_set.add(nat)
 
     def _build_ui(self) -> None:
         root = QHBoxLayout(self)
@@ -225,14 +270,17 @@ class PokedexTrackerView(QWidget):
         for idx, (key, label) in enumerate([
             ("missing", "Missing"),
             ("caught", "Caught"),
-            ("shiny", "Shiny Only"),
-            ("radiant", "Radiant Only"),
-            ("wild", "Wild Only"),
+            ("legendaries", "Legendaries"),
+            ("megas", "Megas (99)"),
+            ("shiny", "Shiny"),
+            ("radiant", "Radiant"),
+            ("wild", "Wild"),
             ("all", "All"),
         ]):
             btn = QPushButton(label)
             btn.setCheckable(True)
             btn.setChecked(key == self.filter_mode)
+            btn.setStyleSheet("padding: 5px 8px; font-size: 11px;")
             btn.clicked.connect(lambda _c, k=key: self.set_filter_mode(k))
             self.mode_buttons[key] = btn
             btn_grid.addWidget(btn, idx // 2, idx % 2)
@@ -363,23 +411,82 @@ class PokedexTrackerView(QWidget):
 
         right_layout.addWidget(header_card)
 
-        # How to Obtain card (Encounters + Evolutions)
+        # ---- Tabbed Right Inspector (Zero Clutter) ----
+        self.inspector_tabs = QTabWidget()
+        right_layout.addWidget(self.inspector_tabs, 1)
+
+        # Tab 0: Overview (Legendary / Mega cards + Wild Locations + Stats)
+        tab_overview = QWidget()
+        ov_lay = QVBoxLayout(tab_overview)
+        ov_lay.setContentsMargins(10, 10, 10, 10)
+        ov_lay.setSpacing(10)
+
+        # Legendary Info & Prerequisites Card (auto-shown for Legendaries)
+        self.legendary_card = QFrame()
+        self.legendary_card.setObjectName("PanelCard")
+        leg_lay = QVBoxLayout(self.legendary_card)
+        leg_lay.setContentsMargins(14, 12, 14, 12)
+        leg_lay.setSpacing(6)
+        leg_hdr = QHBoxLayout()
+        self.leg_title_lbl = QLabel("Legendary Encounter & Prerequisites")
+        self.leg_title_lbl.setStyleSheet("font-size: 14px; font-weight: 700; color: #F7B277;")
+        self.leg_map_btn = QPushButton("Show on Map ↗")
+        self.leg_map_btn.setStyleSheet("padding: 4px 10px; font-size: 11px;")
+        self.leg_map_btn.clicked.connect(self._on_open_legendary_map)
+        leg_hdr.addWidget(self.leg_title_lbl)
+        leg_hdr.addStretch()
+        leg_hdr.addWidget(self.leg_map_btn)
+        leg_lay.addLayout(leg_hdr)
+        self.leg_loc_lbl = QLabel("")
+        self.leg_loc_lbl.setWordWrap(True)
+        self.leg_loc_lbl.setStyleSheet("color: #38BDF8; font-size: 12px; font-weight: 600;")
+        self.leg_req_lbl = QLabel("")
+        self.leg_req_lbl.setWordWrap(True)
+        self.leg_req_lbl.setStyleSheet("color: #E5E7EB; font-size: 12px;")
+        self.leg_notes_lbl = QLabel("")
+        self.leg_notes_lbl.setWordWrap(True)
+        self.leg_notes_lbl.setStyleSheet("color: #9CA3AF; font-size: 11px;")
+        leg_lay.addWidget(self.leg_loc_lbl)
+        leg_lay.addWidget(self.leg_req_lbl)
+        leg_lay.addWidget(self.leg_notes_lbl)
+        self.legendary_card.hide()
+        ov_lay.addWidget(self.legendary_card)
+
+        # Permanent Mega Card (auto-shown for Megas / species with Megas)
+        self.mega_card = QFrame()
+        self.mega_card.setObjectName("PanelCard")
+        meg_lay = QVBoxLayout(self.mega_card)
+        meg_lay.setContentsMargins(14, 12, 14, 12)
+        meg_lay.setSpacing(6)
+        meg_hdr = QHBoxLayout()
+        self.mega_title_lbl = QLabel("Permanent Mega / Primal Unlock")
+        self.mega_title_lbl.setStyleSheet("font-size: 14px; font-weight: 700; color: #F7B277;")
+        self.mega_status_pill = QLabel("LOCKED")
+        self.mega_map_btn = QPushButton("View Trial on Map ↗")
+        self.mega_map_btn.setStyleSheet("padding: 4px 10px; font-size: 11px;")
+        self.mega_map_btn.clicked.connect(self._on_open_mega_map)
+        meg_hdr.addWidget(self.mega_title_lbl)
+        meg_hdr.addWidget(self.mega_status_pill)
+        meg_hdr.addStretch()
+        meg_hdr.addWidget(self.mega_map_btn)
+        meg_lay.addLayout(meg_hdr)
+        self.mega_recipe_lbl = QLabel("")
+        self.mega_recipe_lbl.setWordWrap(True)
+        self.mega_recipe_lbl.setStyleSheet("color: #E5E7EB; font-size: 12px;")
+        meg_lay.addWidget(self.mega_recipe_lbl)
+        self.mega_card.hide()
+        ov_lay.addWidget(self.mega_card)
+
+        # Wild Encounters card
         obtain_card = QFrame()
         obtain_card.setObjectName("PanelCard")
         obt_layout = QVBoxLayout(obtain_card)
-        obt_layout.setContentsMargins(16, 14, 16, 14)
-        obt_layout.setSpacing(10)
+        obt_layout.setContentsMargins(14, 12, 14, 12)
+        obt_layout.setSpacing(8)
 
-        obt_title = QLabel("How To Obtain & Evolution Chain")
-        obt_title.setStyleSheet("font-size: 15px; font-weight: 700; color: #f7b277;")
+        obt_title = QLabel("Wild Encounters")
+        obt_title.setStyleSheet("font-size: 14px; font-weight: 700; color: #F7B277;")
         obt_layout.addWidget(obt_title)
-
-        self.evo_container = QWidget()
-        self.evo_container.setStyleSheet("background: transparent;")
-        self.evo_layout = QHBoxLayout(self.evo_container)
-        self.evo_layout.setContentsMargins(0, 0, 0, 0)
-        self.evo_layout.setSpacing(8)
-        obt_layout.addWidget(self.evo_container)
 
         self.enc_empty_lbl = QLabel("No wild encounters in database.")
         self.enc_empty_lbl.setStyleSheet("color: #f59e0b; font-size: 12px; padding: 4px 0;")
@@ -399,7 +506,7 @@ class PokedexTrackerView(QWidget):
         self.enc_table.setMaximumHeight(240)
         obt_layout.addWidget(self.enc_table)
 
-        right_layout.addWidget(obtain_card)
+        ov_lay.addWidget(obtain_card)
 
         # Stats & Abilities card
         stats_card = QFrame()
@@ -453,7 +560,31 @@ class PokedexTrackerView(QWidget):
         self.bst_lbl.setStyleSheet("color: #94a3b8; font-size: 12px; font-weight: 600;")
         st_layout.addWidget(self.bst_lbl)
 
-        right_layout.addWidget(stats_card)
+        ov_lay.addWidget(stats_card)
+        ov_lay.addStretch()
+        self.inspector_tabs.addTab(tab_overview, "Overview")
+
+        # Tab 1: Moves & Evolutions
+        tab_moves = QWidget()
+        mv_lay = QVBoxLayout(tab_moves)
+        mv_lay.setContentsMargins(10, 10, 10, 10)
+        mv_lay.setSpacing(10)
+
+        evo_card = QFrame()
+        evo_card.setObjectName("PanelCard")
+        ec_lay = QVBoxLayout(evo_card)
+        ec_lay.setContentsMargins(14, 12, 14, 12)
+        ec_lay.setSpacing(8)
+        ec_title = QLabel("Evolution Chain")
+        ec_title.setStyleSheet("font-size: 14px; font-weight: 700; color: #F7B277;")
+        ec_lay.addWidget(ec_title)
+        self.evo_container = QWidget()
+        self.evo_container.setStyleSheet("background: transparent;")
+        self.evo_layout = QHBoxLayout(self.evo_container)
+        self.evo_layout.setContentsMargins(0, 0, 0, 0)
+        self.evo_layout.setSpacing(8)
+        ec_lay.addWidget(self.evo_container)
+        mv_lay.addWidget(evo_card)
 
         # Interactive Catch-Rate & Ball Advisor card
         self.catch_calc_card = QFrame()
@@ -514,7 +645,12 @@ class PokedexTrackerView(QWidget):
         )
         cc_lay.addWidget(self.cc_results_lbl)
 
-        right_layout.addWidget(self.catch_calc_card)
+        # Tab 3: Catch Calc
+        tab_calc = QWidget()
+        tc_lay = QVBoxLayout(tab_calc)
+        tc_lay.setContentsMargins(10, 10, 10, 10)
+        tc_lay.addWidget(self.catch_calc_card)
+        tc_lay.addStretch()
 
         # Learnset card
         learn_card = QFrame()
@@ -539,12 +675,13 @@ class PokedexTrackerView(QWidget):
         self.learn_table.setMinimumHeight(180)
         ln_layout.addWidget(self.learn_table)
 
-        right_layout.addWidget(learn_card)
-        right_layout.addStretch()
+        mv_lay.addWidget(learn_card, 1)
+        self.inspector_tabs.addTab(tab_moves, "Moves && Evos")
+        self.inspector_tabs.addTab(tab_calc, "Catch Calc")
 
         scroll.setWidget(right_container)
         splitter.addWidget(scroll)
-        splitter.setSizes([380, 860])
+        splitter.setSizes([360, 880])
 
     def set_snapshot(self, snapshot: SaveSnapshot) -> None:
         """Refresh UI using updated SaveSnapshot."""
@@ -578,6 +715,8 @@ class PokedexTrackerView(QWidget):
         radiant_total = len(self.snapshot.radiant_species)
         self.mode_buttons["missing"].setText(f"Missing ({missing_total})")
         self.mode_buttons["caught"].setText(f"Caught ({caught_total})")
+        self.mode_buttons["legendaries"].setText(f"Legendaries ({len(self.legendary_nat_set)})")
+        self.mode_buttons["megas"].setText("Megas (99)")
         self.mode_buttons["shiny"].setText(f"Shiny ({shiny_total})")
         self.mode_buttons["radiant"].setText(f"Radiant ({radiant_total})")
         self.mode_buttons["all"].setText(f"All ({len(self.all_nat_entries)})")
@@ -592,6 +731,10 @@ class PokedexTrackerView(QWidget):
             if self.filter_mode == "missing" and is_c:
                 continue
             if self.filter_mode == "caught" and not is_c:
+                continue
+            if self.filter_mode == "legendaries" and nat not in self.legendary_nat_set:
+                continue
+            if self.filter_mode == "megas" and nat not in self.mega_nat_set:
                 continue
             if self.filter_mode == "shiny" and not is_s:
                 continue
@@ -786,7 +929,57 @@ class PokedexTrackerView(QWidget):
         self.bst_lbl.setText(f"Base Stat Total: {mon['bst']}  •  Catch Rate: {mon['catch_rate']}")
         self._recompute_catch_odds()
 
+        # Legendary Info Card
+        leg = self.legendary_by_nat.get(nat)
+        if leg:
+            self._current_leg_loc = leg["location"]
+            self.leg_title_lbl.setText(f"Legendary · {leg['name']} ({leg['generation']}, Lv.{leg['level']})")
+            self.leg_loc_lbl.setText(f"Location: {leg['location']}")
+            self.leg_req_lbl.setText(f"Requirements: {leg['requirements']}")
+            extra = "  ·  ".join(x for x in (leg.get("synergy"), leg.get("notes")) if x)
+            self.leg_notes_lbl.setText(extra)
+            self.leg_notes_lbl.setVisible(bool(extra))
+            self.legendary_card.show()
+        else:
+            self._current_leg_loc = ""
+            self.legendary_card.hide()
+
+        # Permanent Mega Card
+        mega = self.megas_by_species.get(species_id)
+        if not mega:
+            megas_for_base = self.mega_base_to_megas.get(species_id, [])
+            mega = megas_for_base[0] if megas_for_base else None
+        if mega:
+            self._current_mega_coords = (mega["map_group"], mega["map_num"])
+            unlocked = mega["flag_id"] in self.snapshot.set_flags
+            self.mega_title_lbl.setText(f"Permanent Mega · {mega['display_name']} (Flag 0x{mega['flag_id']:X})")
+            self.mega_status_pill.setText("UNLOCKED" if unlocked else "LOCKED")
+            self.mega_status_pill.setStyleSheet(
+                "background-color: #064E3B; color: #34D399; border-radius: 4px; padding: 2px 8px; font-size: 11px; font-weight: 700;"
+                if unlocked else
+                "background-color: #78350F; color: #FCD34D; border-radius: 4px; padding: 2px 8px; font-size: 11px; font-weight: 700;"
+            )
+            types_txt = mega["type1"] if mega["type2"] == mega["type1"] else f"{mega['type1']} / {mega['type2']}"
+            self.mega_recipe_lbl.setText(
+                f"Lead: {mega['base_name']} (#{mega['base_species_id']}) + all 6 party share {types_txt} · "
+                f"Trial: {mega['map_name']} (5% Lv.100) → Unlimited Lv.50 in Artisan Cave (24, 99)"
+            )
+            self.mega_card.show()
+        else:
+            self._current_mega_coords = None
+            self.mega_card.hide()
+
         self._load_obtainability_and_learnset(species_id)
+
+    def _on_open_legendary_map(self) -> None:
+        loc = getattr(self, "_current_leg_loc", "")
+        if loc:
+            self.open_on_map.emit(loc)
+
+    def _on_open_mega_map(self) -> None:
+        coords = getattr(self, "_current_mega_coords", None)
+        if coords:
+            self.open_map_coords.emit(coords[0], coords[1])
 
     def _inspect_instance(self, inst: Dict[str, Any], active_btn: Optional[QPushButton]) -> None:
         if active_btn is not None:
