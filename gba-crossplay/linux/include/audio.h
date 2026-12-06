@@ -17,6 +17,7 @@ void gba_audio_feed(const int16_t* samples, size_t sample_count, bool is_turbo);
 
 /* Resets/clears audio buffer */
 void gba_audio_clear(void);
+void gba_audio_set_muted(bool muted);
 
 #ifdef __cplusplus
 }

@@ -22,6 +22,7 @@ typedef enum {
     MENU_REWIND_LEN,
     MENU_REWIND_STEP,
     MENU_SAVE_INTERVAL,
+    MENU_CONTROLS,
     MENU_QUIT,
     MENU_COUNT
 } GBAMenuItem;
@@ -54,6 +55,13 @@ typedef struct {
     int rewind_minutes;
     int rewind_interval_frames;
     int save_interval_sec;
+
+    /* Controls Sub-Menu */
+    bool controls_open;
+    int controls_selected;
+    bool controls_waiting_key;
+    const char* control_names[14];
+    char control_keys[14][32];
 } GBAHUDState;
 
 void gba_hud_init(GBAHUDState* state);

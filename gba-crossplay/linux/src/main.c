@@ -44,12 +44,46 @@ static int gba_key_for_sdl_key(SDL_Keycode k, const GBAConfig* cfg) {
     if (k == cfg->key_l) return GBA_KEY_L;
     if (k == cfg->key_r) return GBA_KEY_R;
     if (k == cfg->key_start) return GBA_KEY_START;
-    if (k == cfg->key_select) return GBA_KEY_SELECT;
+    if (k == cfg->key_select || (cfg->key_select == SDLK_LCTRL && k == SDLK_RCTRL)) return GBA_KEY_SELECT;
     if (k == cfg->key_up) return GBA_KEY_UP;
     if (k == cfg->key_down) return GBA_KEY_DOWN;
     if (k == cfg->key_left) return GBA_KEY_LEFT;
     if (k == cfg->key_right) return GBA_KEY_RIGHT;
     return -1;
+}
+
+static SDL_Keycode* config_key_slot(GBAConfig* cfg, int idx) {
+    switch (idx) {
+        case 0: return &cfg->key_up;
+        case 1: return &cfg->key_down;
+        case 2: return &cfg->key_left;
+        case 3: return &cfg->key_right;
+        case 4: return &cfg->key_a;
+        case 5: return &cfg->key_b;
+        case 6: return &cfg->key_l;
+        case 7: return &cfg->key_r;
+        case 8: return &cfg->key_start;
+        case 9: return &cfg->key_select;
+        case 10: return &cfg->key_turbo_toggle;
+        case 11: return &cfg->key_quicksave;
+        case 12: return &cfg->key_quickload;
+        case 13: return &cfg->key_hud;
+        default: return NULL;
+    }
+}
+
+static void sync_hud_controls(GBAHUDState* hud, GBAConfig* cfg) {
+    static const char* names[14] = {
+        "D-Pad Up", "D-Pad Down", "D-Pad Left", "D-Pad Right",
+        "Button A", "Button B", "Shoulder L", "Shoulder R",
+        "Start", "Select", "Speed Toggle", "Quick Save", "Quick Load", "Overlay Toggle"
+    };
+    for (int i = 0; i < 14; i++) {
+        hud->control_names[i] = names[i];
+        SDL_Keycode* ptr = config_key_slot(cfg, i);
+        const char* kn = ptr ? SDL_GetKeyName(*ptr) : "";
+        snprintf(hud->control_keys[i], sizeof(hud->control_keys[i]), "%s", (kn && kn[0]) ? kn : "Unbound");
+    }
 }
 
 static bool is_client_locked(const GBAHUDState* hud) {
@@ -286,6 +320,7 @@ int main(int argc, char** argv) {
     hud.rewind_minutes = config.rewind_minutes;
     hud.rewind_interval_frames = config.rewind_interval_frames;
     hud.save_interval_sec = config.save_interval_sec;
+    sync_hud_controls(&hud, &config);
     gba_emulator_configure_rewind(emu, config.rewind_minutes, config.rewind_interval_frames);
 
     if (is_multiplayer) {
@@ -351,6 +386,12 @@ int main(int argc, char** argv) {
             while (SDL_PollEvent(&ev)) {
                 if (ev.type == SDL_QUIT) {
                     g_running = false;
+                } else if (ev.type == SDL_WINDOWEVENT) {
+                    if (ev.window.event == SDL_WINDOWEVENT_FOCUS_LOST || ev.window.event == SDL_WINDOWEVENT_MINIMIZED) {
+                        gba_audio_set_muted(true);
+                    } else if (ev.window.event == SDL_WINDOWEVENT_FOCUS_GAINED || ev.window.event == SDL_WINDOWEVENT_RESTORED) {
+                        gba_audio_set_muted(false);
+                    }
                 }
 
                 /* ========================================================
@@ -359,6 +400,30 @@ int main(int argc, char** argv) {
                 else if (hud.menu_open) {
                     if (ev.type == SDL_KEYDOWN) {
                         SDL_Keycode k = ev.key.keysym.sym;
+                        if (hud.controls_open) {
+                            if (hud.controls_waiting_key) {
+                                if (k == SDLK_ESCAPE) {
+                                    hud.controls_waiting_key = false;
+                                } else {
+                                    SDL_Keycode* slot = config_key_slot(&config, hud.controls_selected);
+                                    if (slot) *slot = k;
+                                    gba_config_save_file(&config, gba_config_get_default_path());
+                                    sync_hud_controls(&hud, &config);
+                                    hud.controls_waiting_key = false;
+                                }
+                            } else {
+                                if (k == SDLK_ESCAPE) {
+                                    hud.controls_open = false;
+                                } else if (k == SDLK_UP || k == SDLK_w) {
+                                    hud.controls_selected = (hud.controls_selected - 1 + 14) % 14;
+                                } else if (k == SDLK_DOWN || k == SDLK_s) {
+                                    hud.controls_selected = (hud.controls_selected + 1) % 14;
+                                } else if (k == SDLK_RETURN || k == SDLK_SPACE) {
+                                    hud.controls_waiting_key = true;
+                                }
+                            }
+                            continue;
+                        }
                         if (k == SDLK_ESCAPE) {
                             hud.menu_open = false;
                         } else if (k == SDLK_UP || k == SDLK_w) {
@@ -593,6 +658,10 @@ int main(int argc, char** argv) {
                                         gba_turbo_set_local(turbo, true);
                                     }
                                 }
+                            } else if (hud.menu_selected == MENU_CONTROLS) {
+                                sync_hud_controls(&hud, &config);
+                                hud.controls_open = true;
+                                hud.controls_waiting_key = false;
                             } else if (hud.menu_selected == MENU_QUIT) {
                                 g_running = false;
                             }
@@ -608,6 +677,10 @@ int main(int argc, char** argv) {
                         } else if (b == SDL_CONTROLLER_BUTTON_A) {
                             if (hud.menu_selected == MENU_RESUME) {
                                 hud.menu_open = false;
+                            } else if (hud.menu_selected == MENU_CONTROLS) {
+                                sync_hud_controls(&hud, &config);
+                                hud.controls_open = true;
+                                hud.controls_waiting_key = false;
                             } else if (hud.menu_selected == MENU_QUIT) {
                                 g_running = false;
                             }

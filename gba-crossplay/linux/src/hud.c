@@ -286,7 +286,7 @@ void gba_hud_draw(SDL_Renderer* renderer, int window_w, int window_h, const GBAH
 
         /* Centered Menu Card */
         int menu_w = 640;
-        int menu_h = 330;
+        int menu_h = 370;
         int menu_x = (window_w - menu_w) / 2;
         int menu_y = (window_h - menu_h) / 2;
 
@@ -347,6 +347,7 @@ void gba_hud_draw(SDL_Renderer* renderer, int window_w, int window_h, const GBAH
         labels[MENU_REWIND_LEN] = rew_len_buf;
         labels[MENU_REWIND_STEP] = rew_step_buf;
         labels[MENU_SAVE_INTERVAL] = save_int_buf;
+        labels[MENU_CONTROLS] = "Controls:     < Remap Keys >";
         labels[MENU_QUIT] = "Quit Emulator";
 
         int start_y = menu_y + 60;
@@ -380,5 +381,45 @@ void gba_hud_draw(SDL_Renderer* renderer, int window_w, int window_h, const GBAH
         const char* hint = "[UP/DOWN] Select  [LEFT/RIGHT] Adjust  [ENTER] Apply  [ESC] Close";
         int hint_w = (int)strlen(hint) * 8;
         draw_string(renderer, hint, menu_x + (menu_w - hint_w) / 2, menu_y + menu_h - 24, 1, (SDL_Color){ 166, 173, 200, 255 });
+
+        /* Controls Remap Sub-Panel */
+        if (state->controls_open) {
+            int cw = 540;
+            int ch = 460;
+            int cx = (window_w - cw) / 2;
+            int cy = (window_h - ch) / 2;
+            SDL_Rect ccard = { cx, cy, cw, ch };
+            SDL_SetRenderDrawColor(renderer, 24, 24, 37, 252);
+            SDL_RenderFillRect(renderer, &ccard);
+            SDL_SetRenderDrawColor(renderer, 137, 180, 250, 255);
+            SDL_RenderDrawRect(renderer, &ccard);
+
+            const char* ctitle = "=== CONTROLS SETTINGS ===";
+            int ctw = (int)strlen(ctitle) * 16;
+            draw_string(renderer, ctitle, cx + (cw - ctw) / 2, cy + 14, 2, (SDL_Color){ 137, 180, 250, 255 });
+
+            int rstart = cy + 52;
+            int rline = 26;
+            for (int i = 0; i < 14; i++) {
+                int ry = rstart + i * rline;
+                bool sel = (i == state->controls_selected);
+                if (sel) {
+                    SDL_Rect sbg = { cx + 14, ry - 2, cw - 28, 22 };
+                    SDL_SetRenderDrawColor(renderer, 49, 50, 68, 255);
+                    SDL_RenderFillRect(renderer, &sbg);
+                }
+                const char* nm = state->control_names[i] ? state->control_names[i] : "";
+                const char* kv = (sel && state->controls_waiting_key) ? "< PRESS ANY KEY >" : state->control_keys[i];
+                char row[80];
+                snprintf(row, sizeof(row), "%-14s : %s", nm, kv);
+                SDL_Color rcol = (sel && state->controls_waiting_key) ? (SDL_Color){ 249, 226, 175, 255 } :
+                                 (sel ? (SDL_Color){ 166, 227, 161, 255 } : (SDL_Color){ 205, 214, 244, 255 });
+                draw_string(renderer, row, cx + 26, ry, 2, rcol);
+            }
+
+            const char* cfoot = "[UP/DOWN] Select   [ENTER] Rebind   [ESC] Back";
+            int cfw = (int)strlen(cfoot) * 8;
+            draw_string(renderer, cfoot, cx + (cw - cfw) / 2, cy + ch - 22, 1, (SDL_Color){ 166, 173, 200, 220 });
+        }
     }
 }

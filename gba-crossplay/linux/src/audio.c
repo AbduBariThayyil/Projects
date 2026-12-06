@@ -5,6 +5,7 @@
 static SDL_AudioDeviceID g_audio_dev = 0;
 static int g_sample_rate = 44100;
 static int g_channels = 2;
+static bool g_muted = false;
 
 bool gba_audio_init(int sample_rate, int channels) {
     if (g_audio_dev != 0) return true;
@@ -42,7 +43,7 @@ void gba_audio_deinit(void) {
 }
 
 void gba_audio_feed(const int16_t* samples, size_t sample_count, bool is_turbo) {
-    if (g_audio_dev == 0 || !samples || sample_count == 0) return;
+    if (g_audio_dev == 0 || g_muted || !samples || sample_count == 0) return;
 
     size_t bytes = sample_count * sizeof(int16_t) * g_channels;
 
@@ -61,5 +62,12 @@ void gba_audio_feed(const int16_t* samples, size_t sample_count, bool is_turbo) 
 void gba_audio_clear(void) {
     if (g_audio_dev != 0) {
         SDL_ClearQueuedAudio(g_audio_dev);
+    }
+}
+
+void gba_audio_set_muted(bool muted) {
+    g_muted = muted;
+    if (muted) {
+        gba_audio_clear();
     }
 }

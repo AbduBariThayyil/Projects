@@ -26,7 +26,7 @@ void gba_config_load_defaults(GBAConfig* cfg) {
     cfg->key_l = SDLK_LEFT;
     cfg->key_r = SDLK_RIGHT;
     cfg->key_start = SDLK_RETURN;
-    cfg->key_select = SDLK_SPACE;
+    cfg->key_select = SDLK_LCTRL;
     cfg->key_up = SDLK_w;
     cfg->key_down = SDLK_s;
     cfg->key_left = SDLK_a;
