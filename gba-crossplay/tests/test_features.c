@@ -111,7 +111,7 @@ int main() {
     gba_hud_init(&hud);
     assert(hud.net_mode == GBA_NET_SINGLE_PLAYER);
     assert(hud.selected_slot == 1);
-    assert(hud.show_hud == true);
+    assert(hud.show_hud == false);
 
     gba_hud_show_toast(&hud, "[SAVED STATE SLOT 1]", (SDL_Color){166, 227, 161, 255}, 2000);
     assert(strcmp(hud.toast_msg, "[SAVED STATE SLOT 1]") == 0);

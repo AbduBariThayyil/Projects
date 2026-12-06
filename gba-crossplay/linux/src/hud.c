@@ -130,7 +130,7 @@ void gba_hud_init(GBAHUDState* state) {
     if (!state) return;
     memset(state, 0, sizeof(*state));
     state->net_mode = GBA_NET_SINGLE_PLAYER;
-    state->show_hud = true;
+    state->show_hud = false;
     state->selected_slot = 1;
     state->turbo_multiplier = 2;
 }

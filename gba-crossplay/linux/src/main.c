@@ -229,10 +229,10 @@ int main(int argc, char** argv) {
 
     /* Initialize Emulator Texture & Audio */
     if (!headless) {
-        texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ABGR8888,
+        texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_XBGR8888,
                                     SDL_TEXTUREACCESS_STREAMING,
                                     GBA_VIDEO_WIDTH, GBA_VIDEO_HEIGHT);
-        gba_audio_init(44100, 2);
+        gba_audio_init(32768, 2);
     }
 
     /* Initialize Emulator Core */
@@ -724,14 +724,13 @@ int main(int argc, char** argv) {
             SDL_SetRenderDrawColor(renderer, 10, 10, 12, 255);
             SDL_RenderClear(renderer);
 
-            /* Calculate 3:2 aspect ratio destination rect */
-            int scale_x = win_w / GBA_VIDEO_WIDTH;
-            int scale_y = win_h / GBA_VIDEO_HEIGHT;
-            int scale = (scale_x < scale_y) ? scale_x : scale_y;
-            if (scale < 1) scale = 1;
-
-            int dst_w = GBA_VIDEO_WIDTH * scale;
-            int dst_h = GBA_VIDEO_HEIGHT * scale;
+            /* Calculate 3:2 aspect ratio destination rect filling window cleanly */
+            int dst_h = win_h;
+            int dst_w = (win_h * GBA_VIDEO_WIDTH) / GBA_VIDEO_HEIGHT;
+            if (dst_w > win_w) {
+                dst_w = win_w;
+                dst_h = (win_w * GBA_VIDEO_HEIGHT) / GBA_VIDEO_WIDTH;
+            }
             SDL_Rect dst_rect = { (win_w - dst_w) / 2, (win_h - dst_h) / 2, dst_w, dst_h };
 
             SDL_RenderCopy(renderer, texture, NULL, &dst_rect);

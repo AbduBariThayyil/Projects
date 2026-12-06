@@ -127,17 +127,25 @@ static void av_post_audio_frame(struct mAVStream* stream, int16_t left, int16_t 
     if (!custom || !custom->emu) return;
     GBAEmulator* emu = custom->emu;
 
+    static uint32_t s_sample_counter = 0;
+    s_sample_counter++;
+
+    /* Poll network every ~64 audio samples (~2ms) so Slave responds to mid-frame SIO transfers */
+    if (emu->socket_fd >= 0 && emu->player_id != 0 && (s_sample_counter & 63) == 0) {
+        gba_emulator_process_network(emu);
+    }
+
+    bool turbo_on = gba_turbo_is_active(&emu->turbo);
+    if (turbo_on && (s_sample_counter % (emu->turbo.multiplier > 1 ? emu->turbo.multiplier : 2)) != 0) {
+        return;
+    }
+
     emu->audio_buf[emu->audio_buf_count * 2] = left;
     emu->audio_buf[emu->audio_buf_count * 2 + 1] = right;
     emu->audio_buf_count++;
 
-    /* Poll network every ~64 audio samples (~2ms) so Slave responds to mid-frame SIO transfers */
-    if (emu->socket_fd >= 0 && emu->player_id != 0 && (emu->audio_buf_count & 63) == 0) {
-        gba_emulator_process_network(emu);
-    }
-
     if (emu->audio_buf_count >= 256) {
-        gba_audio_feed(emu->audio_buf, emu->audio_buf_count, gba_turbo_is_active(&emu->turbo));
+        gba_audio_feed(emu->audio_buf, emu->audio_buf_count, turbo_on);
         emu->audio_buf_count = 0;
     }
 }
@@ -279,6 +287,8 @@ GBAEmulator* gba_emulator_create(const char* rom_path, uint8_t player_id, int so
         return NULL;
     }
 
+    emu->core->setVideoBuffer(emu->core, (color_t*)emu->video_buffer, GBA_VIDEO_WIDTH);
+
     if (!mCoreLoadFile(emu->core, rom_path)) {
         fprintf(stderr, "Failed to load ROM file: %s\n", rom_path);
         emu->core->deinit(emu->core);
@@ -288,8 +298,6 @@ GBAEmulator* gba_emulator_create(const char* rom_path, uint8_t player_id, int so
 
     mCoreAutoloadSave(emu->core);
     emu->core->reset(emu->core);
-
-    emu->core->setVideoBuffer(emu->core, (color_t*)emu->video_buffer, GBA_VIDEO_WIDTH);
 
     /* Setup Audio */
     memset(&emu->av_stream, 0, sizeof(emu->av_stream));

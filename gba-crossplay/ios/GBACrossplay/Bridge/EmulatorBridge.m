@@ -272,6 +272,7 @@ static void* s_beacon_worker(void* arg) {
             core->deinit(core);
             return;
         }
+        core->setVideoBuffer(core, (color_t*)_videoBuffer, GBA_WIDTH);
         if (!mCoreLoadFile(core, cPath)) {
             core->deinit(core);
             return;
@@ -279,7 +280,6 @@ static void* s_beacon_worker(void* arg) {
 
         mCoreAutoloadSave(core);
         core->reset(core);
-        core->setVideoBuffer(core, (color_t*)_videoBuffer, GBA_WIDTH);
 
         memset(&_avStream, 0, sizeof(_avStream));
         _avStream.bridge = self;
