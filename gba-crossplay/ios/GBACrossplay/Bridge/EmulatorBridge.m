@@ -105,8 +105,49 @@ struct IOSAVStream {
 
 static void s_av_post_audio(struct mAVStream* stream, int16_t left, int16_t right) {
     struct IOSAVStream* custom = (struct IOSAVStream*)stream;
-    if (!custom || !custom->bridge) return;
-    [custom->bridge pushAudioLeft:left right:right];
+    EmulatorBridge* b = custom ? custom->bridge : nil;
+    if (!b) return;
+
+    b->_samplePollCounter++;
+    if (b->_socketFd >= 0 && b->_playerId != 0 && (b->_samplePollCounter & 63) == 0) {
+        [b processNetworkPackets];
+    }
+
+    bool turboOn = gba_turbo_is_active(&b->_turbo);
+    uint8_t mult = b->_turbo.multiplier;
+    int16_t outL = left;
+    int16_t outR = right;
+    if (turboOn) {
+        if (mult == GBA_SPEED_MAX || (mult >= 2 && mult <= 16)) {
+            uint32_t target = (mult == GBA_SPEED_MAX) ? 16 : (uint32_t)mult;
+            b->_turboAccL += left;
+            b->_turboAccR += right;
+            b->_turboAccCount++;
+            if (b->_turboAccCount < target) return;
+            outL = (int16_t)(b->_turboAccL / (int32_t)b->_turboAccCount);
+            outR = (int16_t)(b->_turboAccR / (int32_t)b->_turboAccCount);
+            b->_turboAccL = 0; b->_turboAccR = 0; b->_turboAccCount = 0;
+        }
+    } else {
+        b->_turboAccL = 0; b->_turboAccR = 0; b->_turboAccCount = 0;
+    }
+
+    if ((b->_ringWrite - b->_ringRead) > 4096) return;
+
+    int repeat = 1;
+    if (turboOn && mult == GBA_SPEED_0_50X) repeat = 2;
+    else if (turboOn && mult == GBA_SPEED_0_25X) repeat = 4;
+
+    for (int i = 0; i < repeat; i++) {
+        uint32_t w = b->_ringWrite;
+        uint32_t r = b->_ringRead;
+        if ((w - r) < AUDIO_RING_CAPACITY - 1) {
+            uint32_t idx = (w % AUDIO_RING_CAPACITY) * 2;
+            b->_audioRing[idx] = outL;
+            b->_audioRing[idx + 1] = outR;
+            b->_ringWrite = w + 1;
+        }
+    }
 }
 
 static uint16_t s_sio_write_register(struct GBASIODriver* driver, uint32_t address, uint16_t value) {
@@ -738,6 +779,7 @@ static void* s_emu_thread_main(void* arg) {
 }
 
 - (void)runEmulationLoop {
+    pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
     uint64_t nextDeadlineNs = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
     while (_isRunning) {
         @autoreleasepool {

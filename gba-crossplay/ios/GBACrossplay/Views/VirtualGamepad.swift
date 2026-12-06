@@ -391,10 +391,6 @@ struct VirtualGamepad: View {
                     var next = keysBitmask & ~dpadMask
                     if dist > 14.0 {
                         let bit: Int = abs(dx) > abs(dy) ? (dx > 0 ? 4 : 5) : (dy > 0 ? 7 : 6)
-                        if (keysBitmask & (1 << bit)) == 0 {
-                            haptic.impactOccurred()
-                            haptic.prepare()
-                        }
                         next |= (1 << bit)
                     }
                     if next != keysBitmask {

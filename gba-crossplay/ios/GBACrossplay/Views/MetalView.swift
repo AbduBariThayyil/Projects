@@ -13,7 +13,8 @@ struct MetalView: UIViewRepresentable {
         mtkView.framebufferOnly = true
         mtkView.colorPixelFormat = .bgra8Unorm
         mtkView.clearColor = MTLClearColor(red: 0.04, green: 0.04, blue: 0.06, alpha: 1.0)
-        mtkView.preferredFramesPerSecond = 120
+        mtkView.preferredFramesPerSecond = 60
+        mtkView.presentsWithTransaction = false
         return mtkView
     }
 
