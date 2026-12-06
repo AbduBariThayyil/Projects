@@ -50,15 +50,17 @@ struct ContentView: View {
     @StateObject private var bridgeObserver = BridgeObserver()
     @StateObject private var gamepadLayout = GamepadLayoutSettings()
 
+    @AppStorage("cfg_fill_screen") private var fillScreen: Bool = true
     @AppStorage("cfg_rewind_min") private var rewindMinutes: Int = 10
     @AppStorage("cfg_rewind_step") private var rewindStepFrames: Int = 10
-    @AppStorage("cfg_autosave_sec") private var autoSaveSec: Int = 5
 
     @State private var keysBitmask: UInt32 = 0
     @State private var isShowingLobby: Bool = false
     @State private var isShowingLibrary: Bool = false
     @State private var isShowingSettings: Bool = false
     @State private var isEditingLayout: Bool = false
+    @State private var isShowingButtonPicker: Bool = false
+    @State private var layoutSnapshot: GamepadLayoutSettings.Snapshot? = nil
     @State private var isImportingROM: Bool = false
     @State private var manualIP: String = ""
     @State private var loadedROMName: String = "No ROM Loaded"
@@ -69,67 +71,46 @@ struct ContentView: View {
         GeometryReader { geo in
             let isLandscape = geo.size.width > geo.size.height
             ZStack {
-                Color(red: 0.07, green: 0.07, blue: 0.09).ignoresSafeArea()
+                Color.black.ignoresSafeArea()
+
+                if fillScreen {
+                    MetalView()
+                        .ignoresSafeArea()
+                }
 
                 VStack(spacing: 8) {
                     topBar
 
-                    if isLandscape {
-                        HStack(spacing: 12) {
+                    if !fillScreen {
+                        if isLandscape {
                             MetalView()
                                 .aspectRatio(1.5, contentMode: .fit)
-                                .frame(maxWidth: geo.size.width * 0.65, maxHeight: geo.size.height * 0.65)
+                                .frame(maxWidth: geo.size.width * 0.72, maxHeight: geo.size.height * 0.65)
                                 .background(Color.black)
                                 .cornerRadius(12)
+                        } else {
+                            MetalView()
+                                .aspectRatio(1.5, contentMode: .fit)
+                                .frame(maxWidth: .infinity, maxHeight: geo.size.height * 0.45)
+                                .background(Color.black)
+                                .cornerRadius(12)
+                                .padding(.horizontal, 12)
                         }
-                        VirtualGamepad(keysBitmask: $keysBitmask, layout: gamepadLayout, isEditingLayout: $isEditingLayout)
-                            .frame(maxHeight: geo.size.height * 0.30)
-                    } else {
-                        MetalView()
-                            .aspectRatio(1.5, contentMode: .fit)
-                            .frame(maxWidth: .infinity, maxHeight: geo.size.height * 0.45)
-                            .background(Color.black)
-                            .cornerRadius(12)
-                            .padding(.horizontal, 12)
-
-                        Button(action: { isShowingSettings = true }) {
-                Image(systemName: "gearshape.fill")
-                    .font(.title3)
-                    .foregroundColor(.white.opacity(0.85))
-            }
-
-            Spacer()
-                        VirtualGamepad(keysBitmask: $keysBitmask, layout: gamepadLayout, isEditingLayout: $isEditingLayout)
-                            .padding(.bottom, 8)
                     }
+
+                    Spacer()
+
+                    VirtualGamepad(
+                        keysBitmask: $keysBitmask,
+                        layout: gamepadLayout,
+                        isEditingLayout: $isEditingLayout,
+                        onToast: { msg in showToast(msg) }
+                    )
+                    .padding(.bottom, isLandscape ? 8 : 12)
                 }
 
                 if isEditingLayout {
-                    VStack {
-                        HStack {
-                            Text("Drag any button to remap its position")
-                                .font(.caption.bold())
-                                .foregroundColor(.black)
-                            Button("Done") { isEditingLayout = false }
-                                .font(.caption.bold())
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 4)
-                                .background(Color.black)
-                                .foregroundColor(.yellow)
-                                .cornerRadius(8)
-                        }
-                        .padding(10)
-                        .background(Color.yellow)
-                        .cornerRadius(12)
-                        .padding(.top, 50)
-                        Button(action: { isShowingSettings = true }) {
-                Image(systemName: "gearshape.fill")
-                    .font(.title3)
-                    .foregroundColor(.white.opacity(0.85))
-            }
-
-            Spacer()
-                    }
+                    remapOverlayBar
                 }
 
                 if let banner = statusBanner {
@@ -139,16 +120,10 @@ struct ContentView: View {
                             .foregroundColor(.black)
                             .padding(.horizontal, 14)
                             .padding(.vertical, 6)
-                            .background(Color.green.opacity(0.9))
+                            .background(Color.green.opacity(0.92))
                             .cornerRadius(10)
-                            .padding(.top, 46)
-                        Button(action: { isShowingSettings = true }) {
-                Image(systemName: "gearshape.fill")
-                    .font(.title3)
-                    .foregroundColor(.white.opacity(0.85))
-            }
-
-            Spacer()
+                            .padding(.top, 52)
+                        Spacer()
                     }
                 }
             }
@@ -165,17 +140,16 @@ struct ContentView: View {
         .sheet(isPresented: $isShowingSettings) {
             settingsSheet
         }
-        .fileImporter(isPresented: $isImportingROM,
-                      allowedContentTypes: [UTType.data],
-                      allowsMultipleSelection: false) { result in
-            if case let .success(urls) = result, let srcURL = urls.first {
-                importAndLoadROM(from: srcURL)
+        .onReceive(NotificationCenter.default.publisher(for: .openGbaROMURL)) { note in
+            if let url = note.object as? URL {
+                importAndLoadROM(from: url)
             }
         }
         .onAppear {
             discovery.startScanning()
             EmulatorBridge.shared.configureRewindMinutes(Int32(rewindMinutes), intervalFrames: Int32(rewindStepFrames))
-            EmulatorBridge.shared.setAutoSaveIntervalSec(Int32(autoSaveSec))
+            EmulatorBridge.shared.setAutoSaveIntervalSec(5)
+            ensureDocumentsFolderVisible()
             refreshROMFiles()
             if let firstROM = romFiles.first {
                 loadROM(url: firstROM)
@@ -185,71 +159,98 @@ struct ContentView: View {
 
     private var topBar: some View {
         HStack(spacing: 10) {
-            Button(action: {
-                refreshROMFiles()
-                isShowingLibrary = true
-            }) {
-                HStack(spacing: 6) {
-                    Image(systemName: "folder.fill")
-                    Text(loadedROMName)
-                        .lineLimit(1)
-                }
-                .font(.caption.bold())
-                .foregroundColor(.white)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(Color.white.opacity(0.12))
-                .cornerRadius(12)
-            }
-
-            Button(action: { isShowingLobby = true }) {
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(bridgeObserver.isConnected ? Color.green : (bridgeObserver.isHosting ? Color.orange : Color.yellow))
-                        .frame(width: 8, height: 8)
-                    Text(bridgeObserver.isConnected ? "Linked: \(bridgeObserver.peerName)" : (bridgeObserver.isHosting ? "Hosting..." : "Link Remote"))
-                        .font(.caption.bold())
-                        .foregroundColor(.white)
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(Color.white.opacity(0.12))
-                .cornerRadius(12)
-            }
-
             Menu {
+                Button {
+                    refreshROMFiles()
+                    isShowingLibrary = true
+                } label: {
+                    Label("Games (\(romFiles.count))", systemImage: "folder.fill")
+                }
+
+                Button {
+                    isShowingLobby = true
+                } label: {
+                    Label(
+                        bridgeObserver.isConnected ? "Link: \(bridgeObserver.peerName)" :
+                            (bridgeObserver.isHosting ? "Link: Hosting..." : "Link Remote"),
+                        systemImage: "antenna.radiowaves.left.and.right"
+                    )
+                }
+
+                Divider()
+
                 if EmulatorBridge.shared.isHostOrSinglePlayer {
-                    Button("Save slot 1") {
+                    Button {
                         let ok = EmulatorBridge.shared.saveStateSlot(1)
                         showToast(ok ? "Save slot 1" : "Save Failed")
+                    } label: {
+                        Label("Save slot 1", systemImage: "square.and.arrow.down")
                     }
-                    Button("Load slot 1") {
+
+                    Button {
                         let ok = EmulatorBridge.shared.loadStateSlot(1)
                         showToast(ok ? "Load slot 1" : "Slot 1 Empty")
+                    } label: {
+                        Label("Load slot 1", systemImage: "arrow.uturn.down.circle")
                     }
-                    Divider()
-                    Button("0.25x (Slow)") { setSpeed(25, active: true) }
-                    Button("0.5x (Slow)")  { setSpeed(50, active: true) }
-                    Button("0.75x (Slow)") { setSpeed(75, active: true) }
-                    Button("1x (Normal)")  { setSpeed(2, active: false) }
-                    Button("2x Fast")      { setSpeed(2, active: true) }
-                    Button("3x Fast")      { setSpeed(3, active: true) }
-                    Button("4x Fast")      { setSpeed(4, active: true) }
-                    Button("8x Fast")      { setSpeed(8, active: true) }
-                    Button("MAX (Unbounded)") { setSpeed(255, active: true) }
+
+                    Menu {
+                        Button("0.25x (Slow)") { setSpeed(25, active: true) }
+                        Button("0.5x (Slow)")  { setSpeed(50, active: true) }
+                        Button("0.75x (Slow)") { setSpeed(75, active: true) }
+                        Button("1x (Normal)")  { setSpeed(2, active: false) }
+                        Button("2x Fast")      { setSpeed(2, active: true) }
+                        Button("3x Fast")      { setSpeed(3, active: true) }
+                        Button("4x Fast")      { setSpeed(4, active: true) }
+                        Button("8x Fast")      { setSpeed(8, active: true) }
+                        Button("MAX (Unbounded)") { setSpeed(255, active: true) }
+                    } label: {
+                        Label("Speed", systemImage: "bolt.fill")
+                    }
                 } else {
                     Text("Client Mode: Host controls Save/Load/FF")
                 }
+
+                Divider()
+
+                Button {
+                    enterRemapMode()
+                } label: {
+                    Label("Remap Controls", systemImage: "arrow.up.left.and.arrow.down.right")
+                }
+
+                Button {
+                    isShowingSettings = true
+                } label: {
+                    Label("Settings", systemImage: "gearshape.fill")
+                }
             } label: {
-                Image(systemName: "ellipsis.circle.fill")
-                    .font(.title3)
-                    .foregroundColor(.white.opacity(0.85))
+                HStack(spacing: 6) {
+                    Image(systemName: "line.3.horizontal")
+                    Text("Menu")
+                }
+                .font(.caption.bold())
+                .foregroundColor(.white)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(Color.black.opacity(0.55))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.25), lineWidth: 1))
+                .cornerRadius(12)
             }
 
-            Button(action: { isShowingSettings = true }) {
-                Image(systemName: "gearshape.fill")
-                    .font(.title3)
-                    .foregroundColor(.white.opacity(0.85))
+            if bridgeObserver.isConnected || bridgeObserver.isHosting {
+                HStack(spacing: 5) {
+                    Circle()
+                        .fill(bridgeObserver.isConnected ? Color.green : Color.orange)
+                        .frame(width: 7, height: 7)
+                    Text(bridgeObserver.isConnected ? bridgeObserver.peerName : "Hosting")
+                        .font(.caption2.bold())
+                        .foregroundColor(.white)
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+                .background(Color.black.opacity(0.5))
+                .cornerRadius(10)
             }
 
             Spacer()
@@ -284,15 +285,100 @@ struct ContentView: View {
             }
         }
         .padding(.horizontal, 16)
-        .padding(.top, 6)
+        .padding(.top, 8)
+    }
+
+    private var remapOverlayBar: some View {
+        VStack {
+            HStack(spacing: 10) {
+                Text("Remap")
+                    .font(.caption.bold())
+                    .foregroundColor(.black)
+
+                Button {
+                    isShowingButtonPicker = true
+                } label: {
+                    Label("Add / Remove", systemImage: "plus.slash.minus")
+                        .font(.caption.bold())
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Color.black.opacity(0.85))
+                        .foregroundColor(.white)
+                        .cornerRadius(8)
+                }
+                .popover(isPresented: $isShowingButtonPicker) {
+                    buttonPickerPopover
+                }
+
+                Button("Reset") {
+                    gamepadLayout.resetToDefaults()
+                }
+                .font(.caption.bold())
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Color.red.opacity(0.9))
+                .foregroundColor(.white)
+                .cornerRadius(8)
+
+                Button("Cancel") {
+                    if let snap = layoutSnapshot {
+                        gamepadLayout.restoreSnapshot(snap)
+                    }
+                    layoutSnapshot = nil
+                    isEditingLayout = false
+                }
+                .font(.caption.bold())
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Color.black.opacity(0.25))
+                .foregroundColor(.black)
+                .cornerRadius(8)
+
+                Button("Done") {
+                    layoutSnapshot = nil
+                    isEditingLayout = false
+                }
+                .font(.caption.bold())
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Color.black)
+                .foregroundColor(.yellow)
+                .cornerRadius(8)
+            }
+            .padding(10)
+            .background(Color.yellow)
+            .cornerRadius(12)
+            .shadow(radius: 6)
+            .padding(.top, 52)
+            Spacer()
+        }
+    }
+
+    private var buttonPickerPopover: some View {
+        NavigationView {
+            List {
+                Toggle("Rewind (REW)", isOn: $gamepadLayout.showRewind)
+                Toggle("Spam (SPAM)", isOn: $gamepadLayout.showSpam)
+                Toggle("Turbo (TURBO)", isOn: $gamepadLayout.showTurbo)
+                Toggle("Quick Save (QS)", isOn: $gamepadLayout.showQuickSave)
+                Toggle("Quick Load (QL)", isOn: $gamepadLayout.showQuickLoad)
+                Toggle("L Shoulder", isOn: $gamepadLayout.showL)
+                Toggle("R Shoulder", isOn: $gamepadLayout.showR)
+                Toggle("Start", isOn: $gamepadLayout.showStart)
+                Toggle("Select", isOn: $gamepadLayout.showSelect)
+            }
+            .navigationTitle("Buttons")
+            .navigationBarItems(trailing: Button("Done") { isShowingButtonPicker = false })
+        }
+        .frame(minWidth: 280, minHeight: 380)
     }
 
     private var librarySheet: some View {
         NavigationView {
             List {
-                Section(header: Text("GBA Games (Documents)")) {
+                Section(header: Text("GBA Games (On My iPad → LinkBoy)")) {
                     if romFiles.isEmpty {
-                        Text("No .gba ROMs imported yet. Tap 'Import .gba ROM' below or drop files into GBA Crossplay in the Files app.")
+                        Text("No .gba ROMs found yet. Tap 'Import .gba ROM from Files' below, or drop .gba files into On My iPad → LinkBoy → ROMs.")
                             .foregroundColor(.secondary)
                             .font(.subheadline)
                     } else {
@@ -305,13 +391,7 @@ struct ContentView: View {
                                     Image(systemName: "gamecontroller")
                                     Text(url.deletingPathExtension().lastPathComponent)
                                         .foregroundColor(.primary)
-                                    Button(action: { isShowingSettings = true }) {
-                Image(systemName: "gearshape.fill")
-                    .font(.title3)
-                    .foregroundColor(.white.opacity(0.85))
-            }
-
-            Spacer()
+                                    Spacer()
                                     if url.deletingPathExtension().lastPathComponent == loadedROMName {
                                         Image(systemName: "checkmark.circle.fill")
                                             .foregroundColor(.green)
@@ -328,8 +408,22 @@ struct ContentView: View {
                     }
                 }
             }
-            .navigationTitle("ROM Library")
+            .navigationTitle("Games")
             .navigationBarItems(trailing: Button("Done") { isShowingLibrary = false })
+            .fileImporter(
+                isPresented: $isImportingROM,
+                allowedContentTypes: [UTType.data, UTType.item],
+                allowsMultipleSelection: false
+            ) { result in
+                switch result {
+                case let .success(urls):
+                    if let srcURL = urls.first {
+                        importAndLoadROM(from: srcURL)
+                    }
+                case let .failure(error):
+                    showToast("Import error: \(error.localizedDescription)")
+                }
+            }
         }
     }
 
@@ -341,13 +435,7 @@ struct ContentView: View {
                         HStack {
                             Text(bridgeObserver.isConnected ? "Connected to \(bridgeObserver.peerName)" : "Hosting on port 52841 (waiting for peer...)")
                                 .font(.subheadline)
-                            Button(action: { isShowingSettings = true }) {
-                Image(systemName: "gearshape.fill")
-                    .font(.title3)
-                    .foregroundColor(.white.opacity(0.85))
-            }
-
-            Spacer()
+                            Spacer()
                             Button("Disconnect", role: .destructive) {
                                 EmulatorBridge.shared.disconnect()
                                 bridgeObserver.isHosting = false
@@ -385,13 +473,7 @@ struct ContentView: View {
                                         .font(.caption)
                                         .foregroundColor(.secondary)
                                 }
-                                Button(action: { isShowingSettings = true }) {
-                Image(systemName: "gearshape.fill")
-                    .font(.title3)
-                    .foregroundColor(.white.opacity(0.85))
-            }
-
-            Spacer()
+                                Spacer()
                                 Button("Join") {
                                     connect(to: host.ip, port: host.port)
                                 }
@@ -420,6 +502,10 @@ struct ContentView: View {
     private var settingsSheet: some View {
         NavigationView {
             Form {
+                Section(header: Text("Display")) {
+                    Toggle("Fill Screen (Stretch)", isOn: $fillScreen)
+                }
+
                 Section(header: Text("Rewind (Single Player)")) {
                     Picker("Rewind Buffer", selection: $rewindMinutes) {
                         Text("Off").tag(0)
@@ -443,47 +529,21 @@ struct ContentView: View {
                     }
                 }
 
-                Section(header: Text("Save File Sync (.sav)")) {
-                    Picker("Auto-Save Frequency", selection: $autoSaveSec) {
-                        Text("Every 5 seconds").tag(5)
-                        Text("Every 10 seconds").tag(10)
-                        Text("Every 30 seconds").tag(30)
-                        Text("Every 60 seconds").tag(60)
-                        Text("On Exit Only").tag(0)
-                    }
-                    .onChange(of: autoSaveSec) { val in
-                        EmulatorBridge.shared.setAutoSaveIntervalSec(Int32(val))
-                    }
-
-                    Button("Flush Save to Disk Now") {
-                        EmulatorBridge.shared.flushSave()
-                        showToast("Save Flushed")
-                    }
-                }
-
-                Section(header: Text("On-Screen Buttons (Add / Remove)")) {
-                    Toggle("Rewind Button (REW)", isOn: $gamepadLayout.showRewind)
-                    Toggle("Spam Button (SPAM)", isOn: $gamepadLayout.showSpam)
-                    Toggle("Turbo Button", isOn: $gamepadLayout.showTurbo)
-                    Toggle("L Shoulder", isOn: $gamepadLayout.showL)
-                    Toggle("R Shoulder", isOn: $gamepadLayout.showR)
-                    Toggle("Start Button", isOn: $gamepadLayout.showStart)
-                    Toggle("Select Button", isOn: $gamepadLayout.showSelect)
-                }
-
-                Section(header: Text("Remap Button Positions")) {
-                    Button(isEditingLayout ? "Finish Moving Buttons" : "Move / Remap Buttons on Screen") {
-                        isEditingLayout.toggle()
+                Section(header: Text("Controls")) {
+                    Button("Remap / Add / Remove Controls") {
                         isShowingSettings = false
-                    }
-                    Button("Reset Button Positions", role: .destructive) {
-                        gamepadLayout.resetPositions()
+                        enterRemapMode()
                     }
                 }
             }
             .navigationTitle("Settings")
             .navigationBarItems(trailing: Button("Done") { isShowingSettings = false })
         }
+    }
+
+    private func enterRemapMode() {
+        layoutSnapshot = gamepadLayout.captureSnapshot()
+        isEditingLayout = true
     }
 
     private func connect(to ip: String, port: UInt16) {
@@ -499,22 +559,42 @@ struct ContentView: View {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
     }
 
+    private func romsDir() -> URL {
+        documentsDir().appendingPathComponent("ROMs", isDirectory: true)
+    }
+
+    private func ensureDocumentsFolderVisible() {
+        let dir = romsDir()
+        if !FileManager.default.fileExists(atPath: dir.path) {
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+    }
+
     private func refreshROMFiles() {
-        let dir = documentsDir()
-        let items = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
-        romFiles = items.filter { $0.pathExtension.lowercased() == "gba" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+        var found: [URL] = []
+        for base in [documentsDir(), romsDir()] {
+            let items = (try? FileManager.default.contentsOfDirectory(at: base, includingPropertiesForKeys: nil)) ?? []
+            found.append(contentsOf: items.filter { $0.pathExtension.lowercased() == "gba" })
+        }
+        var seen = Set<String>()
+        romFiles = found
+            .filter { seen.insert($0.lastPathComponent).inserted }
+            .sorted { $0.lastPathComponent.localizedCaseInsensitiveCompare($1.lastPathComponent) == .orderedAscending }
     }
 
     private func importAndLoadROM(from srcURL: URL) {
         let accessed = srcURL.startAccessingSecurityScopedResource()
         defer { if accessed { srcURL.stopAccessingSecurityScopedResource() } }
 
-        let dstURL = documentsDir().appendingPathComponent(srcURL.lastPathComponent)
+        ensureDocumentsFolderVisible()
+        let dstURL = romsDir().appendingPathComponent(srcURL.lastPathComponent)
         do {
-            if FileManager.default.fileExists(atPath: dstURL.path) {
-                try FileManager.default.removeItem(at: dstURL)
+            if srcURL.standardizedFileURL != dstURL.standardizedFileURL {
+                if FileManager.default.fileExists(atPath: dstURL.path) {
+                    try FileManager.default.removeItem(at: dstURL)
+                }
+                try FileManager.default.copyItem(at: srcURL, to: dstURL)
             }
-            try FileManager.default.copyItem(at: srcURL, to: dstURL)
             refreshROMFiles()
             loadROM(url: dstURL)
             isShowingLibrary = false

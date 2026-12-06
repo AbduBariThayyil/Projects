@@ -8,6 +8,8 @@ class GamepadLayoutSettings: ObservableObject {
     @AppStorage("btn_show_turbo") var showTurbo: Bool = true
     @AppStorage("btn_show_rewind") var showRewind: Bool = true
     @AppStorage("btn_show_spam") var showSpam: Bool = true
+    @AppStorage("btn_show_qs") var showQuickSave: Bool = false
+    @AppStorage("btn_show_ql") var showQuickLoad: Bool = false
 
     @AppStorage("pos_dpad_x") var dpadX: Double = 0
     @AppStorage("pos_dpad_y") var dpadY: Double = 0
@@ -23,8 +25,40 @@ class GamepadLayoutSettings: ObservableObject {
     @AppStorage("pos_rewind_y") var rewindY: Double = 0
     @AppStorage("pos_spam_x") var spamX: Double = 0
     @AppStorage("pos_spam_y") var spamY: Double = 0
+    @AppStorage("pos_qs_x") var qsX: Double = 0
+    @AppStorage("pos_qs_y") var qsY: Double = 0
+    @AppStorage("pos_ql_x") var qlX: Double = 0
+    @AppStorage("pos_ql_y") var qlY: Double = 0
     @AppStorage("pos_menu_x") var menuX: Double = 0
     @AppStorage("pos_menu_y") var menuY: Double = 0
+
+    struct Snapshot {
+        let showL, showR, showStart, showSelect, showTurbo, showRewind, showSpam, showQuickSave, showQuickLoad: Bool
+        let dpadX, dpadY, abX, abY, lX, lY, rX, rY, turboX, turboY, rewindX, rewindY, spamX, spamY, qsX, qsY, qlX, qlY, menuX, menuY: Double
+    }
+
+    func captureSnapshot() -> Snapshot {
+        Snapshot(
+            showL: showL, showR: showR, showStart: showStart, showSelect: showSelect,
+            showTurbo: showTurbo, showRewind: showRewind, showSpam: showSpam,
+            showQuickSave: showQuickSave, showQuickLoad: showQuickLoad,
+            dpadX: dpadX, dpadY: dpadY, abX: abX, abY: abY, lX: lX, lY: lY, rX: rX, rY: rY,
+            turboX: turboX, turboY: turboY, rewindX: rewindX, rewindY: rewindY,
+            spamX: spamX, spamY: spamY, qsX: qsX, qsY: qsY, qlX: qlX, qlY: qlY,
+            menuX: menuX, menuY: menuY
+        )
+    }
+
+    func restoreSnapshot(_ s: Snapshot) {
+        showL = s.showL; showR = s.showR; showStart = s.showStart; showSelect = s.showSelect
+        showTurbo = s.showTurbo; showRewind = s.showRewind; showSpam = s.showSpam
+        showQuickSave = s.showQuickSave; showQuickLoad = s.showQuickLoad
+        dpadX = s.dpadX; dpadY = s.dpadY; abX = s.abX; abY = s.abY
+        lX = s.lX; lY = s.lY; rX = s.rX; rY = s.rY
+        turboX = s.turboX; turboY = s.turboY; rewindX = s.rewindX; rewindY = s.rewindY
+        spamX = s.spamX; spamY = s.spamY; qsX = s.qsX; qsY = s.qsY; qlX = s.qlX; qlY = s.qlY
+        menuX = s.menuX; menuY = s.menuY
+    }
 
     func resetPositions() {
         dpadX = 0; dpadY = 0
@@ -34,7 +68,54 @@ class GamepadLayoutSettings: ObservableObject {
         turboX = 0; turboY = 0
         rewindX = 0; rewindY = 0
         spamX = 0; spamY = 0
+        qsX = 0; qsY = 0
+        qlX = 0; qlY = 0
         menuX = 0; menuY = 0
+    }
+
+    func resetToDefaults() {
+        resetPositions()
+        showL = true
+        showR = true
+        showStart = true
+        showSelect = true
+        showTurbo = true
+        showRewind = true
+        showSpam = true
+        showQuickSave = false
+        showQuickLoad = false
+    }
+}
+
+private struct DraggableControl<Content: View>: View {
+    @Binding var x: Double
+    @Binding var y: Double
+    let isEditingLayout: Bool
+    @ViewBuilder let content: () -> Content
+    @State private var dragStart: CGSize? = nil
+
+    var body: some View {
+        content()
+            .overlay(
+                RoundedRectangle(cornerRadius: 12)
+                    .stroke(Color.yellow, style: StrokeStyle(lineWidth: isEditingLayout ? 2 : 0, dash: [5]))
+            )
+            .offset(x: x, y: y)
+            .highPriorityGesture(
+                isEditingLayout ? DragGesture(minimumDistance: 0)
+                    .onChanged { val in
+                        if dragStart == nil {
+                            dragStart = CGSize(width: x, height: y)
+                        }
+                        if let start = dragStart {
+                            x = start.width + val.translation.width
+                            y = start.height + val.translation.height
+                        }
+                    }
+                    .onEnded { _ in
+                        dragStart = nil
+                    } : nil
+            )
     }
 }
 
@@ -42,6 +123,7 @@ struct VirtualGamepad: View {
     @Binding var keysBitmask: UInt32
     @ObservedObject var layout: GamepadLayoutSettings
     @Binding var isEditingLayout: Bool
+    var onToast: ((String) -> Void)? = nil
 
     @State private var isTurboActive: Bool = false
     @State private var isRewindActive: Bool = false
@@ -76,6 +158,18 @@ struct VirtualGamepad: View {
                 if layout.showTurbo {
                     draggableControl(x: $layout.turboX, y: $layout.turboY) {
                         turboPill
+                    }
+                }
+
+                if layout.showQuickSave {
+                    draggableControl(x: $layout.qsX, y: $layout.qsY) {
+                        quickSavePill
+                    }
+                }
+
+                if layout.showQuickLoad {
+                    draggableControl(x: $layout.qlX, y: $layout.qlY) {
+                        quickLoadPill
                     }
                 }
 
@@ -121,19 +215,8 @@ struct VirtualGamepad: View {
     }
 
     @ViewBuilder
-    private func draggableControl<Content: View>(x: Binding<Double>, y: Binding<Double>, @ViewBuilder content: () -> Content) -> some View {
-        content()
-            .overlay(
-                RoundedRectangle(cornerRadius: 12)
-                    .stroke(Color.yellow, style: StrokeStyle(lineWidth: isEditingLayout ? 2 : 0, dash: [5]))
-            )
-            .offset(x: x.wrappedValue, y: y.wrappedValue)
-            .highPriorityGesture(
-                isEditingLayout ? DragGesture().onChanged { val in
-                    x.wrappedValue += val.translation.width * 0.15
-                    y.wrappedValue += val.translation.height * 0.15
-                } : nil
-            )
+    private func draggableControl<Content: View>(x: Binding<Double>, y: Binding<Double>, @ViewBuilder content: @escaping () -> Content) -> some View {
+        DraggableControl(x: x, y: y, isEditingLayout: isEditingLayout, content: content)
     }
 
     private func shoulderButton(_ title: String, bit: Int) -> some View {
@@ -203,6 +286,48 @@ struct VirtualGamepad: View {
                     EmulatorBridge.shared.setRewindActive(false)
                 }
         )
+    }
+
+    private var quickSavePill: some View {
+        Button(action: {
+            if !isEditingLayout {
+                haptic.impactOccurred()
+                let ok = EmulatorBridge.shared.saveStateSlot(1)
+                onToast?(ok ? "Save slot 1" : "Save Failed")
+            }
+        }) {
+            HStack(spacing: 4) {
+                Image(systemName: "square.and.arrow.down")
+                Text("QS")
+            }
+            .font(.caption.bold())
+            .foregroundColor(.white)
+            .frame(width: 68, height: 38)
+            .background(Color.green.opacity(0.32))
+            .cornerRadius(19)
+            .overlay(RoundedRectangle(cornerRadius: 19).stroke(Color.green, lineWidth: 1))
+        }
+    }
+
+    private var quickLoadPill: some View {
+        Button(action: {
+            if !isEditingLayout {
+                haptic.impactOccurred()
+                let ok = EmulatorBridge.shared.loadStateSlot(1)
+                onToast?(ok ? "Load slot 1" : "Slot 1 Empty")
+            }
+        }) {
+            HStack(spacing: 4) {
+                Image(systemName: "arrow.uturn.down.circle")
+                Text("QL")
+            }
+            .font(.caption.bold())
+            .foregroundColor(.white)
+            .frame(width: 68, height: 38)
+            .background(Color.teal.opacity(0.32))
+            .cornerRadius(19)
+            .overlay(RoundedRectangle(cornerRadius: 19).stroke(Color.teal, lineWidth: 1))
+        }
     }
 
     private var turboPill: some View {
