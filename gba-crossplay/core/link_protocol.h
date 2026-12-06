@@ -81,9 +81,12 @@ typedef struct {
 } GBAPacketPingPong;
 #pragma pack(pop)
 
+#define GBA_LINK_RECV_WOULDBLOCK -4
+
 /* Helper Functions */
 void gba_link_header_init(GBALinkHeader* hdr, GBALinkPacketType type, uint8_t player_id, uint16_t payload_len);
 bool gba_link_header_validate(const GBALinkHeader* hdr);
+void gba_link_configure_socket(int socket_fd);
 
 int gba_link_send_packet(int socket_fd, GBALinkPacketType type, uint8_t player_id, const void* payload, uint16_t len);
 int gba_link_recv_header(int socket_fd, GBALinkHeader* hdr);

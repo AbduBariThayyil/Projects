@@ -17,8 +17,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <poll.h>
 #include <sys/socket.h>
-#include <sys/select.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <fcntl.h>
@@ -55,6 +55,70 @@ struct GBAEmulator {
     uint32_t crc32;
 };
 
+static bool handle_incoming_packet(GBAEmulator* emu, const GBALinkHeader* hdr, bool* got_sio_reply, GBAPacketSIOMulti* out_sio_reply) {
+    if (!emu || !hdr || emu->socket_fd < 0) return false;
+
+    if (hdr->type == PKT_TURBO_STATE) {
+        GBAPacketTurbo turbo_pkt;
+        if (gba_link_recv_payload(emu->socket_fd, hdr, &turbo_pkt, sizeof(turbo_pkt)) > 0) {
+            gba_turbo_set_remote(&emu->turbo, hdr->player_id, turbo_pkt.is_turbo == 1);
+        }
+        return true;
+    } else if (hdr->type == PKT_HANDSHAKE) {
+        GBAPacketHandshake hs;
+        if (gba_link_recv_payload(emu->socket_fd, hdr, &hs, sizeof(hs)) > 0 && emu->player_id == 0) {
+            GBAPacketWelcome welcome;
+            memset(&welcome, 0, sizeof(welcome));
+            welcome.assigned_id = 1;
+            welcome.total_players = 2;
+            welcome.turbo_multiplier = emu->turbo.multiplier;
+            snprintf(welcome.host_name, sizeof(welcome.host_name), "%s", emu->title[0] ? emu->title : "GBA Host");
+            gba_link_send_packet(emu->socket_fd, PKT_WELCOME, 0, &welcome, sizeof(welcome));
+        }
+        return true;
+    } else if (hdr->type == PKT_PING) {
+        GBAPacketPingPong ping;
+        if (gba_link_recv_payload(emu->socket_fd, hdr, &ping, sizeof(ping)) > 0) {
+            gba_link_send_packet(emu->socket_fd, PKT_PONG, emu->player_id, &ping, sizeof(ping));
+        }
+        return true;
+    } else if (hdr->type == PKT_SIO_MULTI) {
+        GBAPacketSIOMulti multi_pkt;
+        if (gba_link_recv_payload(emu->socket_fd, hdr, &multi_pkt, sizeof(multi_pkt)) > 0) {
+            if (emu->player_id == 0) {
+                if (out_sio_reply) *out_sio_reply = multi_pkt;
+                if (got_sio_reply) *got_sio_reply = true;
+            } else {
+                GBAPacketSIOMulti reply;
+                memset(&reply, 0, sizeof(reply));
+                reply.transfer_id = multi_pkt.transfer_id;
+                reply.data[0] = multi_pkt.data[0];
+                reply.data[emu->player_id] = emu->local_send_data;
+                gba_link_send_packet(emu->socket_fd, PKT_SIO_MULTI, emu->player_id, &reply, sizeof(reply));
+
+                if (emu->gba) {
+                    emu->gba->memory.io[REG_SIOMULTI0 >> 1] = multi_pkt.data[0];
+                    emu->gba->memory.io[REG_SIOMULTI1 >> 1] = emu->local_send_data;
+                    emu->gba->memory.io[REG_SIOMULTI2 >> 1] = 0xFFFF;
+                    emu->gba->memory.io[REG_SIOMULTI3 >> 1] = 0xFFFF;
+                    emu->gba->memory.io[REG_SIOCNT >> 1] &= ~0x00C0;
+                    if (emu->gba->memory.io[REG_SIOCNT >> 1] & 0x4000) {
+                        GBARaiseIRQ(emu->gba, GBA_IRQ_SIO, 0);
+                    }
+                }
+            }
+        }
+        return true;
+    } else if (hdr->type == PKT_DISCONNECT) {
+        gba_emulator_disconnect_network(emu);
+        return false;
+    } else {
+        char sink[256];
+        gba_link_recv_payload(emu->socket_fd, hdr, sink, sizeof(sink));
+        return true;
+    }
+}
+
 static void av_post_audio_frame(struct mAVStream* stream, int16_t left, int16_t right) {
     struct CustomAVStream* custom = (struct CustomAVStream*)stream;
     if (!custom || !custom->emu) return;
@@ -63,6 +127,11 @@ static void av_post_audio_frame(struct mAVStream* stream, int16_t left, int16_t 
     emu->audio_buf[emu->audio_buf_count * 2] = left;
     emu->audio_buf[emu->audio_buf_count * 2 + 1] = right;
     emu->audio_buf_count++;
+
+    /* Poll network every ~64 audio samples (~2ms) so Slave responds to mid-frame SIO transfers */
+    if (emu->socket_fd >= 0 && emu->player_id != 0 && (emu->audio_buf_count & 63) == 0) {
+        gba_emulator_process_network(emu);
+    }
 
     if (emu->audio_buf_count >= 256) {
         gba_audio_feed(emu->audio_buf, emu->audio_buf_count, gba_turbo_is_active(&emu->turbo));
@@ -78,6 +147,9 @@ static uint16_t sio_write_register(struct GBASIODriver* driver, uint32_t address
 
     if (address == REG_SIOMLT_SEND) {
         emu->local_send_data = value;
+        if (emu->socket_fd >= 0 && emu->player_id != 0) {
+            gba_emulator_process_network(emu);
+        }
         return value;
     }
 
@@ -93,36 +165,51 @@ static uint16_t sio_write_register(struct GBASIODriver* driver, uint32_t address
                     pkt.data[0] = emu->local_send_data;
                     pkt.siocnt = value;
 
-                    gba_link_send_packet(emu->socket_fd, PKT_SIO_MULTI, 0, &pkt, sizeof(pkt));
+                    if (gba_link_send_packet(emu->socket_fd, PKT_SIO_MULTI, 0, &pkt, sizeof(pkt)) < 0) {
+                        gba_emulator_disconnect_network(emu);
+                        return (value & ~0x0080) | 0x0040;
+                    }
 
-                    /* Wait for Client's reply with 15ms timeout */
-                    fd_set rfds;
-                    FD_ZERO(&rfds);
-                    FD_SET(emu->socket_fd, &rfds);
-                    struct timeval tv = { 0, 15000 };
-                    int sel = select(emu->socket_fd + 1, &rfds, NULL, NULL, &tv);
+                    /* Wait for Client's reply with 40ms budget while handling out-of-band packets */
+                    bool got_reply = false;
+                    GBAPacketSIOMulti client_pkt;
+                    memset(&client_pkt, 0, sizeof(client_pkt));
 
-                    if (sel > 0) {
+                    int flags = fcntl(emu->socket_fd, F_GETFL, 0);
+                    fcntl(emu->socket_fd, F_SETFL, flags | O_NONBLOCK);
+
+                    for (int attempt = 0; attempt < 40 && !got_reply && emu->socket_fd >= 0; attempt++) {
                         GBALinkHeader reply_hdr;
-                        if (gba_link_recv_header(emu->socket_fd, &reply_hdr) > 0) {
-                            if (reply_hdr.type == PKT_SIO_MULTI) {
-                                GBAPacketSIOMulti client_pkt;
-                                if (gba_link_recv_payload(emu->socket_fd, &reply_hdr, &client_pkt, sizeof(client_pkt)) > 0) {
-                                    pkt.data[1] = client_pkt.data[1];
-                                }
+                        int r = gba_link_recv_header(emu->socket_fd, &reply_hdr);
+                        if (r > 0) {
+                            if (!handle_incoming_packet(emu, &reply_hdr, &got_reply, &client_pkt)) {
+                                break;
                             }
+                            continue;
+                        } else if (r == GBA_LINK_RECV_WOULDBLOCK) {
+                            struct pollfd pfd = { .fd = emu->socket_fd, .events = POLLIN, .revents = 0 };
+                            if (poll(&pfd, 1, 1) <= 0) {
+                                continue;
+                            }
+                        } else {
+                            gba_emulator_disconnect_network(emu);
+                            break;
                         }
+                    }
 
-                        /* Populate received data in GBA IO memory */
+                    if (emu->socket_fd >= 0) {
+                        fcntl(emu->socket_fd, F_SETFL, flags);
+                    }
+
+                    if (got_reply && emu->gba) {
                         emu->gba->memory.io[REG_SIOMULTI0 >> 1] = pkt.data[0];
-                        emu->gba->memory.io[REG_SIOMULTI1 >> 1] = pkt.data[1];
+                        emu->gba->memory.io[REG_SIOMULTI1 >> 1] = client_pkt.data[1];
                         emu->gba->memory.io[REG_SIOMULTI2 >> 1] = 0xFFFF;
                         emu->gba->memory.io[REG_SIOMULTI3 >> 1] = 0xFFFF;
 
-                        /* Clear Start bit, Clear Error bit */
-                        value &= ~0x00C0;
+                        /* Clear Start bit, Clear Error bit, Set Ready bit */
+                        value = (value & ~0x00C0) | 0x0008;
 
-                        /* Raise SIO IRQ if enabled */
                         if (value & 0x4000) {
                             GBARaiseIRQ(emu->gba, GBA_IRQ_SIO, 0);
                         }
@@ -130,10 +217,19 @@ static uint16_t sio_write_register(struct GBASIODriver* driver, uint32_t address
                         /* Link timeout: set Error bit (0x40), clear Start bit (0x80) */
                         value = (value & ~0x0080) | 0x0040;
                     }
+                } else {
+                    /* Slave: drain any pending packets */
+                    gba_emulator_process_network(emu);
                 }
             } else {
                 /* No cable connected in single player: clear Start bit, set Error bit */
                 value = (value & ~0x0080) | 0x0040;
+            }
+        } else if (emu->socket_fd >= 0) {
+            /* Keep Ready bit set when cable is connected */
+            value |= 0x0008;
+            if (emu->player_id != 0) {
+                value |= 0x0004;
             }
         }
         return value;
@@ -222,6 +318,8 @@ GBAEmulator* gba_emulator_create(const char* rom_path, uint8_t player_id, int so
 void gba_emulator_destroy(GBAEmulator* emu) {
     if (!emu) return;
 
+    gba_emulator_disconnect_network(emu);
+
     if (emu->gba) {
         GBASIOSetDriver(&emu->gba->sio, NULL, SIO_MULTI);
     }
@@ -264,50 +362,23 @@ void gba_emulator_process_network(GBAEmulator* emu) {
     fcntl(emu->socket_fd, F_SETFL, flags | O_NONBLOCK);
 
     GBALinkHeader hdr;
-    while (gba_link_recv_header(emu->socket_fd, &hdr) > 0) {
-        if (hdr.type == PKT_TURBO_STATE) {
-            GBAPacketTurbo turbo_pkt;
-            if (gba_link_recv_payload(emu->socket_fd, &hdr, &turbo_pkt, sizeof(turbo_pkt)) > 0) {
-                gba_turbo_set_remote(&emu->turbo, hdr.player_id, turbo_pkt.is_turbo == 1);
-            }
-        } else if (hdr.type == PKT_SIO_MULTI && emu->player_id != 0) {
-            /* Slave: Received multi transfer from Master */
-            GBAPacketSIOMulti multi_pkt;
-            if (gba_link_recv_payload(emu->socket_fd, &hdr, &multi_pkt, sizeof(multi_pkt)) > 0) {
-                /* Reply with our data */
-                GBAPacketSIOMulti reply;
-                memset(&reply, 0, sizeof(reply));
-                reply.transfer_id = multi_pkt.transfer_id;
-                reply.data[emu->player_id] = emu->local_send_data;
-                gba_link_send_packet(emu->socket_fd, PKT_SIO_MULTI, emu->player_id, &reply, sizeof(reply));
-
-                /* Update our IO memory */
-                if (emu->gba) {
-                    emu->gba->memory.io[REG_SIOMULTI0 >> 1] = multi_pkt.data[0];
-                    emu->gba->memory.io[REG_SIOMULTI1 >> 1] = emu->local_send_data;
-                    emu->gba->memory.io[REG_SIOMULTI2 >> 1] = 0xFFFF;
-                    emu->gba->memory.io[REG_SIOMULTI3 >> 1] = 0xFFFF;
-
-                    /* Complete transfer */
-                    emu->gba->memory.io[REG_SIOCNT >> 1] &= ~0x00C0;
-
-                    if (emu->gba->memory.io[REG_SIOCNT >> 1] & 0x4000) {
-                        GBARaiseIRQ(emu->gba, GBA_IRQ_SIO, 0);
-                    }
-                }
-            }
-        } else if (hdr.type == PKT_DISCONNECT) {
-            /* Peer disconnected: drop back to single player cleanly */
+    while (emu->socket_fd >= 0) {
+        int r = gba_link_recv_header(emu->socket_fd, &hdr);
+        if (r == GBA_LINK_RECV_WOULDBLOCK) {
+            break;
+        }
+        if (r <= 0) {
             gba_emulator_disconnect_network(emu);
             break;
-        } else {
-            /* Drain unhandled packet */
-            char sink[256];
-            gba_link_recv_payload(emu->socket_fd, &hdr, sink, sizeof(sink));
+        }
+        if (!handle_incoming_packet(emu, &hdr, NULL, NULL)) {
+            break;
         }
     }
 
-    fcntl(emu->socket_fd, F_SETFL, flags);
+    if (emu->socket_fd >= 0) {
+        fcntl(emu->socket_fd, F_SETFL, flags);
+    }
 }
 
 GBATurboCoordinator* gba_emulator_get_turbo(GBAEmulator* emu) {
@@ -359,16 +430,20 @@ void gba_emulator_set_network(GBAEmulator* emu, int socket_fd, uint8_t player_id
     emu->turbo.local_player_id = player_id;
 
     if (socket_fd >= 0) {
-        /* Enable TCP_NODELAY for sub-millisecond packet transmission */
-        int one = 1;
-        setsockopt(socket_fd, IPPROTO_TCP, TCP_NODELAY, (char*)&one, sizeof(one));
+        /* Enable TCP_NODELAY and SO_NOSIGPIPE for sub-millisecond packet transmission */
+        gba_link_configure_socket(socket_fd);
     }
 
     if (emu->gba) {
         /* Set player ID in REG_SIOCNT:
-           Bits 4-5: 00 = Master (Player 1), 01 = Slave 1 (Player 2) */
+           Bits 4-5: 00 = Master (Player 1), 01 = Slave 1 (Player 2)
+           Bit 2: Slave flag, Bit 3: Ready/SD flag */
         uint16_t siocnt = emu->gba->memory.io[REG_SIOCNT >> 1];
-        siocnt = (siocnt & ~0x0030) | ((player_id & 0x03) << 4);
+        siocnt = (siocnt & ~0x003C) | ((player_id & 0x03) << 4);
+        if (socket_fd >= 0) {
+            siocnt |= 0x0008;
+            if (player_id != 0) siocnt |= 0x0004;
+        }
         siocnt &= ~0x00C0; /* Clear error and start bits */
         emu->gba->memory.io[REG_SIOCNT >> 1] = siocnt;
 

@@ -322,11 +322,11 @@ int main(int argc, char** argv) {
                         SDL_Keycode k = ev.key.keysym.sym;
                         if (k == SDLK_ESCAPE) {
                             hud.menu_open = false;
-                        } else if (k == SDLK_UP) {
+                        } else if (k == SDLK_UP || k == SDLK_w) {
                             hud.menu_selected = (hud.menu_selected - 1 + MENU_COUNT) % MENU_COUNT;
-                        } else if (k == SDLK_DOWN) {
+                        } else if (k == SDLK_DOWN || k == SDLK_s) {
                             hud.menu_selected = (hud.menu_selected + 1) % MENU_COUNT;
-                        } else if (k == SDLK_LEFT) {
+                        } else if (k == SDLK_LEFT || k == SDLK_a) {
                             if (hud.menu_selected == MENU_SAVE_STATE || hud.menu_selected == MENU_LOAD_STATE) {
                                 hud.selected_slot = (hud.selected_slot > 1) ? hud.selected_slot - 1 : 9;
                             } else if (hud.menu_selected == MENU_MULTIPLAYER && hud.net_mode == GBA_NET_SINGLE_PLAYER) {
@@ -335,7 +335,7 @@ int main(int argc, char** argv) {
                                 hud.turbo_multiplier = (hud.turbo_multiplier <= 2) ? 4 : hud.turbo_multiplier - 1;
                                 if (turbo) turbo->multiplier = hud.turbo_multiplier;
                             }
-                        } else if (k == SDLK_RIGHT) {
+                        } else if (k == SDLK_RIGHT || k == SDLK_d) {
                             if (hud.menu_selected == MENU_SAVE_STATE || hud.menu_selected == MENU_LOAD_STATE) {
                                 hud.selected_slot = (hud.selected_slot < 9) ? hud.selected_slot + 1 : 1;
                             } else if (hud.menu_selected == MENU_MULTIPLAYER && hud.net_mode == GBA_NET_SINGLE_PLAYER) {
@@ -385,26 +385,60 @@ int main(int argc, char** argv) {
                                         }
                                         hud.menu_open = false;
                                     } else {
-                                        /* MIDGAME JOIN: Connect to Remote IP */
-                                        char target_ip[64] = "192.168.1.";
-                                        FILE* p = popen("GTK_THEME=catppuccin-mocha-teal-standard+default ADW_DEBUG_COLOR_SCHEME=prefer-dark zenity --entry --title='Join Multiplayer' --text='Enter Host IP Address:' --entry-text='192.168.1.' 2>/dev/null", "r");
-                                        if (p) {
-                                            if (fgets(target_ip, sizeof(target_ip), p)) {
-                                                size_t len = strlen(target_ip);
-                                                if (len > 0 && target_ip[len - 1] == '\n') target_ip[len - 1] = '\0';
+                                        /* MIDGAME JOIN: Auto-discover LAN hosts first, fallback to Manual IP */
+                                        char target_ip[64] = "";
+                                        uint16_t target_port = port;
+                                        GBADiscoveredHost found[8];
+                                        int n_hosts = gba_discovery_scan(found, 8, 1200);
+                                        if (n_hosts > 0) {
+                                            char cmd[2048] = "GTK_THEME=catppuccin-mocha-teal-standard+default ADW_DEBUG_COLOR_SCHEME=prefer-dark zenity --list --title='Link Remote (My Boy! Mode)' --text='Select Nearby Host:' --column='Target' --column='Host' --column='Game' ";
+                                            for (int h = 0; h < n_hosts; h++) {
+                                                char entry[256];
+                                                snprintf(entry, sizeof(entry), "'%s:%u' '%s' '%s' ",
+                                                         found[h].ip, found[h].port, found[h].hostname, found[h].game_title);
+                                                strncat(cmd, entry, sizeof(cmd) - strlen(cmd) - 1);
                                             }
-                                            pclose(p);
+                                            strncat(cmd, "'MANUAL' 'Manual IP...' 'Enter IP address' 2>/dev/null", sizeof(cmd) - strlen(cmd) - 1);
+                                            FILE* lp = popen(cmd, "r");
+                                            if (lp) {
+                                                char choice[128] = "";
+                                                if (fgets(choice, sizeof(choice), lp)) {
+                                                    size_t len = strlen(choice);
+                                                    if (len > 0 && choice[len - 1] == '\n') choice[len - 1] = '\0';
+                                                    if (strcmp(choice, "MANUAL") != 0 && choice[0] != '\0') {
+                                                        char* colon = strchr(choice, ':');
+                                                        if (colon) {
+                                                            *colon = '\0';
+                                                            target_port = (uint16_t)atoi(colon + 1);
+                                                        }
+                                                        snprintf(target_ip, sizeof(target_ip), "%s", choice);
+                                                    }
+                                                }
+                                                pclose(lp);
+                                            }
+                                        }
+                                        if (target_ip[0] == '\0') {
+                                            snprintf(target_ip, sizeof(target_ip), "192.168.1.");
+                                            FILE* p = popen("GTK_THEME=catppuccin-mocha-teal-standard+default ADW_DEBUG_COLOR_SCHEME=prefer-dark zenity --entry --title='Join Multiplayer' --text='Enter Host IP Address:' --entry-text='192.168.1.' 2>/dev/null", "r");
+                                            if (p) {
+                                                if (fgets(target_ip, sizeof(target_ip), p)) {
+                                                    size_t len = strlen(target_ip);
+                                                    if (len > 0 && target_ip[len - 1] == '\n') target_ip[len - 1] = '\0';
+                                                } else {
+                                                    target_ip[0] = '\0';
+                                                }
+                                                pclose(p);
+                                            }
                                         }
                                         if (target_ip[0] != '\0' && strcmp(target_ip, "192.168.1.") != 0) {
                                             int sfd = socket(AF_INET, SOCK_STREAM, 0);
                                             if (sfd >= 0) {
-                                                int one = 1;
-                                                setsockopt(sfd, IPPROTO_TCP, TCP_NODELAY, (char*)&one, sizeof(one));
+                                                gba_link_configure_socket(sfd);
 
                                                 struct sockaddr_in saddr;
                                                 memset(&saddr, 0, sizeof(saddr));
                                                 saddr.sin_family = AF_INET;
-                                                saddr.sin_port = htons(port);
+                                                saddr.sin_port = htons(target_port);
                                                 inet_pton(AF_INET, target_ip, &saddr.sin_addr);
                                                 if (connect(sfd, (struct sockaddr*)&saddr, sizeof(saddr)) == 0) {
                                                     socket_fd = sfd;
@@ -426,8 +460,8 @@ int main(int argc, char** argv) {
                                     /* MIDGAME DISCONNECT */
                                     gba_discovery_stop_beacon();
                                     if (listen_fd >= 0) { close(listen_fd); listen_fd = -1; }
-                                    if (socket_fd >= 0) { close(socket_fd); socket_fd = -1; }
                                     gba_emulator_disconnect_network(emu);
+                                    socket_fd = -1;
                                     hud.net_mode = GBA_NET_SINGLE_PLAYER;
                                     hud.connected = false;
                                     hud.player_id = 0;
@@ -526,7 +560,13 @@ int main(int argc, char** argv) {
                     else if (k == config.key_left) { down ? (keys |= (1 << GBA_KEY_LEFT)) : (keys &= ~(1 << GBA_KEY_LEFT)); }
                     else if (k == config.key_right) { down ? (keys |= (1 << GBA_KEY_RIGHT)) : (keys &= ~(1 << GBA_KEY_RIGHT)); }
                     else if (k == config.key_turbo_hold) {
-                        turbo_hold = down;
+                        if (down && turbo_toggle) {
+                            turbo_toggle = false;
+                            hud.turbo_is_toggle = false;
+                            turbo_hold = false;
+                        } else {
+                            turbo_hold = down;
+                        }
                         gba_turbo_set_local(turbo, turbo_hold || turbo_toggle);
                     } else if (k == config.key_turbo_toggle && down) {
                         turbo_toggle = !turbo_toggle;
@@ -674,10 +714,10 @@ int main(int argc, char** argv) {
     printf("[GBA-Crossplay] Cleaning up and exiting...\n");
 
     gba_discovery_stop_beacon();
-    if (socket_fd >= 0) close(socket_fd);
     if (listen_fd >= 0) close(listen_fd);
 
     gba_emulator_destroy(emu);
+    socket_fd = -1;
     if (dynamic_rom) free(dynamic_rom);
 
     if (!headless) {

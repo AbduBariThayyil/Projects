@@ -3,6 +3,12 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
+typedef NS_ENUM(NSInteger, GBALinkMode) {
+    GBALinkModeSinglePlayer = 0,
+    GBALinkModeHosting = 1,
+    GBALinkModeConnected = 2
+};
+
 @protocol EmulatorBridgeDelegate <NSObject>
 - (void)emulatorDidUpdateTurboState:(BOOL)isTurbo multiplier:(uint8_t)multiplier;
 - (void)emulatorDidConnectPeer:(NSString*)peerIP;
@@ -14,24 +20,35 @@ NS_ASSUME_NONNULL_BEGIN
 @property (class, readonly, strong) EmulatorBridge* shared;
 @property (nonatomic, weak) id<EmulatorBridgeDelegate> delegate;
 @property (nonatomic, readonly) BOOL isRunning;
+@property (nonatomic, readonly) BOOL isPaused;
 @property (nonatomic, readonly) BOOL isConnected;
+@property (nonatomic, readonly) GBALinkMode linkMode;
 @property (nonatomic, readonly) BOOL isTurboActive;
 @property (nonatomic, readonly) uint8_t turboMultiplier;
 @property (nonatomic, readonly) NSString* gameTitle;
+@property (nonatomic, readonly) NSString* romPath;
 
 + (instancetype)shared;
 
 - (BOOL)loadROMAtPath:(NSString*)romPath;
 - (void)startEmulation;
 - (void)stopEmulation;
+- (void)setPaused:(BOOL)paused;
 
-/* Connect to Arch Linux host */
+/* Link Remote (My Boy! style Host / Join mid-game) */
+- (BOOL)startHostingOnPort:(uint16_t)port;
 - (BOOL)connectToHost:(NSString*)hostAddress port:(uint16_t)port;
 - (void)disconnect;
 
+/* Save States (slots 1..9) */
+- (BOOL)saveStateSlot:(int)slot;
+- (BOOL)loadStateSlot:(int)slot;
+
 /* Input updates */
 - (void)setKeys:(uint32_t)keysBitmask;
+- (void)setControllerKeys:(uint32_t)keysBitmask;
 - (void)setTurboActive:(BOOL)active;
+- (void)setTurboMultiplier:(uint8_t)multiplier;
 
 /* Render buffer access (240x160 RGBA32) */
 - (const uint32_t*)getVideoBuffer;

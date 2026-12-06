@@ -4,6 +4,7 @@ import GameController
 class GameControllerManager: ObservableObject {
     @Published var isControllerConnected: Bool = false
     @Published var controllerName: String = "None"
+    private var currentMask: UInt32 = 0
 
     init() {
         setupNotifications()
@@ -36,6 +37,8 @@ class GameControllerManager: ObservableObject {
         } else {
             isControllerConnected = false
             controllerName = "None"
+            currentMask = 0
+            EmulatorBridge.shared.setControllerKeys(0)
         }
     }
 
@@ -45,49 +48,29 @@ class GameControllerManager: ObservableObject {
 
         guard let gamepad = controller.extendedGamepad else { return }
 
-        // A Button
-        gamepad.buttonA.valueChangedHandler = { _, _, pressed in
-            self.setKey(0, down: pressed)
-        }
-        // B Button
-        gamepad.buttonB.valueChangedHandler = { _, _, pressed in
-            self.setKey(1, down: pressed)
-        }
-        // L Shoulder
-        gamepad.leftShoulder.valueChangedHandler = { _, _, pressed in
-            self.setKey(9, down: pressed)
-        }
-        // R Shoulder
-        gamepad.rightShoulder.valueChangedHandler = { _, _, pressed in
-            self.setKey(8, down: pressed)
-        }
-        // Start & Select
-        gamepad.buttonMenu.valueChangedHandler = { _, _, pressed in
-            self.setKey(3, down: pressed) // Start
-        }
-        gamepad.buttonOptions?.valueChangedHandler = { _, _, pressed in
-            self.setKey(2, down: pressed) // Select
-        }
+        gamepad.buttonA.valueChangedHandler = { [weak self] _, _, pressed in self?.setKey(0, down: pressed) }
+        gamepad.buttonB.valueChangedHandler = { [weak self] _, _, pressed in self?.setKey(1, down: pressed) }
+        gamepad.leftShoulder.valueChangedHandler = { [weak self] _, _, pressed in self?.setKey(9, down: pressed) }
+        gamepad.rightShoulder.valueChangedHandler = { [weak self] _, _, pressed in self?.setKey(8, down: pressed) }
+        gamepad.buttonMenu.valueChangedHandler = { [weak self] _, _, pressed in self?.setKey(3, down: pressed) }
+        gamepad.buttonOptions?.valueChangedHandler = { [weak self] _, _, pressed in self?.setKey(2, down: pressed) }
 
-        // D-Pad
-        gamepad.dpad.up.valueChangedHandler = { _, _, pressed in self.setKey(6, down: pressed) }
-        gamepad.dpad.down.valueChangedHandler = { _, _, pressed in self.setKey(7, down: pressed) }
-        gamepad.dpad.left.valueChangedHandler = { _, _, pressed in self.setKey(5, down: pressed) }
-        gamepad.dpad.right.valueChangedHandler = { _, _, pressed in self.setKey(4, down: pressed) }
+        gamepad.dpad.up.valueChangedHandler = { [weak self] _, _, pressed in self?.setKey(6, down: pressed) }
+        gamepad.dpad.down.valueChangedHandler = { [weak self] _, _, pressed in self?.setKey(7, down: pressed) }
+        gamepad.dpad.left.valueChangedHandler = { [weak self] _, _, pressed in self?.setKey(5, down: pressed) }
+        gamepad.dpad.right.valueChangedHandler = { [weak self] _, _, pressed in self?.setKey(4, down: pressed) }
 
-        // Right Trigger = Fast-Forward / Turbo
         gamepad.rightTrigger.valueChangedHandler = { _, _, pressed in
             EmulatorBridge.shared.setTurboActive(pressed)
         }
     }
 
     private func setKey(_ bit: Int, down: Bool) {
-        var mask: UInt32 = 0
         if down {
-            mask |= (1 << bit)
+            currentMask |= (1 << bit)
         } else {
-            mask &= ~(1 << bit)
+            currentMask &= ~(1 << bit)
         }
-        EmulatorBridge.shared.setKeys(mask)
+        EmulatorBridge.shared.setControllerKeys(currentMask)
     }
 }

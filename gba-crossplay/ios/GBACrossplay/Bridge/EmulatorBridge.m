@@ -1,23 +1,154 @@
 #import "EmulatorBridge.h"
+#import <UIKit/UIKit.h>
+#import <AudioToolbox/AudioToolbox.h>
+#import <AVFoundation/AVFoundation.h>
+
 #include "link_protocol.h"
 #include "turbo_sync.h"
 
+#include <mgba/core/core.h>
+#include <mgba/core/interface.h>
+#include <mgba/core/serialize.h>
+#include <mgba-util/vfs.h>
+#include <mgba/internal/gba/gba.h>
+#include <mgba/internal/gba/io.h>
+#include <mgba/internal/gba/sio.h>
+
 #include <sys/socket.h>
 #include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <arpa/inet.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <unistd.h>
+#include <pthread.h>
+
+#define GBA_WIDTH  240
+#define GBA_HEIGHT 160
+#define AUDIO_RING_CAPACITY (32768)
+
+@class EmulatorBridge;
+
+struct IOSSSIODriver {
+    struct GBASIODriver d;
+    __unsafe_unretained EmulatorBridge* bridge;
+};
+
+struct IOSAVStream {
+    struct mAVStream s;
+    __unsafe_unretained EmulatorBridge* bridge;
+};
 
 @interface EmulatorBridge () {
+    struct mCore* _core;
+    struct GBA* _gba;
+    struct IOSSSIODriver _sioDriver;
+    struct IOSAVStream _avStream;
+
     int _socketFd;
-    GBATurboCoordinator _turbo;
-    uint32_t _videoBuffer[240 * 160];
-    uint32_t _currentKeys;
+    int _listenFd;
+    uint8_t _playerId;
     uint16_t _localSendData;
+    uint32_t _transferCounter;
+
+    GBATurboCoordinator _turbo;
+    uint32_t _videoBuffer[GBA_WIDTH * GBA_HEIGHT];
+    uint32_t _touchKeys;
+    uint32_t _controllerKeys;
+
     dispatch_queue_t _emuQueue;
     dispatch_source_t _timerSource;
+
+    /* UDP Discovery Beacon (when hosting) */
+    pthread_t _beaconThread;
+    volatile bool _beaconRunning;
+    uint16_t _hostPort;
+
+    /* AudioQueue PCM output */
+@public
+    AudioQueueRef _audioQueue;
+    AudioQueueBufferRef _audioBuffers[3];
+    int16_t _audioRing[AUDIO_RING_CAPACITY * 2];
+    volatile uint32_t _ringWrite;
+    volatile uint32_t _ringRead;
+    uint32_t _samplePollCounter;
 }
+- (void)processNetworkPackets;
+- (void)pushAudioLeft:(int16_t)left right:(int16_t)right;
+- (uint16_t)handleSIOWriteAddress:(uint32_t)address value:(uint16_t)value;
 @end
+
+static void s_av_post_audio(struct mAVStream* stream, int16_t left, int16_t right) {
+    struct IOSAVStream* custom = (struct IOSAVStream*)stream;
+    if (!custom || !custom->bridge) return;
+    [custom->bridge pushAudioLeft:left right:right];
+}
+
+static uint16_t s_sio_write_register(struct GBASIODriver* driver, uint32_t address, uint16_t value) {
+    struct IOSSSIODriver* custom = (struct IOSSSIODriver*)driver;
+    if (!custom || !custom->bridge) return value;
+    return [custom->bridge handleSIOWriteAddress:address value:value];
+}
+
+static void s_audio_queue_cb(void* userdata, AudioQueueRef aq, AudioQueueBufferRef buf) {
+    EmulatorBridge* bridge = (__bridge EmulatorBridge*)userdata;
+    int16_t* dst = (int16_t*)buf->mAudioData;
+    uint32_t frames = buf->mAudioDataBytesCapacity / (sizeof(int16_t) * 2);
+
+    for (uint32_t i = 0; i < frames; i++) {
+        uint32_t r = bridge->_ringRead;
+        uint32_t w = bridge->_ringWrite;
+        if (r != w) {
+            uint32_t idx = (r % AUDIO_RING_CAPACITY) * 2;
+            dst[i * 2] = bridge->_audioRing[idx];
+            dst[i * 2 + 1] = bridge->_audioRing[idx + 1];
+            bridge->_ringRead = r + 1;
+        } else {
+            dst[i * 2] = 0;
+            dst[i * 2 + 1] = 0;
+        }
+    }
+    buf->mAudioDataByteSize = frames * sizeof(int16_t) * 2;
+    AudioQueueEnqueueBuffer(aq, buf, 0, NULL);
+}
+
+static void s_turbo_callback(bool is_active, uint8_t multiplier, void* userdata) {
+    EmulatorBridge* emuBridge = (__bridge EmulatorBridge*)userdata;
+    if (emuBridge && emuBridge.delegate) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [emuBridge.delegate emulatorDidUpdateTurboState:is_active multiplier:multiplier];
+        });
+    }
+}
+
+static void* s_beacon_worker(void* arg) {
+    EmulatorBridge* bridge = (__bridge EmulatorBridge*)arg;
+    int fd = socket(AF_INET, SOCK_DGRAM, 0);
+    if (fd < 0) return NULL;
+
+    int bcast = 1;
+    setsockopt(fd, SOL_SOCKET, SO_BROADCAST, &bcast, sizeof(bcast));
+
+    struct sockaddr_in addr;
+    memset(&addr, 0, sizeof(addr));
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(GBA_DISCOVERY_PORT);
+    addr.sin_addr.s_addr = htonl(INADDR_BROADCAST);
+
+    NSString* deviceName = [[UIDevice currentDevice] name] ?: @"iPad";
+    NSString* cleanName = [deviceName stringByReplacingOccurrencesOfString:@":" withString:@"-"];
+
+    while (bridge->_beaconRunning) {
+        NSString* cleanTitle = [bridge.gameTitle stringByReplacingOccurrencesOfString:@":" withString:@"-"];
+        NSString* msg = [NSString stringWithFormat:@"GBALINK:HOST:%@:%@:%u", cleanName, cleanTitle, bridge->_hostPort];
+        const char* cstr = [msg UTF8String];
+        sendto(fd, cstr, strlen(cstr), 0, (struct sockaddr*)&addr, sizeof(addr));
+        usleep(1000000);
+    }
+
+    close(fd);
+    return NULL;
+}
 
 @implementation EmulatorBridge
 
@@ -30,35 +161,194 @@
     return s_instance;
 }
 
-static void s_turbo_callback(bool is_active, uint8_t multiplier, void* userdata) {
-    EmulatorBridge* emuBridge = (__bridge EmulatorBridge*)userdata;
-    if (emuBridge && emuBridge.delegate) {
-        dispatch_async(dispatch_get_main_queue(), ^{
-            [emuBridge.delegate emulatorDidUpdateTurboState:is_active multiplier:multiplier];
-        });
-    }
-}
-
 - (instancetype)init {
     self = [super init];
     if (self) {
+        _core = NULL;
+        _gba = NULL;
         _socketFd = -1;
+        _listenFd = -1;
+        _playerId = 0;
         _isRunning = NO;
+        _isPaused = NO;
         _isConnected = NO;
+        _linkMode = GBALinkModeSinglePlayer;
         _gameTitle = @"GBA";
+        _romPath = @"";
         _emuQueue = dispatch_queue_create("cc.daudau.gba.crossplay.emu", DISPATCH_QUEUE_SERIAL);
 
-        gba_turbo_init(&_turbo, 1, 2); /* Player 1 = Slave/Client */
+        gba_turbo_init(&_turbo, 0, 2);
         gba_turbo_set_callback(&_turbo, s_turbo_callback, (__bridge void*)self);
+        [self setupAudio];
     }
     return self;
+}
+
+- (void)dealloc {
+    [self stopEmulation];
+    [self teardownCore];
+    if (_audioQueue) {
+        AudioQueueStop(_audioQueue, true);
+        AudioQueueDispose(_audioQueue, true);
+        _audioQueue = NULL;
+    }
+}
+
+- (void)setupAudio {
+    AVAudioSession* session = [AVAudioSession sharedInstance];
+    [session setCategory:AVAudioSessionCategoryPlayback error:nil];
+    [session setActive:YES error:nil];
+
+    AudioStreamBasicDescription fmt;
+    memset(&fmt, 0, sizeof(fmt));
+    fmt.mSampleRate = 32768.0;
+    fmt.mFormatID = kAudioFormatLinearPCM;
+    fmt.mFormatFlags = kLinearPCMFormatFlagIsSignedInteger | kLinearPCMFormatFlagIsPacked;
+    fmt.mBytesPerPacket = 4;
+    fmt.mFramesPerPacket = 1;
+    fmt.mBytesPerFrame = 4;
+    fmt.mChannelsPerFrame = 2;
+    fmt.mBitsPerChannel = 16;
+
+    if (AudioQueueNewOutput(&fmt, s_audio_queue_cb, (__bridge void*)self, NULL, NULL, 0, &_audioQueue) == noErr) {
+        for (int i = 0; i < 3; i++) {
+            AudioQueueAllocateBuffer(_audioQueue, 1024 * 4, &_audioBuffers[i]);
+            memset(_audioBuffers[i]->mAudioData, 0, 1024 * 4);
+            _audioBuffers[i]->mAudioDataByteSize = 1024 * 4;
+            AudioQueueEnqueueBuffer(_audioQueue, _audioBuffers[i], 0, NULL);
+        }
+        AudioQueueStart(_audioQueue, NULL);
+    }
+}
+
+- (void)pushAudioLeft:(int16_t)left right:(int16_t)right {
+    _samplePollCounter++;
+    if (_socketFd >= 0 && _playerId != 0 && (_samplePollCounter & 63) == 0) {
+        [self processNetworkPackets];
+    }
+
+    /* Drop excess samples during turbo to keep pitch/latency clean */
+    if (gba_turbo_is_active(&_turbo) && (_samplePollCounter % _turbo.multiplier) != 0) {
+        return;
+    }
+
+    uint32_t w = _ringWrite;
+    uint32_t r = _ringRead;
+    if ((w - r) < AUDIO_RING_CAPACITY - 1) {
+        uint32_t idx = (w % AUDIO_RING_CAPACITY) * 2;
+        _audioRing[idx] = left;
+        _audioRing[idx + 1] = right;
+        _ringWrite = w + 1;
+    }
+}
+
+- (void)teardownCore {
+    if (_gba) {
+        GBASIOSetDriver(&_gba->sio, NULL, SIO_MULTI);
+        _gba = NULL;
+    }
+    if (_core) {
+        _core->unloadROM(_core);
+        _core->deinit(_core);
+        _core = NULL;
+    }
 }
 
 - (BOOL)loadROMAtPath:(NSString*)romPath {
     if (![[NSFileManager defaultManager] fileExistsAtPath:romPath]) {
         return NO;
     }
-    _gameTitle = [[romPath lastPathComponent] stringByDeletingPathExtension];
+
+    __block BOOL ok = NO;
+    dispatch_sync(_emuQueue, ^{
+        [self teardownCore];
+
+        const char* cPath = [romPath UTF8String];
+        struct mCore* core = mCoreFind(cPath);
+        if (!core) return;
+
+        mCoreInitConfig(core, "mgba");
+        if (!core->init(core)) {
+            core->deinit(core);
+            return;
+        }
+        if (!mCoreLoadFile(core, cPath)) {
+            core->deinit(core);
+            return;
+        }
+
+        mCoreAutoloadSave(core);
+        core->reset(core);
+        core->setVideoBuffer(core, (color_t*)_videoBuffer, GBA_WIDTH);
+
+        memset(&_avStream, 0, sizeof(_avStream));
+        _avStream.bridge = self;
+        _avStream.s.postAudioFrame = s_av_post_audio;
+        core->setAVStream(core, &_avStream.s);
+
+        _core = core;
+        _gba = (struct GBA*)core->board;
+        if (_gba) {
+            memset(&_sioDriver, 0, sizeof(_sioDriver));
+            _sioDriver.bridge = self;
+            _sioDriver.d.writeRegister = s_sio_write_register;
+            GBASIOSetDriver(&_gba->sio, &_sioDriver.d, SIO_MULTI);
+
+            _gba->memory.io[REG_SIOMULTI0 >> 1] = 0xFFFF;
+            _gba->memory.io[REG_SIOMULTI1 >> 1] = 0xFFFF;
+            _gba->memory.io[REG_SIOMULTI2 >> 1] = 0xFFFF;
+            _gba->memory.io[REG_SIOMULTI3 >> 1] = 0xFFFF;
+        }
+
+        char titleBuf[16] = {0};
+        core->getGameTitle(core, titleBuf);
+        _gameTitle = titleBuf[0] ? [NSString stringWithUTF8String:titleBuf] : [[romPath lastPathComponent] stringByDeletingPathExtension];
+        _romPath = [romPath copy];
+        ok = YES;
+    });
+
+    return ok;
+}
+
+- (void)stopBeacon {
+    if (_beaconRunning) {
+        _beaconRunning = false;
+        pthread_join(_beaconThread, NULL);
+    }
+}
+
+- (BOOL)startHostingOnPort:(uint16_t)port {
+    [self disconnect];
+
+    uint16_t bindPort = port ? port : GBA_LINK_DEFAULT_PORT;
+    int lfd = socket(AF_INET, SOCK_STREAM, 0);
+    if (lfd < 0) return NO;
+
+    int reuse = 1;
+    setsockopt(lfd, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
+
+    struct sockaddr_in addr;
+    memset(&addr, 0, sizeof(addr));
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(bindPort);
+    addr.sin_addr.s_addr = htonl(INADDR_ANY);
+
+    if (bind(lfd, (struct sockaddr*)&addr, sizeof(addr)) != 0 || listen(lfd, 1) != 0) {
+        close(lfd);
+        return NO;
+    }
+
+    int flags = fcntl(lfd, F_GETFL, 0);
+    fcntl(lfd, F_SETFL, flags | O_NONBLOCK);
+
+    _listenFd = lfd;
+    _hostPort = bindPort;
+    _playerId = 0;
+    _linkMode = GBALinkModeHosting;
+    gba_turbo_init(&_turbo, 0, _turbo.multiplier);
+
+    _beaconRunning = true;
+    pthread_create(&_beaconThread, NULL, s_beacon_worker, (__bridge void*)self);
     return YES;
 }
 
@@ -68,11 +358,16 @@ static void s_turbo_callback(bool is_active, uint8_t multiplier, void* userdata)
     int fd = socket(AF_INET, SOCK_STREAM, 0);
     if (fd < 0) return NO;
 
+    gba_link_configure_socket(fd);
+
     struct sockaddr_in addr;
     memset(&addr, 0, sizeof(addr));
     addr.sin_family = AF_INET;
-    addr.sin_port = htons(port);
-    inet_pton(AF_INET, [hostAddress UTF8String], &addr.sin_addr);
+    addr.sin_port = htons(port ? port : GBA_LINK_DEFAULT_PORT);
+    if (inet_pton(AF_INET, [hostAddress UTF8String], &addr.sin_addr) != 1) {
+        close(fd);
+        return NO;
+    }
 
     if (connect(fd, (struct sockaddr*)&addr, sizeof(addr)) != 0) {
         close(fd);
@@ -80,33 +375,90 @@ static void s_turbo_callback(bool is_active, uint8_t multiplier, void* userdata)
     }
 
     _socketFd = fd;
+    _playerId = 1;
+    _transferCounter = 0;
     _isConnected = YES;
+    _linkMode = GBALinkModeConnected;
+    gba_turbo_init(&_turbo, 1, _turbo.multiplier);
 
-    /* Send Handshake */
+    if (_gba) {
+        uint16_t siocnt = _gba->memory.io[REG_SIOCNT >> 1];
+        siocnt = (siocnt & ~0x003C) | (1 << 4) | 0x0008 | 0x0004;
+        siocnt &= ~0x00C0;
+        _gba->memory.io[REG_SIOCNT >> 1] = siocnt;
+    }
+
     GBAPacketHandshake hs;
     memset(&hs, 0, sizeof(hs));
     strncpy(hs.game_title, [_gameTitle UTF8String], sizeof(hs.game_title) - 1);
     hs.requested_slot = 1;
     hs.protocol_version = 1;
-
     gba_link_send_packet(_socketFd, PKT_HANDSHAKE, 1, &hs, sizeof(hs));
 
-    [self.delegate emulatorDidConnectPeer:hostAddress];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [self.delegate emulatorDidConnectPeer:hostAddress];
+    });
     return YES;
 }
 
 - (void)disconnect {
+    [self stopBeacon];
+    if (_listenFd >= 0) {
+        close(_listenFd);
+        _listenFd = -1;
+    }
     if (_socketFd >= 0) {
-        gba_link_send_packet(_socketFd, PKT_DISCONNECT, 1, NULL, 0);
+        gba_link_send_packet(_socketFd, PKT_DISCONNECT, _playerId, NULL, 0);
         close(_socketFd);
         _socketFd = -1;
     }
+    _playerId = 0;
+    _transferCounter = 0;
     _isConnected = NO;
-    [self.delegate emulatorDidDisconnect];
+    _linkMode = GBALinkModeSinglePlayer;
+    gba_turbo_init(&_turbo, 0, _turbo.multiplier);
+
+    if (_gba) {
+        _gba->memory.io[REG_SIOCNT >> 1] &= ~0x003C;
+        _gba->memory.io[REG_SIOMULTI0 >> 1] = 0xFFFF;
+        _gba->memory.io[REG_SIOMULTI1 >> 1] = 0xFFFF;
+        _gba->memory.io[REG_SIOMULTI2 >> 1] = 0xFFFF;
+        _gba->memory.io[REG_SIOMULTI3 >> 1] = 0xFFFF;
+    }
+
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [self.delegate emulatorDidDisconnect];
+    });
+}
+
+- (BOOL)saveStateSlot:(int)slot {
+    if (slot < 1 || slot > 9) return NO;
+    __block BOOL ok = NO;
+    dispatch_sync(_emuQueue, ^{
+        if (_core) ok = mCoreSaveState(_core, slot, 0);
+    });
+    return ok;
+}
+
+- (BOOL)loadStateSlot:(int)slot {
+    if (slot < 1 || slot > 9) return NO;
+    __block BOOL ok = NO;
+    dispatch_sync(_emuQueue, ^{
+        if (_core) ok = mCoreLoadState(_core, slot, 0);
+    });
+    return ok;
 }
 
 - (void)setKeys:(uint32_t)keysBitmask {
-    _currentKeys = keysBitmask;
+    _touchKeys = keysBitmask;
+}
+
+- (void)setControllerKeys:(uint32_t)keysBitmask {
+    _controllerKeys = keysBitmask;
+}
+
+- (void)setPaused:(BOOL)paused {
+    _isPaused = paused;
 }
 
 - (void)setTurboActive:(BOOL)active {
@@ -115,10 +467,16 @@ static void s_turbo_callback(bool is_active, uint8_t multiplier, void* userdata)
             GBAPacketTurbo pkt;
             pkt.is_turbo = active ? 1 : 0;
             pkt.multiplier = _turbo.multiplier;
-            pkt.sender_id = 1;
-            gba_link_send_packet(_socketFd, PKT_TURBO_STATE, 1, &pkt, sizeof(pkt));
+            pkt.sender_id = _playerId;
+            gba_link_send_packet(_socketFd, PKT_TURBO_STATE, _playerId, &pkt, sizeof(pkt));
         }
     }
+}
+
+- (void)setTurboMultiplier:(uint8_t)multiplier {
+    if (multiplier < 2) multiplier = 2;
+    if (multiplier > 4) multiplier = 4;
+    _turbo.multiplier = multiplier;
 }
 
 - (BOOL)isTurboActive {
@@ -159,46 +517,217 @@ static void s_turbo_callback(bool is_active, uint8_t multiplier, void* userdata)
     [self disconnect];
 }
 
+- (bool)handleIncomingHeader:(const GBALinkHeader*)hdr gotSIO:(bool*)gotSio outReply:(GBAPacketSIOMulti*)outReply {
+    if (_socketFd < 0 || !hdr) return false;
+
+    if (hdr->type == PKT_TURBO_STATE) {
+        GBAPacketTurbo pkt;
+        if (gba_link_recv_payload(_socketFd, hdr, &pkt, sizeof(pkt)) > 0) {
+            gba_turbo_set_remote(&_turbo, hdr->player_id, pkt.is_turbo == 1);
+        }
+        return true;
+    } else if (hdr->type == PKT_HANDSHAKE) {
+        GBAPacketHandshake hs;
+        if (gba_link_recv_payload(_socketFd, hdr, &hs, sizeof(hs)) > 0 && _playerId == 0) {
+            GBAPacketWelcome w;
+            memset(&w, 0, sizeof(w));
+            w.assigned_id = 1;
+            w.total_players = 2;
+            w.turbo_multiplier = _turbo.multiplier;
+            strncpy(w.host_name, [_gameTitle UTF8String], sizeof(w.host_name) - 1);
+            gba_link_send_packet(_socketFd, PKT_WELCOME, 0, &w, sizeof(w));
+        }
+        return true;
+    } else if (hdr->type == PKT_PING) {
+        GBAPacketPingPong ping;
+        if (gba_link_recv_payload(_socketFd, hdr, &ping, sizeof(ping)) > 0) {
+            gba_link_send_packet(_socketFd, PKT_PONG, _playerId, &ping, sizeof(ping));
+        }
+        return true;
+    } else if (hdr->type == PKT_SIO_MULTI) {
+        GBAPacketSIOMulti pkt;
+        if (gba_link_recv_payload(_socketFd, hdr, &pkt, sizeof(pkt)) > 0) {
+            if (_playerId == 0) {
+                if (outReply) *outReply = pkt;
+                if (gotSio) *gotSio = true;
+            } else {
+                GBAPacketSIOMulti reply;
+                memset(&reply, 0, sizeof(reply));
+                reply.transfer_id = pkt.transfer_id;
+                reply.data[0] = pkt.data[0];
+                reply.data[_playerId] = _localSendData;
+                gba_link_send_packet(_socketFd, PKT_SIO_MULTI, _playerId, &reply, sizeof(reply));
+
+                if (_gba) {
+                    _gba->memory.io[REG_SIOMULTI0 >> 1] = pkt.data[0];
+                    _gba->memory.io[REG_SIOMULTI1 >> 1] = _localSendData;
+                    _gba->memory.io[REG_SIOMULTI2 >> 1] = 0xFFFF;
+                    _gba->memory.io[REG_SIOMULTI3 >> 1] = 0xFFFF;
+                    _gba->memory.io[REG_SIOCNT >> 1] &= ~0x00C0;
+                    if (_gba->memory.io[REG_SIOCNT >> 1] & 0x4000) {
+                        GBARaiseIRQ(_gba, GBA_IRQ_SIO, 0);
+                    }
+                }
+            }
+        }
+        return true;
+    } else if (hdr->type == PKT_DISCONNECT) {
+        [self disconnect];
+        return false;
+    } else {
+        char sink[256];
+        gba_link_recv_payload(_socketFd, hdr, sink, sizeof(sink));
+        return true;
+    }
+}
+
+- (void)processNetworkPackets {
+    if (_socketFd < 0) return;
+
+    int flags = fcntl(_socketFd, F_GETFL, 0);
+    fcntl(_socketFd, F_SETFL, flags | O_NONBLOCK);
+
+    GBALinkHeader hdr;
+    while (_socketFd >= 0) {
+        int r = gba_link_recv_header(_socketFd, &hdr);
+        if (r == GBA_LINK_RECV_WOULDBLOCK) break;
+        if (r <= 0) {
+            [self disconnect];
+            break;
+        }
+        if (![self handleIncomingHeader:&hdr gotSIO:NULL outReply:NULL]) break;
+    }
+
+    if (_socketFd >= 0) {
+        fcntl(_socketFd, F_SETFL, flags);
+    }
+}
+
+- (uint16_t)handleSIOWriteAddress:(uint32_t)address value:(uint16_t)value {
+    if (!_gba) return value;
+
+    if (address == REG_SIOMLT_SEND) {
+        _localSendData = value;
+        if (_socketFd >= 0 && _playerId != 0) {
+            [self processNetworkPackets];
+        }
+        return value;
+    }
+
+    if (address == REG_SIOCNT) {
+        if (value & 0x80) {
+            if (_socketFd >= 0) {
+                if (_playerId == 0) {
+                    GBAPacketSIOMulti pkt;
+                    memset(&pkt, 0, sizeof(pkt));
+                    pkt.transfer_id = ++_transferCounter;
+                    pkt.data[0] = _localSendData;
+                    pkt.siocnt = value;
+
+                    if (gba_link_send_packet(_socketFd, PKT_SIO_MULTI, 0, &pkt, sizeof(pkt)) < 0) {
+                        [self disconnect];
+                        return (value & ~0x0080) | 0x0040;
+                    }
+
+                    bool gotReply = false;
+                    GBAPacketSIOMulti clientPkt;
+                    memset(&clientPkt, 0, sizeof(clientPkt));
+
+                    int flags = fcntl(_socketFd, F_GETFL, 0);
+                    fcntl(_socketFd, F_SETFL, flags | O_NONBLOCK);
+
+                    for (int attempt = 0; attempt < 40 && !gotReply && _socketFd >= 0; attempt++) {
+                        GBALinkHeader replyHdr;
+                        int r = gba_link_recv_header(_socketFd, &replyHdr);
+                        if (r > 0) {
+                            if (![self handleIncomingHeader:&replyHdr gotSIO:&gotReply outReply:&clientPkt]) break;
+                            continue;
+                        } else if (r == GBA_LINK_RECV_WOULDBLOCK) {
+                            struct pollfd pfd = { .fd = _socketFd, .events = POLLIN, .revents = 0 };
+                            if (poll(&pfd, 1, 1) <= 0) continue;
+                        } else {
+                            [self disconnect];
+                            break;
+                        }
+                    }
+
+                    if (_socketFd >= 0) {
+                        fcntl(_socketFd, F_SETFL, flags);
+                    }
+
+                    if (gotReply && _gba) {
+                        _gba->memory.io[REG_SIOMULTI0 >> 1] = pkt.data[0];
+                        _gba->memory.io[REG_SIOMULTI1 >> 1] = clientPkt.data[1];
+                        _gba->memory.io[REG_SIOMULTI2 >> 1] = 0xFFFF;
+                        _gba->memory.io[REG_SIOMULTI3 >> 1] = 0xFFFF;
+                        value = (value & ~0x00C0) | 0x0008;
+                        if (value & 0x4000) {
+                            GBARaiseIRQ(_gba, GBA_IRQ_SIO, 0);
+                        }
+                    } else {
+                        value = (value & ~0x0080) | 0x0040;
+                    }
+                } else {
+                    [self processNetworkPackets];
+                }
+            } else {
+                value = (value & ~0x0080) | 0x0040;
+            }
+        } else if (_socketFd >= 0) {
+            value |= 0x0008;
+            if (_playerId != 0) value |= 0x0004;
+        }
+        return value;
+    }
+
+    return value;
+}
+
 - (void)stepFrame {
     if (!_isRunning) return;
 
-    /* Process network packets */
-    if (_socketFd >= 0) {
-        int flags = fcntl(_socketFd, F_GETFL, 0);
-        fcntl(_socketFd, F_SETFL, flags | O_NONBLOCK);
+    /* Accept mid-game peer if Hosting */
+    if (_linkMode == GBALinkModeHosting && _socketFd < 0 && _listenFd >= 0) {
+        struct sockaddr_in clientAddr;
+        socklen_t clientLen = sizeof(clientAddr);
+        int newFd = accept(_listenFd, (struct sockaddr*)&clientAddr, &clientLen);
+        if (newFd >= 0) {
+            gba_link_configure_socket(newFd);
+            _socketFd = newFd;
+            _playerId = 0;
+            _transferCounter = 0;
+            _isConnected = YES;
+            _linkMode = GBALinkModeConnected;
 
-        GBALinkHeader hdr;
-        while (gba_link_recv_header(_socketFd, &hdr) > 0) {
-            if (hdr.type == PKT_TURBO_STATE) {
-                GBAPacketTurbo pkt;
-                if (gba_link_recv_payload(_socketFd, &hdr, &pkt, sizeof(pkt)) > 0) {
-                    gba_turbo_set_remote(&_turbo, hdr.player_id, pkt.is_turbo == 1);
-                }
-            } else if (hdr.type == PKT_SIO_MULTI) {
-                GBAPacketSIOMulti pkt;
-                if (gba_link_recv_payload(_socketFd, &hdr, &pkt, sizeof(pkt)) > 0) {
-                    /* Reply with client's data */
-                    GBAPacketSIOMulti reply;
-                    memset(&reply, 0, sizeof(reply));
-                    reply.transfer_id = pkt.transfer_id;
-                    reply.data[1] = _localSendData;
-                    gba_link_send_packet(_socketFd, PKT_SIO_MULTI, 1, &reply, sizeof(reply));
-                }
-            } else {
-                char sink[256];
-                gba_link_recv_payload(_socketFd, &hdr, sink, sizeof(sink));
+            if (_gba) {
+                uint16_t siocnt = _gba->memory.io[REG_SIOCNT >> 1];
+                siocnt = (siocnt & ~0x003C) | 0x0008;
+                siocnt &= ~0x00C0;
+                _gba->memory.io[REG_SIOCNT >> 1] = siocnt;
             }
+
+            char ipBuf[64] = "Peer";
+            inet_ntop(AF_INET, &clientAddr.sin_addr, ipBuf, sizeof(ipBuf));
+            NSString* peerStr = [NSString stringWithUTF8String:ipBuf];
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [self.delegate emulatorDidConnectPeer:peerStr];
+            });
         }
-        fcntl(_socketFd, F_SETFL, flags);
     }
 
-    /* Dynamically adjust timer period for active turbo */
+    [self processNetworkPackets];
+
+    if (_core && !_isPaused) {
+        _core->setKeys(_core, _touchKeys | _controllerKeys);
+        _core->runFrame(_core);
+    }
+
     uint32_t frameDelayUs = gba_turbo_get_frame_us(&_turbo);
     if (_timerSource) {
         dispatch_source_set_timer(_timerSource,
                                   dispatch_time(DISPATCH_TIME_NOW, frameDelayUs * NSEC_PER_USEC),
                                   frameDelayUs * NSEC_PER_USEC,
-                                  500 * NSEC_PER_USEC);
+                                  1000 * NSEC_PER_USEC);
     }
 }
 

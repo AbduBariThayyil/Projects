@@ -151,6 +151,28 @@
 					"\"$(SRCROOT)/../core\"",
 					"\"$(SRCROOT)/GBACrossplay\"",
 					"\"$(SRCROOT)/GBACrossplay/Bridge\"",
+					"\"$(SRCROOT)/Vendor/mgba/include\"",
+				);
+				LIBRARY_SEARCH_PATHS = (
+					"$(inherited)",
+					"\"$(SRCROOT)/Vendor/mgba/lib\"",
+				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-lmgba",
+					"-lz",
+					"-framework",
+					"AudioToolbox",
+					"-framework",
+					"AVFoundation",
+					"-framework",
+					"Metal",
+					"-framework",
+					"MetalKit",
+					"-framework",
+					"GameController",
+					"-framework",
+					"Network",
 				);
 				INFOPLIST_FILE = GBACrossplay/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
@@ -178,6 +200,28 @@
 					"\"$(SRCROOT)/../core\"",
 					"\"$(SRCROOT)/GBACrossplay\"",
 					"\"$(SRCROOT)/GBACrossplay/Bridge\"",
+					"\"$(SRCROOT)/Vendor/mgba/include\"",
+				);
+				LIBRARY_SEARCH_PATHS = (
+					"$(inherited)",
+					"\"$(SRCROOT)/Vendor/mgba/lib\"",
+				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-lmgba",
+					"-lz",
+					"-framework",
+					"AudioToolbox",
+					"-framework",
+					"AVFoundation",
+					"-framework",
+					"Metal",
+					"-framework",
+					"MetalKit",
+					"-framework",
+					"GameController",
+					"-framework",
+					"Network",
 				);
 				INFOPLIST_FILE = GBACrossplay/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;

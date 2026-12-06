@@ -20,19 +20,19 @@ void gba_config_load_defaults(GBAConfig* cfg) {
     if (!cfg) return;
     memset(cfg, 0, sizeof(*cfg));
 
-    /* Keyboard Defaults */
-    cfg->key_a = SDLK_x;
-    cfg->key_b = SDLK_z;
-    cfg->key_l = SDLK_a;
-    cfg->key_r = SDLK_s;
+    /* Keyboard Defaults (WASD D-Pad + Arrows A/B/L/R + Backtick/Tab Turbo) */
+    cfg->key_a = SDLK_UP;
+    cfg->key_b = SDLK_DOWN;
+    cfg->key_l = SDLK_LEFT;
+    cfg->key_r = SDLK_RIGHT;
     cfg->key_start = SDLK_RETURN;
-    cfg->key_select = SDLK_BACKSPACE;
-    cfg->key_up = SDLK_UP;
-    cfg->key_down = SDLK_DOWN;
-    cfg->key_left = SDLK_LEFT;
-    cfg->key_right = SDLK_RIGHT;
+    cfg->key_select = SDLK_SPACE;
+    cfg->key_up = SDLK_w;
+    cfg->key_down = SDLK_s;
+    cfg->key_left = SDLK_a;
+    cfg->key_right = SDLK_d;
     cfg->key_turbo_hold = SDLK_TAB;
-    cfg->key_turbo_toggle = SDLK_t;
+    cfg->key_turbo_toggle = SDLK_BACKQUOTE;
     cfg->key_spam_a = SDLK_c;
     cfg->key_spam_b = SDLK_v;
     cfg->key_hud = SDLK_F12;
