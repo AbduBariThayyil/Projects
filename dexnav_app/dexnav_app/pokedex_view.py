@@ -494,7 +494,7 @@ class PokedexTrackerView(QWidget):
         self.leg_wild_lbl.setStyleSheet("color: #93C5FD; font-size: 11px;")
         self.leg_req_lbl = QLabel("")
         self.leg_req_lbl.setWordWrap(True)
-        self.leg_req_lbl.setStyleSheet("color: #9CA3AF; font-size: 11px;")
+        self.leg_req_lbl.setStyleSheet("color: #E5E7EB; font-size: 12px;")
         self.leg_notes_lbl = QLabel("")
         self.leg_notes_lbl.setWordWrap(True)
         self.leg_notes_lbl.setStyleSheet("color: #9CA3AF; font-size: 11px;")
@@ -1083,6 +1083,7 @@ class PokedexTrackerView(QWidget):
             )
             self.leg_loc_lbl.setText(f"Location: {ev['location']}")
             self.leg_party_lbl.setText(f"Party: {ev['party_text']}")
+            self.leg_party_lbl.setVisible(ev["party_text"] != "Any party")
             self.leg_summary_lbl.setText(ev["summary"])
             self.leg_summary_lbl.setVisible(bool(ev["summary"]))
             if "All " in ev["summary"]:

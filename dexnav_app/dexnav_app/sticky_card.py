@@ -17,16 +17,21 @@ from ..dexnav_theme import APP_STYLESHEET, get_sprite_pixmap
 
 
 def _extract_legendary_party(leg: Dict[str, Any]) -> str:
-    """Return concise party requirement text for a Legendary encounter."""
+    """Return concise party requirement text for a Legendary encounter, or 'Any party'."""
     req = (leg.get("requirements") or "").strip()
     syn = (leg.get("synergy") or "").strip()
+    m_party = re.search(r"Party:\s*([^.]+)", req, re.IGNORECASE)
+    if m_party:
+        return m_party.group(1).strip()
     m = re.search(r"Requires?\s+([^.]+)", req, re.IGNORECASE)
-    if m:
+    if m and any(k in m.group(1).lower() for k in ("type", "pokémon", "pokemon", "slot", "male", "female", "wish", "gen ")):
         return m.group(1).strip()
     m2 = re.search(r"Put\s+([^.]+)", req, re.IGNORECASE)
     if m2:
         return m2.group(1).strip()
-    return syn or "See requirements below"
+    if any(k in syn.lower() for k in ("pokémon", "pokemon", "team", "user", "slot", "male", "female", "wish")):
+        return syn
+    return "Any party"
 
 
 class StickyCardWindow(QWidget):

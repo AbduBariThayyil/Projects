@@ -6,12 +6,53 @@ import json
 import os
 import re
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Dict, List, Optional, Tuple
+
+import requests
 
 PROJECT_DIR = os.path.dirname(os.path.abspath(__file__))
 RAW_DIR = os.path.join(PROJECT_DIR, "discord_wiki_raw")
 DB_PATH = os.path.join(PROJECT_DIR, "dexnav_database.db")
 OUT_PATH = os.path.join(PROJECT_DIR, "wiki_data.json")
+TRANS_CACHE_PATH = os.path.join(PROJECT_DIR, "wiki_translations_cache.json")
+
+_ES_DETECT_RE = re.compile(
+    r"\b(tienes|necesitas|despu[eé]s|cualquier|todos|puedes|equipar|hablar|primero|subir|entrar|salir|luego|donde|como|para|ubicaci[oó]n|recompensa|equipo|posici[oó]n|distintos|s[oó]tano|mansi[oó]n|cambio|mismos|puede|debe|solo|adem[aá]s|siguiente|antes|cuando|hacer|tener|llevar|ir|esta|este|estos|estas|una|unos|unas|del|con|los|las|por|que|sin)\b",
+    re.IGNORECASE,
+)
+
+_TRANS_CACHE: Dict[str, str] = {}
+if os.path.exists(TRANS_CACHE_PATH):
+    try:
+        _TRANS_CACHE = json.load(open(TRANS_CACHE_PATH, encoding="utf-8"))
+    except Exception:
+        _TRANS_CACHE = {}
+
+
+def _auto_translate_es(text: str) -> str:
+    """Translate remaining Spanish/Portuguese text to English via Google GTX, with local cache."""
+    clean = text.strip()
+    if not clean:
+        return clean
+    if not _ES_DETECT_RE.search(clean):
+        return clean
+    if clean in _TRANS_CACHE:
+        return _TRANS_CACHE[clean]
+    try:
+        r = requests.get(
+            "https://translate.googleapis.com/translate_a/single",
+            params={"client": "gtx", "sl": "auto", "tl": "en", "dt": "t", "q": clean[:4000]},
+            timeout=6,
+        )
+        if r.status_code == 200:
+            translated = "".join(seg[0] for seg in r.json()[0] if seg and seg[0])
+            if translated:
+                _TRANS_CACHE[clean] = translated
+                return translated
+    except Exception:
+        pass
+    return clean
 
 _ES_REPLACEMENTS = [
     (r"https?://discord\.com/channels/\S+", ""),
@@ -505,6 +546,34 @@ def build() -> Dict[str, Any]:
                 {"heading": "How to Obtain", "body": "\n".join(f"• {s}" for s in srcs), "accent": "#14B8A6"},
             ],
         })
+
+    # Auto-translate any remaining Spanish/Portuguese bodies & previews in parallel
+    to_translate: List[str] = []
+    for c in cards:
+        if c.get("preview") and _ES_DETECT_RE.search(c["preview"]):
+            to_translate.append(c["preview"])
+        for sec in c.get("sections", []):
+            if sec.get("body") and _ES_DETECT_RE.search(sec["body"]):
+                to_translate.append(sec["body"])
+        if "trainer" in c:
+            for nt in c["trainer"].get("notes", []):
+                if _ES_DETECT_RE.search(nt):
+                    to_translate.append(nt)
+    uniq_to_trans = [t for t in dict.fromkeys(to_translate) if t not in _TRANS_CACHE]
+    if uniq_to_trans:
+        with ThreadPoolExecutor(max_workers=8) as ex:
+            list(ex.map(_auto_translate_es, uniq_to_trans))
+        with open(TRANS_CACHE_PATH, "w", encoding="utf-8") as tf:
+            json.dump(_TRANS_CACHE, tf, ensure_ascii=False, indent=2)
+
+    for c in cards:
+        if c.get("preview"):
+            c["preview"] = _auto_translate_es(c["preview"])
+        for sec in c.get("sections", []):
+            if sec.get("body"):
+                sec["body"] = _auto_translate_es(sec["body"])
+        if "trainer" in c:
+            c["trainer"]["notes"] = [_auto_translate_es(nt) for nt in c["trainer"].get("notes", [])]
 
     # Build search_blob for every card
     for c in cards:
