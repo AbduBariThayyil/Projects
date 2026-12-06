@@ -55,13 +55,15 @@ struct IOSAVStream {
     uint32_t _transferCounter;
 
     GBATurboCoordinator _turbo;
-    uint32_t _videoBuffer[GBA_WIDTH * GBA_HEIGHT];
+    uint32_t _videoBuffers[2][GBA_WIDTH * GBA_HEIGHT];
+    _Atomic int _frontVideoIdx;
     _Atomic uint32_t _touchKeys;
     _Atomic uint32_t _controllerKeys;
     uint32_t _spamKeys;
     uint32_t _spamTick;
 
     dispatch_queue_t _emuQueue;
+    pthread_mutex_t _coreMutex;
     pthread_t _emuThread;
     BOOL _emuThreadActive;
 
@@ -249,6 +251,8 @@ static void* s_beacon_worker(void* arg) {
         _romPath = @"";
         _autoSaveIntervalSec = 5;
         _emuQueue = dispatch_queue_create("cc.daudau.gba.crossplay.emu", DISPATCH_QUEUE_SERIAL);
+        pthread_mutex_init(&_coreMutex, NULL);
+        atomic_store(&_frontVideoIdx, 0);
 
         gba_turbo_init(&_turbo, 0, 3);
         gba_turbo_set_callback(&_turbo, s_turbo_callback, (__bridge void*)self);
@@ -262,6 +266,7 @@ static void* s_beacon_worker(void* arg) {
     [self stopEmulation];
     [self teardownCore];
     [self freeRewindRing];
+    pthread_mutex_destroy(&_coreMutex);
     if (_audioQueue) {
         AudioQueueStop(_audioQueue, true);
         AudioQueueDispose(_audioQueue, true);
@@ -369,21 +374,25 @@ static void* s_beacon_worker(void* arg) {
 
     __block BOOL ok = NO;
     dispatch_sync(_emuQueue, ^{
+        pthread_mutex_lock(&_coreMutex);
         [self teardownCore];
 
         const char* cPath = [romPath UTF8String];
         struct mCore* core = mCoreFind(cPath);
-        if (!core) return;
+        if (!core) { pthread_mutex_unlock(&_coreMutex); return; }
 
         mCoreInitConfig(core, "mgba");
         if (!core->init(core)) {
             core->deinit(core);
+            pthread_mutex_unlock(&_coreMutex);
             return;
         }
         core->setAudioBufferSize(core, 512);
-        core->setVideoBuffer(core, (color_t*)_videoBuffer, GBA_WIDTH);
+        int backIdx = 1 - atomic_load_explicit(&_frontVideoIdx, memory_order_relaxed);
+        core->setVideoBuffer(core, (color_t*)_videoBuffers[backIdx], GBA_WIDTH);
         if (!mCoreLoadFile(core, cPath)) {
             core->deinit(core);
+            pthread_mutex_unlock(&_coreMutex);
             return;
         }
 
@@ -414,6 +423,7 @@ static void* s_beacon_worker(void* arg) {
         _gameTitle = titleBuf[0] ? [NSString stringWithUTF8String:titleBuf] : [[romPath lastPathComponent] stringByDeletingPathExtension];
         _romPath = [romPath copy];
         ok = YES;
+        pthread_mutex_unlock(&_coreMutex);
     });
 
     return ok;
@@ -751,7 +761,8 @@ static void* s_beacon_worker(void* arg) {
 }
 
 - (const uint32_t*)getVideoBuffer {
-    return _videoBuffer;
+    int idx = atomic_load_explicit(&_frontVideoIdx, memory_order_acquire);
+    return _videoBuffers[idx];
 }
 
 static void* s_emu_thread_main(void* arg) {
@@ -781,33 +792,36 @@ static void* s_emu_thread_main(void* arg) {
 - (void)runEmulationLoop {
     pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
     uint64_t nextDeadlineNs = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+    const uint32_t kDisplayFrameUs = 16667; /* Exact 60.000 Hz to match iPad display vsync */
     while (_isRunning) {
         @autoreleasepool {
-            dispatch_sync(_emuQueue, ^{
-                [self stepFrame];
-            });
+            pthread_mutex_lock(&_coreMutex);
+            [self stepFrame];
+            pthread_mutex_unlock(&_coreMutex);
         }
         bool turboOn = gba_turbo_is_active(&_turbo);
         uint8_t mult = _turbo.multiplier;
         uint32_t frameDelayUs;
         if (_rewindActive && _socketFd < 0) {
-            frameDelayUs = GBA_BASE_FRAME_US;
+            frameDelayUs = kDisplayFrameUs;
         } else if (turboOn && mult == GBA_SPEED_MAX) {
             frameDelayUs = 0;
         } else if (turboOn && mult >= 2 && mult <= 16) {
-            frameDelayUs = GBA_BASE_FRAME_US; /* stepFrame batches mult frames per 60Hz tick */
+            frameDelayUs = kDisplayFrameUs; /* stepFrame batches mult frames per 60Hz tick */
+        } else if (!turboOn) {
+            frameDelayUs = kDisplayFrameUs;
         } else {
             frameDelayUs = gba_turbo_get_frame_us(&_turbo);
         }
         if (frameDelayUs == 0) {
-            struct timespec ts = {0, 50000}; /* 50us yield keeps touches responsive without throttling MAX */
+            struct timespec ts = {0, 50000};
             nanosleep(&ts, NULL);
             nextDeadlineNs = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
             continue;
         }
         nextDeadlineNs += (uint64_t)frameDelayUs * NSEC_PER_USEC;
         uint64_t nowNs = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
-        if (nowNs > nextDeadlineNs + 4ULL * GBA_BASE_FRAME_US * NSEC_PER_USEC) {
+        if (nowNs > nextDeadlineNs + 4ULL * kDisplayFrameUs * NSEC_PER_USEC) {
             nextDeadlineNs = nowNs;
         }
         if (nextDeadlineNs > nowNs) {
@@ -1068,6 +1082,11 @@ static void* s_emu_thread_main(void* arg) {
                 _core->runFrame(_core);
             }
         }
+
+        /* Swap double-buffered video output atomically so Metal never reads mid-frame */
+        int completedIdx = 1 - atomic_load_explicit(&_frontVideoIdx, memory_order_relaxed);
+        atomic_store_explicit(&_frontVideoIdx, completedIdx, memory_order_release);
+        _core->setVideoBuffer(_core, (color_t*)_videoBuffers[1 - completedIdx], GBA_WIDTH);
 
         if (_autoSaveIntervalSec > 0) {
             uint64_t nowNs = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);

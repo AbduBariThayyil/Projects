@@ -119,16 +119,269 @@ private struct DraggableControl<Content: View>: View {
     }
 }
 
+final class LiveTouchInputState {
+    var keysBitmask: UInt32 = 0
+    var isPickingSpam: Bool = false
+    var spamMask: UInt32 = 0
+    var onSpamMaskChanged: ((UInt32) -> Void)?
+
+    func setKey(_ bit: Int, down: Bool) {
+        if isPickingSpam {
+            if down {
+                spamMask ^= (1 << bit)
+                EmulatorBridge.shared.setSpamKeys(spamMask)
+                isPickingSpam = false
+                onSpamMaskChanged?(spamMask)
+            }
+            return
+        }
+        let bitVal: UInt32 = 1 << bit
+        let next = down ? (keysBitmask | bitVal) : (keysBitmask & ~bitVal)
+        if next != keysBitmask {
+            keysBitmask = next
+            EmulatorBridge.shared.setKeys(next)
+        }
+    }
+
+    func setDpadBits(_ bits: UInt32, pickingBit: Int? = nil) {
+        if isPickingSpam {
+            if let bit = pickingBit {
+                spamMask ^= (1 << bit)
+                EmulatorBridge.shared.setSpamKeys(spamMask)
+                isPickingSpam = false
+                onSpamMaskChanged?(spamMask)
+            }
+            return
+        }
+        let dpadMask: UInt32 = (1 << 4) | (1 << 5) | (1 << 6) | (1 << 7)
+        let next = (keysBitmask & ~dpadMask) | (bits & dpadMask)
+        if next != keysBitmask {
+            keysBitmask = next
+            EmulatorBridge.shared.setKeys(next)
+        }
+    }
+}
+
+private final class TouchPadButtonUIView: UIView {
+    let label = UILabel()
+    var bit: Int = 0
+    var baseColor: UIColor = .clear
+    var pressedColor: UIColor = .clear
+    var isCircle: Bool = false
+    weak var inputState: LiveTouchInputState?
+    private var activeTouches = Set<UITouch>()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isMultipleTouchEnabled = true
+        isExclusiveTouch = false
+        label.textAlignment = .center
+        label.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(label)
+        NSLayoutConstraint.activate([
+            label.centerXAnchor.constraint(equalTo: centerXAnchor),
+            label.centerYAnchor.constraint(equalTo: centerYAnchor),
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        if isCircle {
+            layer.cornerRadius = bounds.width * 0.5
+        }
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        let wasEmpty = activeTouches.isEmpty
+        activeTouches.formUnion(touches)
+        if wasEmpty && !activeTouches.isEmpty {
+            backgroundColor = pressedColor
+            if isCircle { transform = CGAffineTransform(scaleX: 0.92, y: 0.92) }
+            inputState?.setKey(bit, down: true)
+        }
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        activeTouches.subtract(touches)
+        if activeTouches.isEmpty {
+            backgroundColor = baseColor
+            if isCircle { transform = .identity }
+            inputState?.setKey(bit, down: false)
+        }
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        touchesEnded(touches, with: event)
+    }
+}
+
+private struct UIKitTouchButton: UIViewRepresentable {
+    let title: String
+    let font: UIFont
+    let textColor: UIColor
+    let baseColor: UIColor
+    let pressedColor: UIColor
+    let cornerRadius: CGFloat
+    let isCircle: Bool
+    let borderColor: UIColor
+    let borderWidth: CGFloat
+    let bit: Int
+    let isEditingLayout: Bool
+    let inputState: LiveTouchInputState
+
+    func makeUIView(context: Context) -> TouchPadButtonUIView {
+        let v = TouchPadButtonUIView()
+        v.label.text = title
+        v.label.font = font
+        v.label.textColor = textColor
+        v.bit = bit
+        v.baseColor = baseColor
+        v.pressedColor = pressedColor
+        v.isCircle = isCircle
+        v.inputState = inputState
+        v.backgroundColor = baseColor
+        v.layer.cornerRadius = cornerRadius
+        v.layer.borderColor = borderColor.cgColor
+        v.layer.borderWidth = borderWidth
+        v.isUserInteractionEnabled = !isEditingLayout
+        return v
+    }
+
+    func updateUIView(_ uiView: TouchPadButtonUIView, context: Context) {
+        uiView.isUserInteractionEnabled = !isEditingLayout
+        uiView.layer.borderColor = borderColor.cgColor
+        uiView.layer.borderWidth = borderWidth
+    }
+}
+
+private final class DPadTouchUIView: UIView {
+    weak var inputState: LiveTouchInputState?
+    private var trackedTouch: UITouch?
+    private var arrowViews: [Int: UIImageView] = [:]
+    private let bgCircle = UIView()
+    var spamMask: UInt32 = 0 { didSet { updateSpamBorders() } }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isMultipleTouchEnabled = true
+        isExclusiveTouch = false
+
+        bgCircle.backgroundColor = UIColor.white.withAlphaComponent(0.08)
+        bgCircle.layer.cornerRadius = 75
+        bgCircle.isUserInteractionEnabled = false
+        bgCircle.frame = CGRect(x: 0, y: 0, width: 150, height: 150)
+        addSubview(bgCircle)
+
+        let specs: [(Int, String, CGPoint)] = [
+            (6, "arrowtriangle.up.fill",    CGPoint(x: 75, y: 31)),
+            (7, "arrowtriangle.down.fill",  CGPoint(x: 75, y: 119)),
+            (5, "arrowtriangle.left.fill",  CGPoint(x: 31, y: 75)),
+            (4, "arrowtriangle.right.fill", CGPoint(x: 119, y: 75)),
+        ]
+        for (bit, name, center) in specs {
+            let iv = UIImageView(image: UIImage(systemName: name))
+            iv.contentMode = .center
+            iv.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 20, weight: .regular)
+            iv.tintColor = UIColor.white.withAlphaComponent(0.5)
+            iv.frame = CGRect(x: 0, y: 0, width: 48, height: 48)
+            iv.center = center
+            iv.layer.cornerRadius = 24
+            iv.clipsToBounds = true
+            iv.isUserInteractionEnabled = false
+            addSubview(iv)
+            arrowViews[bit] = iv
+        }
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    private func updateSpamBorders() {
+        for (bit, iv) in arrowViews {
+            let isSpam = (spamMask & (1 << bit)) != 0
+            iv.layer.borderWidth = isSpam ? 2 : 0
+            iv.layer.borderColor = isSpam ? UIColor.cyan.cgColor : UIColor.clear.cgColor
+        }
+    }
+
+    private func updateForLocation(_ pt: CGPoint) {
+        let dx = pt.x - 75.0
+        let dy = pt.y - 75.0
+        let dist = hypot(dx, dy)
+        var activeBit: Int? = nil
+        var bits: UInt32 = 0
+        if dist > 14.0 {
+            let bit: Int = abs(dx) > abs(dy) ? (dx > 0 ? 4 : 5) : (dy > 0 ? 7 : 6)
+            activeBit = bit
+            bits = (1 << bit)
+        }
+        for (bit, iv) in arrowViews {
+            let on = (bit == activeBit)
+            iv.tintColor = on ? .white : UIColor.white.withAlphaComponent(0.5)
+            iv.backgroundColor = on ? UIColor.white.withAlphaComponent(0.25) : .clear
+        }
+        inputState?.setDpadBits(bits, pickingBit: activeBit)
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        if trackedTouch == nil, let t = touches.first {
+            trackedTouch = t
+            updateForLocation(t.location(in: self))
+        }
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        if let t = trackedTouch, touches.contains(t) {
+            updateForLocation(t.location(in: self))
+        }
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        if let t = trackedTouch, touches.contains(t) {
+            trackedTouch = nil
+            for (_, iv) in arrowViews {
+                iv.tintColor = UIColor.white.withAlphaComponent(0.5)
+                iv.backgroundColor = .clear
+            }
+            inputState?.setDpadBits(0)
+        }
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        touchesEnded(touches, with: event)
+    }
+}
+
+private struct UIKitDPadView: UIViewRepresentable {
+    let isEditingLayout: Bool
+    let spamMask: UInt32
+    let inputState: LiveTouchInputState
+
+    func makeUIView(context: Context) -> DPadTouchUIView {
+        let v = DPadTouchUIView(frame: CGRect(x: 0, y: 0, width: 150, height: 150))
+        v.inputState = inputState
+        v.spamMask = spamMask
+        v.isUserInteractionEnabled = !isEditingLayout
+        return v
+    }
+
+    func updateUIView(_ uiView: DPadTouchUIView, context: Context) {
+        uiView.isUserInteractionEnabled = !isEditingLayout
+        uiView.spamMask = spamMask
+    }
+}
+
 struct VirtualGamepad: View {
     @ObservedObject var layout: GamepadLayoutSettings
     @Binding var isEditingLayout: Bool
     var onToast: ((String) -> Void)? = nil
 
-    @State private var keysBitmask: UInt32 = 0
     @State private var isTurboActive: Bool = false
     @State private var isRewindActive: Bool = false
     @State private var isPickingSpam: Bool = false
     @State private var spamMask: UInt32 = 0
+    @State private var inputState = LiveTouchInputState()
     private let haptic = UIImpactFeedbackGenerator(style: .light)
 
     var body: some View {
@@ -212,6 +465,12 @@ struct VirtualGamepad: View {
             .padding(.horizontal, 24)
             .padding(.bottom, 16)
         }
+        .onAppear {
+            inputState.onSpamMaskChanged = { newMask in
+                spamMask = newMask
+                isPickingSpam = false
+            }
+        }
     }
 
     @ViewBuilder
@@ -221,18 +480,21 @@ struct VirtualGamepad: View {
 
     private func shoulderButton(_ title: String, bit: Int) -> some View {
         let isSpamming = (spamMask & (1 << bit)) != 0
-        return Text(title)
-            .font(.headline)
-            .foregroundColor(.white)
-            .frame(width: 80, height: 44)
-            .background(Color.white.opacity(0.15))
-            .cornerRadius(12)
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(isSpamming ? Color.cyan : Color.clear, lineWidth: 2))
-            .simultaneousGesture(
-                isEditingLayout ? nil : DragGesture(minimumDistance: 0)
-                    .onChanged { _ in setKey(bit, down: true) }
-                    .onEnded { _ in setKey(bit, down: false) }
-            )
+        return UIKitTouchButton(
+            title: title,
+            font: .systemFont(ofSize: 17, weight: .semibold),
+            textColor: .white,
+            baseColor: UIColor.white.withAlphaComponent(0.15),
+            pressedColor: UIColor.white.withAlphaComponent(0.38),
+            cornerRadius: 12,
+            isCircle: false,
+            borderColor: isSpamming ? .cyan : .clear,
+            borderWidth: isSpamming ? 2 : 0,
+            bit: bit,
+            isEditingLayout: isEditingLayout,
+            inputState: inputState
+        )
+        .frame(width: 80, height: 44)
     }
 
     private var spamPill: some View {
@@ -240,6 +502,7 @@ struct VirtualGamepad: View {
             if !isEditingLayout {
                 haptic.impactOccurred()
                 isPickingSpam.toggle()
+                inputState.isPickingSpam = isPickingSpam
             }
         }) {
             HStack(spacing: 4) {
@@ -355,156 +618,55 @@ struct VirtualGamepad: View {
     }
 
     private var dpadView: some View {
-        let upOn    = (keysBitmask & (1 << 6)) != 0
-        let downOn  = (keysBitmask & (1 << 7)) != 0
-        let leftOn  = (keysBitmask & (1 << 5)) != 0
-        let rightOn = (keysBitmask & (1 << 4)) != 0
-
-        return ZStack {
-            Circle()
-                .fill(Color.white.opacity(0.08))
-                .frame(width: 150, height: 150)
-
-            dpadArrow(icon: "arrowtriangle.up.fill", pressed: upOn, bit: 6).offset(y: -44)
-            dpadArrow(icon: "arrowtriangle.down.fill", pressed: downOn, bit: 7).offset(y: 44)
-            dpadArrow(icon: "arrowtriangle.left.fill", pressed: leftOn, bit: 5).offset(x: -44)
-            dpadArrow(icon: "arrowtriangle.right.fill", pressed: rightOn, bit: 4).offset(x: 44)
-        }
-        .contentShape(Circle())
-        .gesture(
-            isEditingLayout ? nil : DragGesture(minimumDistance: 0)
-                .onChanged { value in
-                    let dx = value.location.x - 75.0
-                    let dy = value.location.y - 75.0
-                    let dist = hypot(dx, dy)
-                    let dpadMask: UInt32 = (1 << 4) | (1 << 5) | (1 << 6) | (1 << 7)
-                    if isPickingSpam {
-                        if dist > 14.0 {
-                            let bit: Int = abs(dx) > abs(dy) ? (dx > 0 ? 4 : 5) : (dy > 0 ? 7 : 6)
-                            haptic.impactOccurred()
-                            spamMask ^= (1 << bit)
-                            EmulatorBridge.shared.setSpamKeys(spamMask)
-                            isPickingSpam = false
-                        }
-                        return
-                    }
-                    var next = keysBitmask & ~dpadMask
-                    if dist > 14.0 {
-                        let bit: Int = abs(dx) > abs(dy) ? (dx > 0 ? 4 : 5) : (dy > 0 ? 7 : 6)
-                        next |= (1 << bit)
-                    }
-                    if next != keysBitmask {
-                        keysBitmask = next
-                        EmulatorBridge.shared.setKeys(next)
-                    }
-                }
-                .onEnded { _ in
-                    let dpadMask: UInt32 = (1 << 4) | (1 << 5) | (1 << 6) | (1 << 7)
-                    let next = keysBitmask & ~dpadMask
-                    if next != keysBitmask {
-                        keysBitmask = next
-                        EmulatorBridge.shared.setKeys(next)
-                    }
-                }
-        )
-    }
-
-    @ViewBuilder
-    private func dpadArrow(icon: String, pressed: Bool, bit: Int) -> some View {
-        let isSpamming = (spamMask & (1 << bit)) != 0
-        Image(systemName: icon)
-            .font(.title2)
-            .foregroundColor(pressed ? .white : .white.opacity(0.5))
-            .frame(width: 48, height: 48)
-            .background(pressed ? Color.white.opacity(0.25) : Color.clear)
-            .clipShape(Circle())
-            .overlay(Circle().stroke(isSpamming ? Color.cyan : Color.clear, lineWidth: 2))
+        UIKitDPadView(isEditingLayout: isEditingLayout, spamMask: spamMask, inputState: inputState)
+            .frame(width: 150, height: 150)
     }
 
     private var abView: some View {
         ZStack {
-            actionButton(name: "B", bit: 1, color: .red).offset(x: -36, y: 20)
-            actionButton(name: "A", bit: 0, color: .blue).offset(x: 36, y: -20)
+            actionButton(name: "B", bit: 1, color: .systemRed).offset(x: -36, y: 20)
+            actionButton(name: "A", bit: 0, color: .systemBlue).offset(x: 36, y: -20)
         }
         .frame(width: 140, height: 140)
     }
 
     @ViewBuilder
-    private func dpadDirection(icon: String, bit: Int) -> some View {
-        let isPressed = (keysBitmask & (1 << bit)) != 0
+    private func actionButton(name: String, bit: Int, color: UIColor) -> some View {
         let isSpamming = (spamMask & (1 << bit)) != 0
-        Image(systemName: icon)
-            .font(.title2)
-            .foregroundColor(isPressed ? .white : .white.opacity(0.5))
-            .frame(width: 48, height: 48)
-            .background(isPressed ? Color.white.opacity(0.25) : Color.clear)
-            .clipShape(Circle())
-            .overlay(Circle().stroke(isSpamming ? Color.cyan : Color.clear, lineWidth: 2))
-            .simultaneousGesture(
-                isEditingLayout ? nil : DragGesture(minimumDistance: 0)
-                    .onChanged { _ in setKey(bit, down: true) }
-                    .onEnded { _ in setKey(bit, down: false) }
-            )
-    }
-
-    @ViewBuilder
-    private func actionButton(name: String, bit: Int, color: Color) -> some View {
-        let isPressed = (keysBitmask & (1 << bit)) != 0
-        let isSpamming = (spamMask & (1 << bit)) != 0
-        Text(name)
-            .font(.title2.bold())
-            .foregroundColor(.white)
-            .frame(width: 64, height: 64)
-            .background(isPressed ? color.opacity(0.85) : color.opacity(0.45))
-            .clipShape(Circle())
-            .overlay(Circle().stroke(isSpamming ? Color.cyan : Color.white.opacity(0.3), lineWidth: isSpamming ? 3 : 1.5))
-            .scaleEffect(isPressed ? 0.92 : 1.0)
-            .simultaneousGesture(
-                isEditingLayout ? nil : DragGesture(minimumDistance: 0)
-                    .onChanged { _ in setKey(bit, down: true) }
-                    .onEnded { _ in setKey(bit, down: false) }
-            )
+        UIKitTouchButton(
+            title: name,
+            font: .systemFont(ofSize: 22, weight: .bold),
+            textColor: .white,
+            baseColor: color.withAlphaComponent(0.45),
+            pressedColor: color.withAlphaComponent(0.85),
+            cornerRadius: 32,
+            isCircle: true,
+            borderColor: isSpamming ? .cyan : UIColor.white.withAlphaComponent(0.3),
+            borderWidth: isSpamming ? 3 : 1.5,
+            bit: bit,
+            isEditingLayout: isEditingLayout,
+            inputState: inputState
+        )
+        .frame(width: 64, height: 64)
     }
 
     @ViewBuilder
     private func menuPill(name: String, bit: Int) -> some View {
-        let isPressed = (keysBitmask & (1 << bit)) != 0
         let isSpamming = (spamMask & (1 << bit)) != 0
-        Text(name)
-            .font(.system(size: 10, weight: .bold))
-            .foregroundColor(.white.opacity(0.8))
-            .frame(width: 58, height: 26)
-            .background(isPressed ? Color.white.opacity(0.4) : Color.white.opacity(0.15))
-            .cornerRadius(13)
-            .overlay(RoundedRectangle(cornerRadius: 13).stroke(isSpamming ? Color.cyan : Color.clear, lineWidth: 2))
-            .simultaneousGesture(
-                isEditingLayout ? nil : DragGesture(minimumDistance: 0)
-                    .onChanged { _ in setKey(bit, down: true) }
-                    .onEnded { _ in setKey(bit, down: false) }
-            )
-    }
-
-    private func setKey(_ bit: Int, down: Bool) {
-        if isPickingSpam {
-            if down {
-                haptic.impactOccurred()
-                spamMask ^= (1 << bit)
-                EmulatorBridge.shared.setSpamKeys(spamMask)
-                isPickingSpam = false
-            }
-            return
-        }
-        let wasPressed = (keysBitmask & (1 << bit)) != 0
-        if down && !wasPressed {
-            haptic.impactOccurred()
-            haptic.prepare()
-            let next = keysBitmask | (1 << bit)
-            keysBitmask = next
-            EmulatorBridge.shared.setKeys(next)
-        } else if !down && wasPressed {
-            let next = keysBitmask & ~(1 << bit)
-            keysBitmask = next
-            EmulatorBridge.shared.setKeys(next)
-        }
+        UIKitTouchButton(
+            title: name,
+            font: .systemFont(ofSize: 10, weight: .bold),
+            textColor: UIColor.white.withAlphaComponent(0.85),
+            baseColor: UIColor.white.withAlphaComponent(0.15),
+            pressedColor: UIColor.white.withAlphaComponent(0.40),
+            cornerRadius: 13,
+            isCircle: false,
+            borderColor: isSpamming ? .cyan : .clear,
+            borderWidth: isSpamming ? 2 : 0,
+            bit: bit,
+            isEditingLayout: isEditingLayout,
+            inputState: inputState
+        )
+        .frame(width: 58, height: 26)
     }
 }
