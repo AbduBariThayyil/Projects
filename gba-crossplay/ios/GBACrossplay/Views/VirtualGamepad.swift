@@ -331,33 +331,27 @@ struct VirtualGamepad: View {
     }
 
     private var turboPill: some View {
-        HStack(spacing: 4) {
-            Image(systemName: "bolt.fill")
-            Text("TURBO")
+        Button(action: {
+            if !isEditingLayout {
+                isTurboActive.toggle()
+                haptic.impactOccurred()
+                EmulatorBridge.shared.setTurboActive(isTurboActive)
+            }
+        }) {
+            HStack(spacing: 4) {
+                Image(systemName: "bolt.fill")
+                Text("TURBO")
+            }
+            .font(.caption.bold())
+            .foregroundColor(isTurboActive ? .black : .white)
+            .frame(width: 90, height: 38)
+            .background(isTurboActive ? Color.orange : Color.orange.opacity(0.3))
+            .cornerRadius(19)
+            .overlay(
+                RoundedRectangle(cornerRadius: 19)
+                    .stroke(Color.orange, lineWidth: isTurboActive ? 2 : 1)
+            )
         }
-        .font(.caption.bold())
-        .foregroundColor(isTurboActive ? .black : .white)
-        .frame(width: 90, height: 38)
-        .background(isTurboActive ? Color.orange : Color.orange.opacity(0.3))
-        .cornerRadius(19)
-        .overlay(
-            RoundedRectangle(cornerRadius: 19)
-                .stroke(Color.orange, lineWidth: isTurboActive ? 2 : 1)
-        )
-        .simultaneousGesture(
-            isEditingLayout ? nil : DragGesture(minimumDistance: 0)
-                .onChanged { _ in
-                    if !isTurboActive {
-                        isTurboActive = true
-                        haptic.impactOccurred()
-                        EmulatorBridge.shared.setTurboActive(true)
-                    }
-                }
-                .onEnded { _ in
-                    isTurboActive = false
-                    EmulatorBridge.shared.setTurboActive(false)
-                }
-        )
     }
 
     private var dpadView: some View {

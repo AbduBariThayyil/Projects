@@ -1027,15 +1027,20 @@ int main(int argc, char** argv) {
             SDL_RenderPresent(renderer);
         }
 
-        /* Timing: Lock to target frame time (always base 60Hz pacing during rewind) */
+        /* Timing: Fixed-cadence monotonic deadline for true 59.73Hz 1x & steady fast-forward */
         uint32_t target_delay = rewind_hold ? GBA_BASE_FRAME_US : gba_turbo_get_frame_us(turbo);
         if (target_delay > 0) {
-            uint64_t elapsed = get_time_us() - last_frame_time;
-            if (elapsed < target_delay) {
-                usleep(target_delay - elapsed);
+            last_frame_time += target_delay;
+            uint64_t now_us = get_time_us();
+            if (now_us > last_frame_time + 4ULL * GBA_BASE_FRAME_US) {
+                last_frame_time = now_us;
             }
+            if (last_frame_time > now_us) {
+                usleep((useconds_t)(last_frame_time - now_us));
+            }
+        } else {
+            last_frame_time = get_time_us();
         }
-        last_frame_time = get_time_us();
     }
 
     printf("[GBA-Crossplay] Cleaning up and exiting...\n");

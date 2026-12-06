@@ -50,11 +50,12 @@ struct ContentView: View {
     @StateObject private var bridgeObserver = BridgeObserver()
     @StateObject private var gamepadLayout = GamepadLayoutSettings()
 
-    @AppStorage("cfg_fill_screen") private var fillScreen: Bool = true
+    @AppStorage("cfg_fill_screen") private var fillScreen: Bool = false
     @AppStorage("cfg_rewind_min") private var rewindMinutes: Int = 10
     @AppStorage("cfg_rewind_step") private var rewindStepFrames: Int = 10
 
     @State private var keysBitmask: UInt32 = 0
+    @State private var hasLoadedROM: Bool = false
     @State private var isShowingLobby: Bool = false
     @State private var isShowingLibrary: Bool = false
     @State private var isShowingSettings: Bool = false
@@ -81,32 +82,36 @@ struct ContentView: View {
                 VStack(spacing: 8) {
                     topBar
 
-                    if !fillScreen {
-                        if isLandscape {
-                            MetalView()
-                                .aspectRatio(1.5, contentMode: .fit)
-                                .frame(maxWidth: geo.size.width * 0.72, maxHeight: geo.size.height * 0.65)
-                                .background(Color.black)
-                                .cornerRadius(12)
-                        } else {
-                            MetalView()
-                                .aspectRatio(1.5, contentMode: .fit)
-                                .frame(maxWidth: .infinity, maxHeight: geo.size.height * 0.45)
-                                .background(Color.black)
-                                .cornerRadius(12)
-                                .padding(.horizontal, 12)
+                    if !hasLoadedROM {
+                        homeMenuView
+                    } else {
+                        if !fillScreen {
+                            if isLandscape {
+                                MetalView()
+                                    .aspectRatio(1.5, contentMode: .fit)
+                                    .frame(maxWidth: geo.size.width * 0.72, maxHeight: geo.size.height * 0.62)
+                                    .background(Color.black)
+                                    .cornerRadius(12)
+                            } else {
+                                MetalView()
+                                    .aspectRatio(1.5, contentMode: .fit)
+                                    .frame(maxWidth: .infinity, maxHeight: geo.size.height * 0.45)
+                                    .background(Color.black)
+                                    .cornerRadius(12)
+                                    .padding(.horizontal, 12)
+                            }
                         }
+
+                        Spacer()
+
+                        VirtualGamepad(
+                            keysBitmask: $keysBitmask,
+                            layout: gamepadLayout,
+                            isEditingLayout: $isEditingLayout,
+                            onToast: { msg in showToast(msg) }
+                        )
+                        .padding(.bottom, isLandscape ? 8 : 12)
                     }
-
-                    Spacer()
-
-                    VirtualGamepad(
-                        keysBitmask: $keysBitmask,
-                        layout: gamepadLayout,
-                        isEditingLayout: $isEditingLayout,
-                        onToast: { msg in showToast(msg) }
-                    )
-                    .padding(.bottom, isLandscape ? 8 : 12)
                 }
 
                 if isEditingLayout {
@@ -128,6 +133,7 @@ struct ContentView: View {
                 }
             }
         }
+        .statusBar(hidden: true)
         .onChange(of: keysBitmask) { newValue in
             EmulatorBridge.shared.setKeys(newValue)
         }
@@ -151,9 +157,78 @@ struct ContentView: View {
             EmulatorBridge.shared.setAutoSaveIntervalSec(5)
             ensureDocumentsFolderVisible()
             refreshROMFiles()
-            if let firstROM = romFiles.first {
-                loadROM(url: firstROM)
+        }
+    }
+
+    private var homeMenuView: some View {
+        VStack(spacing: 16) {
+            Spacer()
+            Text("LinkBoy")
+                .font(.largeTitle.bold())
+                .foregroundColor(.white)
+
+            if romFiles.isEmpty {
+                Text("No .gba games found in On My iPad → LinkBoy → ROMs")
+                    .font(.subheadline)
+                    .foregroundColor(.white.opacity(0.7))
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 32)
+            } else {
+                ScrollView {
+                    VStack(spacing: 10) {
+                        ForEach(romFiles, id: \.self) { url in
+                            Button {
+                                loadROM(url: url)
+                            } label: {
+                                HStack {
+                                    Image(systemName: "gamecontroller.fill")
+                                        .foregroundColor(.cyan)
+                                    Text(url.deletingPathExtension().lastPathComponent)
+                                        .font(.headline)
+                                        .foregroundColor(.white)
+                                    Spacer()
+                                    Image(systemName: "play.fill")
+                                        .foregroundColor(.green)
+                                }
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 12)
+                                .background(Color.white.opacity(0.1))
+                                .cornerRadius(12)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 24)
+                }
+                .frame(maxWidth: 480, maxHeight: 280)
             }
+
+            HStack(spacing: 12) {
+                Button {
+                    refreshROMFiles()
+                    isShowingLibrary = true
+                } label: {
+                    Label("Import .gba", systemImage: "plus.circle.fill")
+                        .font(.subheadline.bold())
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(Color.blue)
+                        .foregroundColor(.white)
+                        .cornerRadius(10)
+                }
+
+                Button {
+                    isShowingLobby = true
+                } label: {
+                    Label("Link Remote", systemImage: "antenna.radiowaves.left.and.right")
+                        .font(.subheadline.bold())
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(Color.white.opacity(0.15))
+                        .foregroundColor(.white)
+                        .cornerRadius(10)
+                }
+            }
+            Spacer()
         }
     }
 
@@ -606,6 +681,7 @@ struct ContentView: View {
     private func loadROM(url: URL) {
         if EmulatorBridge.shared.loadROM(atPath: url.path) {
             loadedROMName = EmulatorBridge.shared.gameTitle
+            hasLoadedROM = true
             EmulatorBridge.shared.startEmulation()
         } else {
             showToast("Failed to load ROM")

@@ -60,7 +60,8 @@ struct IOSAVStream {
     uint32_t _spamTick;
 
     dispatch_queue_t _emuQueue;
-    dispatch_source_t _timerSource;
+    pthread_t _emuThread;
+    BOOL _emuThreadActive;
 
     /* UDP Discovery Beacon (when hosting) */
 @public
@@ -70,11 +71,16 @@ struct IOSAVStream {
 
     /* AudioQueue PCM output */
     AudioQueueRef _audioQueue;
-    AudioQueueBufferRef _audioBuffers[3];
+    AudioQueueBufferRef _audioBuffers[4];
     int16_t _audioRing[AUDIO_RING_CAPACITY * 2];
     volatile uint32_t _ringWrite;
     volatile uint32_t _ringRead;
     uint32_t _samplePollCounter;
+    int16_t _lastSampleL;
+    int16_t _lastSampleR;
+    int32_t _turboAccL;
+    int32_t _turboAccR;
+    uint32_t _turboAccCount;
 
     /* Rewind Ring Buffer & Auto-Save */
     uint8_t** _rewindData;
@@ -117,12 +123,18 @@ static void s_audio_queue_cb(void* userdata, AudioQueueRef aq, AudioQueueBufferR
         uint32_t w = bridge->_ringWrite;
         if (r != w) {
             uint32_t idx = (r % AUDIO_RING_CAPACITY) * 2;
-            dst[i * 2] = bridge->_audioRing[idx];
-            dst[i * 2 + 1] = bridge->_audioRing[idx + 1];
+            int16_t l = bridge->_audioRing[idx];
+            int16_t rS = bridge->_audioRing[idx + 1];
+            dst[i * 2] = l;
+            dst[i * 2 + 1] = rS;
+            bridge->_lastSampleL = l;
+            bridge->_lastSampleR = rS;
             bridge->_ringRead = r + 1;
         } else {
-            dst[i * 2] = 0;
-            dst[i * 2 + 1] = 0;
+            bridge->_lastSampleL = (int16_t)(bridge->_lastSampleL * 0.98f);
+            bridge->_lastSampleR = (int16_t)(bridge->_lastSampleR * 0.98f);
+            dst[i * 2] = bridge->_lastSampleL;
+            dst[i * 2 + 1] = bridge->_lastSampleR;
         }
     }
     buf->mAudioDataByteSize = frames * sizeof(int16_t) * 2;
@@ -231,10 +243,10 @@ static void* s_beacon_worker(void* arg) {
     fmt.mBitsPerChannel = 16;
 
     if (AudioQueueNewOutput(&fmt, s_audio_queue_cb, (__bridge void*)self, NULL, NULL, 0, &_audioQueue) == noErr) {
-        for (int i = 0; i < 3; i++) {
-            AudioQueueAllocateBuffer(_audioQueue, 1024 * 4, &_audioBuffers[i]);
-            memset(_audioBuffers[i]->mAudioData, 0, 1024 * 4);
-            _audioBuffers[i]->mAudioDataByteSize = 1024 * 4;
+        for (int i = 0; i < 4; i++) {
+            AudioQueueAllocateBuffer(_audioQueue, 512 * 4, &_audioBuffers[i]);
+            memset(_audioBuffers[i]->mAudioData, 0, 512 * 4);
+            _audioBuffers[i]->mAudioDataByteSize = 512 * 4;
             AudioQueueEnqueueBuffer(_audioQueue, _audioBuffers[i], 0, NULL);
         }
         AudioQueueStart(_audioQueue, NULL);
@@ -249,25 +261,46 @@ static void* s_beacon_worker(void* arg) {
 
     bool turboOn = gba_turbo_is_active(&_turbo);
     uint8_t mult = _turbo.multiplier;
+    int16_t outL = left;
+    int16_t outR = right;
     if (turboOn) {
         if (mult == GBA_SPEED_MAX) {
-            if ((_samplePollCounter & 15) != 0) return;
+            _turboAccL += left;
+            _turboAccR += right;
+            _turboAccCount++;
+            if (_turboAccCount < 16) return;
+            outL = (int16_t)(_turboAccL / (int32_t)_turboAccCount);
+            outR = (int16_t)(_turboAccR / (int32_t)_turboAccCount);
+            _turboAccL = 0; _turboAccR = 0; _turboAccCount = 0;
         } else if (mult >= 2 && mult <= 16) {
-            if ((_samplePollCounter % mult) != 0) return;
+            _turboAccL += left;
+            _turboAccR += right;
+            _turboAccCount++;
+            if (_turboAccCount < mult) return;
+            outL = (int16_t)(_turboAccL / (int32_t)_turboAccCount);
+            outR = (int16_t)(_turboAccR / (int32_t)_turboAccCount);
+            _turboAccL = 0; _turboAccR = 0; _turboAccCount = 0;
         }
+    } else {
+        _turboAccL = 0; _turboAccR = 0; _turboAccCount = 0;
     }
 
     int repeat = 1;
     if (turboOn && mult == GBA_SPEED_0_50X) repeat = 2;
     else if (turboOn && mult == GBA_SPEED_0_25X) repeat = 4;
 
+    /* Prevent excessive latency buildup without clearing/chopping the ring */
+    if ((_ringWrite - _ringRead) > 4096) {
+        return;
+    }
+
     for (int i = 0; i < repeat; i++) {
         uint32_t w = _ringWrite;
         uint32_t r = _ringRead;
         if ((w - r) < AUDIO_RING_CAPACITY - 1) {
             uint32_t idx = (w % AUDIO_RING_CAPACITY) * 2;
-            _audioRing[idx] = left;
-            _audioRing[idx + 1] = right;
+            _audioRing[idx] = outL;
+            _audioRing[idx + 1] = outR;
             _ringWrite = w + 1;
         }
     }
@@ -304,6 +337,7 @@ static void* s_beacon_worker(void* arg) {
             core->deinit(core);
             return;
         }
+        core->setAudioBufferSize(core, 512);
         core->setVideoBuffer(core, (color_t*)_videoBuffer, GBA_WIDTH);
         if (!mCoreLoadFile(core, cPath)) {
             core->deinit(core);
@@ -677,30 +711,58 @@ static void* s_beacon_worker(void* arg) {
     return _videoBuffer;
 }
 
+static void* s_emu_thread_main(void* arg) {
+    EmulatorBridge* bridge = (__bridge EmulatorBridge*)arg;
+    [bridge runEmulationLoop];
+    return NULL;
+}
+
 - (void)startEmulation {
     if (_isRunning) return;
     _isRunning = YES;
-
-    _timerSource = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, _emuQueue);
-    dispatch_source_set_timer(_timerSource, DISPATCH_TIME_NOW, GBA_BASE_FRAME_US * NSEC_PER_USEC, 1000 * NSEC_PER_USEC);
-
-    __weak typeof(self) weakSelf = self;
-    dispatch_source_set_event_handler(_timerSource, ^{
-        [weakSelf stepFrame];
-    });
-
-    dispatch_resume(_timerSource);
+    _emuThreadActive = YES;
+    pthread_create(&_emuThread, NULL, s_emu_thread_main, (__bridge void*)self);
 }
 
 - (void)stopEmulation {
     if (!_isRunning) return;
     _isRunning = NO;
 
-    if (_timerSource) {
-        dispatch_source_cancel(_timerSource);
-        _timerSource = nil;
+    if (_emuThreadActive) {
+        pthread_join(_emuThread, NULL);
+        _emuThreadActive = NO;
     }
     [self disconnect];
+}
+
+- (void)runEmulationLoop {
+    uint64_t nextDeadlineNs = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+    while (_isRunning) {
+        @autoreleasepool {
+            dispatch_sync(_emuQueue, ^{
+                [self stepFrame];
+            });
+        }
+        uint32_t frameDelayUs = (_rewindActive && _socketFd < 0) ? GBA_BASE_FRAME_US : gba_turbo_get_frame_us(&_turbo);
+        if (frameDelayUs == 0) {
+            struct timespec ts = {0, 500000};
+            nanosleep(&ts, NULL);
+            nextDeadlineNs = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+            continue;
+        }
+        nextDeadlineNs += (uint64_t)frameDelayUs * NSEC_PER_USEC;
+        uint64_t nowNs = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+        if (nowNs > nextDeadlineNs + 4ULL * GBA_BASE_FRAME_US * NSEC_PER_USEC) {
+            nextDeadlineNs = nowNs;
+        }
+        if (nextDeadlineNs > nowNs) {
+            uint64_t waitNs = nextDeadlineNs - nowNs;
+            struct timespec ts;
+            ts.tv_sec = (time_t)(waitNs / NSEC_PER_SEC);
+            ts.tv_nsec = (long)(waitNs % NSEC_PER_SEC);
+            nanosleep(&ts, NULL);
+        }
+    }
 }
 
 - (bool)handleIncomingHeader:(const GBALinkHeader*)hdr gotSIO:(bool*)gotSio outReply:(GBAPacketSIOMulti*)outReply {
@@ -937,15 +999,6 @@ static void* s_beacon_worker(void* arg) {
                 _lastAutoSaveNs = nowNs;
             }
         }
-    }
-
-    uint32_t frameDelayUs = (_rewindActive && _socketFd < 0) ? GBA_BASE_FRAME_US : gba_turbo_get_frame_us(&_turbo);
-    if (frameDelayUs == 0) frameDelayUs = 2000; /* 2ms batch tick for MAX speed */
-    if (_timerSource) {
-        dispatch_source_set_timer(_timerSource,
-                                  dispatch_time(DISPATCH_TIME_NOW, frameDelayUs * NSEC_PER_USEC),
-                                  frameDelayUs * NSEC_PER_USEC,
-                                  1000 * NSEC_PER_USEC);
     }
 }
 

@@ -23,7 +23,7 @@ bool gba_audio_init(int sample_rate, int channels) {
     desired.freq = sample_rate;
     desired.format = AUDIO_S16SYS;
     desired.channels = (Uint8)channels;
-    desired.samples = 1024;
+    desired.samples = 512;
 
     g_audio_dev = SDL_OpenAudioDevice(NULL, 0, &desired, &obtained, 0);
     if (g_audio_dev == 0) {
@@ -48,12 +48,11 @@ void gba_audio_feed(const int16_t* samples, size_t sample_count, bool is_turbo) 
     size_t bytes = sample_count * sizeof(int16_t) * g_channels;
 
     Uint32 queued = SDL_GetQueuedAudioSize(g_audio_dev);
-    /* Prevent buffer bloat, especially when turbo is accelerating */
-    Uint32 max_queued = (Uint32)(g_sample_rate * sizeof(int16_t) * g_channels * (is_turbo ? 0.05 : 0.15));
+    /* Cap latency without clearing the whole queue (clearing causes audible pops/chops) */
+    Uint32 max_queued = (Uint32)(g_sample_rate * sizeof(int16_t) * g_channels * (is_turbo ? 0.08 : 0.14));
 
     if (queued > max_queued) {
-        /* Drop samples or clear excess to maintain low-latency sync */
-        SDL_ClearQueuedAudio(g_audio_dev);
+        return;
     }
 
     SDL_QueueAudio(g_audio_dev, samples, (Uint32)bytes);
