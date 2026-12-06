@@ -39,6 +39,7 @@ TYPE_COLORS: Dict[str, str] = {
 }
 
 # ─── Caches ─────────────────────────────────────────────────────────────
+_RAW_SPRITE_CACHE: Dict[int, Optional[QPixmap]] = {}
 _SPRITE_CACHE: Dict[tuple, Optional[QPixmap]] = {}
 _NPC_SPRITE_CACHE: Dict[int, Optional[QPixmap]] = {}
 _MAP_TILE_CACHE: Dict[tuple, Optional[QPixmap]] = {}
@@ -314,12 +315,19 @@ def get_sprite_pixmap(species_id: int, nat_dex: int = 0, size: int = 72) -> Opti
 
     pixmap: Optional[QPixmap] = None
     for cid in candidates:
-        path = os.path.join(ASSETS_SPRITES_DIR, f"{cid}.png")
-        if os.path.exists(path):
-            raw = QPixmap(path)
-            if not raw.isNull():
-                pixmap = raw.scaled(size, size, Qt.KeepAspectRatio, Qt.SmoothTransformation)
-                break
+        raw = _RAW_SPRITE_CACHE.get(cid)
+        if cid not in _RAW_SPRITE_CACHE:
+            path = os.path.join(ASSETS_SPRITES_DIR, f"{cid}.png")
+            if os.path.exists(path):
+                loaded = QPixmap(path)
+                raw = loaded if not loaded.isNull() else None
+            else:
+                raw = None
+            _RAW_SPRITE_CACHE[cid] = raw
+        if raw is not None:
+            tx = Qt.FastTransformation if size <= 48 else Qt.SmoothTransformation
+            pixmap = raw.scaled(size, size, Qt.KeepAspectRatio, tx)
+            break
 
     _SPRITE_CACHE[key] = pixmap
     return pixmap

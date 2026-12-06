@@ -83,14 +83,7 @@ class NatDexListModel(QAbstractListModel):
         forms = self._nat_forms.get(nat, [entry])
 
         if role == Qt.UserRole:
-            return {
-                "name": entry["name"],
-                "id": sp_id,
-                "national_dex_num": nat,
-                "type1": entry["type1"],
-                "type2": entry["type2"],
-                "forms": [f["form_label"] for f in forms],
-            }
+            return entry
         if role == Qt.ForegroundRole:
             caught = nat in self._nat_caught
             seen = nat in self._nat_seen
@@ -120,6 +113,8 @@ class PokedexTrackerView(QWidget):
         self._sticky_cards: Dict[str, StickyCardWindow] = {}
         self._current_leg: Optional[Dict[str, Any]] = None
         self._current_mega: Optional[Dict[str, Any]] = None
+        self._ro_conn = sqlite3.connect(f"file:{self.db_path}?mode=ro", uri=True, timeout=10.0)
+        self._obtainability_cache: Dict[int, Tuple[Any, Any, Any, Any]] = {}
 
         self.all_nat_entries: List[Dict[str, Any]] = []
         self.by_species_id: Dict[int, Dict[str, Any]] = {}
@@ -1244,55 +1239,58 @@ class PokedexTrackerView(QWidget):
                 w.deleteLater()
 
     def _load_obtainability_and_learnset(self, species_id: int) -> None:
-        conn = sqlite3.connect(self.db_path, timeout=10.0)
-        cur = conn.cursor()
+        cached = self._obtainability_cache.get(species_id)
+        if cached is not None:
+            prev_evos, next_evos, enc_rows, learn_rows = cached
+        else:
+            cur = self._ro_conn.cursor()
 
-        nat = self.by_species_id[species_id]["national_dex_num"]
-        related_ids = [f["id"] for f in self.nat_to_forms.get(nat, [])] or [species_id]
-        placeholders = ",".join("?" for _ in related_ids)
+            nat = self.by_species_id[species_id]["national_dex_num"]
+            related_ids = [f["id"] for f in self.nat_to_forms.get(nat, [])] or [species_id]
+            placeholders = ",".join("?" for _ in related_ids)
 
-        prev_evos = cur.execute(
-            f"SELECT DISTINCT pokemon_id, pokemon_name, method_desc FROM evolutions WHERE target_id IN ({placeholders})",
-            related_ids,
-        ).fetchall()
-        next_evos = cur.execute(
-            "SELECT DISTINCT target_id, target_name, method_desc FROM evolutions WHERE pokemon_id = ?",
-            (species_id,),
-        ).fetchall()
+            prev_evos = cur.execute(
+                f"SELECT DISTINCT pokemon_id, pokemon_name, method_desc FROM evolutions WHERE target_id IN ({placeholders})",
+                related_ids,
+            ).fetchall()
+            next_evos = cur.execute(
+                "SELECT DISTINCT target_id, target_name, method_desc FROM evolutions WHERE pokemon_id = ?",
+                (species_id,),
+            ).fetchall()
 
-        enc_rows = cur.execute(
-            """
-            SELECT region, location_name, method, min_level, max_level, MAX(chance)
-            FROM encounters
-            WHERE species_id = ?
-            GROUP BY region, location_name, method, min_level, max_level
-            ORDER BY MAX(chance) DESC, region ASC, location_name ASC
-            """,
-            (species_id,),
-        ).fetchall()
-        if not enc_rows and len(related_ids) > 1:
             enc_rows = cur.execute(
-                f"""
+                """
                 SELECT region, location_name, method, min_level, max_level, MAX(chance)
                 FROM encounters
-                WHERE species_id IN ({placeholders})
+                WHERE species_id = ?
                 GROUP BY region, location_name, method, min_level, max_level
                 ORDER BY MAX(chance) DESC, region ASC, location_name ASC
                 """,
-                related_ids,
+                (species_id,),
             ).fetchall()
+            if not enc_rows and len(related_ids) > 1:
+                enc_rows = cur.execute(
+                    f"""
+                    SELECT region, location_name, method, min_level, max_level, MAX(chance)
+                    FROM encounters
+                    WHERE species_id IN ({placeholders})
+                    GROUP BY region, location_name, method, min_level, max_level
+                    ORDER BY MAX(chance) DESC, region ASC, location_name ASC
+                    """,
+                    related_ids,
+                ).fetchall()
 
-        learn_rows = cur.execute(
-            """
-            SELECT l.level, l.move_name, m.type, m.power, m.accuracy, m.pp
-            FROM learnsets l
-            LEFT JOIN moves m ON l.move_id = m.id
-            WHERE l.pokemon_id = ?
-            ORDER BY l.level ASC, l.move_name ASC
-            """,
-            (species_id,),
-        ).fetchall()
-        conn.close()
+            learn_rows = cur.execute(
+                """
+                SELECT l.level, l.move_name, m.type, m.power, m.accuracy, m.pp
+                FROM learnsets l
+                LEFT JOIN moves m ON l.move_id = m.id
+                WHERE l.pokemon_id = ?
+                ORDER BY l.level ASC, l.move_name ASC
+                """,
+                (species_id,),
+            ).fetchall()
+            self._obtainability_cache[species_id] = (prev_evos, next_evos, enc_rows, learn_rows)
 
         # Evolution links
         self._clear_layout(self.evo_layout)
@@ -1313,6 +1311,7 @@ class PokedexTrackerView(QWidget):
             self.evo_container.hide()
 
         # Encounters table
+        self.enc_table.setUpdatesEnabled(False)
         self.enc_table.setRowCount(len(enc_rows))
         if enc_rows:
             self.enc_empty_lbl.hide()
@@ -1329,8 +1328,10 @@ class PokedexTrackerView(QWidget):
             else:
                 self.enc_empty_lbl.setText("No wild encounters recorded (Special Event / Legendary / Gift / Starter).")
             self.enc_empty_lbl.show()
+        self.enc_table.setUpdatesEnabled(True)
 
         # Learnsets table
+        self.learn_table.setUpdatesEnabled(False)
         self.learn_table.setRowCount(len(learn_rows))
         for r_idx, (lv, mname, mtype, pwr, acc, pp) in enumerate(learn_rows):
             vals = [
@@ -1343,6 +1344,7 @@ class PokedexTrackerView(QWidget):
             ]
             for c_idx, txt in enumerate(vals):
                 self.learn_table.setItem(r_idx, c_idx, QTableWidgetItem(txt))
+        self.learn_table.setUpdatesEnabled(True)
 
     def jump_to_species(self, species_id: int) -> None:
         """Select species_id, switching filter to All if missing from current filter."""

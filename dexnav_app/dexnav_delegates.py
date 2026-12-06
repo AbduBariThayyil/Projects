@@ -20,6 +20,38 @@ class BaseEntryDelegate(QStyledItemDelegate):
         self._unlocked_flags: Set[int] = set()
         self._radiant_nat: Set[int] = set()
 
+        # Pre-cached fonts, metrics, and colors to eliminate per-frame paint() allocations
+        self._font_name = QFont("Inter", 12, QFont.DemiBold)
+        self._font_name.setLetterSpacing(QFont.AbsoluteSpacing, 0.3)
+        self._font_sub = QFont("Inter", 9)
+        self._fm_sub = QFontMetrics(self._font_sub)
+        self._font_badge_bold = QFont("Inter", 8, QFont.Bold)
+        self._fm_badge_bold = QFontMetrics(self._font_badge_bold)
+        self._font_badge_norm = QFont("Inter", 8, QFont.Normal)
+        self._font_fallback = QFont("Inter", 9, QFont.Bold)
+        self._type_qcolors = {k: QColor(v) for k, v in TYPE_COLORS.items()}
+        self._default_type_qcolor = QColor("#475569")
+        self._white_pen = QPen(QColor("#ffffff"))
+        self._colors_selected = (
+            QColor("#F7B277"), QColor("#F7B277"), QColor("#0B0D12"),
+            QColor("#374151"), QColor("#4B5563"), True,
+        )
+        self._colors_hover = (
+            QColor("#181C28"), QColor("#2D344A"), QColor("#F9FAFB"),
+            QColor("#9CA3AF"), QColor("#6B7280"), False,
+        )
+        self._colors_normal = (
+            QColor("#12151E"), QColor("#1F2433"), QColor("#F3F4F6"),
+            QColor("#9CA3AF"), QColor("#6B7280"), False,
+        )
+        self._status_colors = {
+            "CAUGHT": (QColor("#065f46"), QColor("#6ee7b7")),
+            "SEEN": (QColor("#1e3a8a"), QColor("#93c5fd")),
+            "IN BOX": (QColor("#1e3d32"), QColor("#6fd69e")),
+            "MISSING": (QColor("#78350f"), QColor("#fcd34d")),
+            "SELECTED": (QColor("#0f131e"), QColor("#f7b277")),
+        }
+
     def update_data(self, caught_nat: Set[int] = None, seen_nat: Set[int] = None,
                     held_locs: Dict[int, List[str]] = None, nat_radiant: Set[int] = None,
                     unlocked_flags: Set[int] = None) -> None:
@@ -35,29 +67,11 @@ class BaseEntryDelegate(QStyledItemDelegate):
             self._unlocked_flags = unlocked_flags
 
     def _get_colors(self, option: QStyleOptionViewItem):
-        is_selected = bool(option.state & QStyle.State_Selected)
-        is_mouse_over = bool(option.state & QStyle.State_MouseOver)
-
-        if is_selected:
-            bg_color = QColor("#F7B277")
-            border_color = QColor("#F7B277")
-            text_color = QColor("#0B0D12")
-            sub_text_color = QColor("#374151")
-            loc_text_color = QColor("#4B5563")
-        elif is_mouse_over:
-            bg_color = QColor("#181C28")
-            border_color = QColor("#2D344A")
-            text_color = QColor("#F9FAFB")
-            sub_text_color = QColor("#9CA3AF")
-            loc_text_color = QColor("#6B7280")
-        else:
-            bg_color = QColor("#12151E")
-            border_color = QColor("#1F2433")
-            text_color = QColor("#F3F4F6")
-            sub_text_color = QColor("#9CA3AF")
-            loc_text_color = QColor("#6B7280")
-
-        return bg_color, border_color, text_color, sub_text_color, loc_text_color, is_selected
+        if option.state & QStyle.State_Selected:
+            return self._colors_selected
+        if option.state & QStyle.State_MouseOver:
+            return self._colors_hover
+        return self._colors_normal
 
     def _draw_card_bg(self, painter: QPainter, rect: QRect, bg_color: QColor, border_color: QColor):
         card_rect = rect.adjusted(4, 2, -4, -2)
@@ -79,23 +93,26 @@ class BaseEntryDelegate(QStyledItemDelegate):
         painter.setPen(Qt.NoPen)
         painter.setBrush(QBrush(bg_color))
         painter.drawRoundedRect(rect, radius, radius)
-        painter.setFont(QFont("Inter", font_size, QFont.Bold if bold else QFont.Normal))
+        if font_size == 8:
+            painter.setFont(self._font_badge_bold if bold else self._font_badge_norm)
+        else:
+            painter.setFont(QFont("Inter", font_size, QFont.Bold if bold else QFont.Normal))
         painter.setPen(QPen(fg_color))
         painter.drawText(rect, Qt.AlignCenter, text)
 
     def _draw_type_pill(self, painter: QPainter, x: int, y: int, type_name: str, font: QFont, is_selected: bool):
         """Draw a type pill badge."""
-        fm = QFontMetrics(font)
+        fm = self._fm_sub if font is self._font_sub else QFontMetrics(font)
         text = type_name.upper()
         pill_w = fm.horizontalAdvance(f"  {text}  ") + 6
         pill_rect = QRect(x, y, pill_w, 20)
 
-        color = QColor(TYPE_COLORS.get(type_name, "#475569"))
+        color = self._type_qcolors.get(type_name, self._default_type_qcolor)
         painter.setPen(Qt.NoPen)
         painter.setBrush(QBrush(color))
         painter.drawRoundedRect(pill_rect, 5, 5)
         painter.setFont(font)
-        painter.setPen(QPen(QColor("#ffffff")))
+        painter.setPen(self._white_pen)
         painter.drawText(pill_rect, Qt.AlignCenter, text)
         return pill_rect.right() + 6
 
@@ -139,14 +156,12 @@ class DexNavEntryDelegate(BaseEntryDelegate):
         text_w = card_rect.right() - text_x - 10
 
         # Name + Dex number
-        name_font = QFont("Inter", 12, QFont.DemiBold)
-        name_font.setLetterSpacing(QFont.AbsoluteSpacing, 0.3)
-        painter.setFont(name_font)
+        painter.setFont(self._font_name)
         painter.setPen(QPen(text_color))
         painter.drawText(QRect(text_x, card_rect.top() + 4, text_w, 22), Qt.AlignLeft | Qt.AlignVCenter, f"#{nat:04d}  {name}")
 
         # Type pills row
-        sub_font = QFont("Inter", 9)
+        sub_font = self._font_sub
         painter.setFont(sub_font)
         sub_y = card_rect.top() + 26
 
@@ -162,30 +177,17 @@ class DexNavEntryDelegate(BaseEntryDelegate):
         is_seen = nat in self._seen_nat
         held = sp_id in self._held_locs
 
-        # Status pill
         if is_caught:
             status_text = "CAUGHT"
-            status_bg = QColor("#065f46")
-            status_fg = QColor("#6ee7b7")
         elif is_seen:
             status_text = "SEEN"
-            status_bg = QColor("#1e3a8a")
-            status_fg = QColor("#93c5fd")
         elif held:
             status_text = "IN BOX"
-            status_bg = QColor("#1e3d32")
-            status_fg = QColor("#6fd69e")
         else:
             status_text = "MISSING"
-            status_bg = QColor("#78350f")
-            status_fg = QColor("#fcd34d")
 
-        if is_selected:
-            status_bg = QColor("#0f131e")
-            status_fg = QColor("#f7b277")
-
-        fm = QFontMetrics(QFont("Inter", 8, QFont.Bold))
-        status_w = fm.horizontalAdvance(f"  {status_text}  ") + 8
+        status_bg, status_fg = self._status_colors["SELECTED" if is_selected else status_text]
+        status_w = self._fm_badge_bold.horizontalAdvance(f"  {status_text}  ") + 8
         status_rect = QRect(card_rect.right() - status_w - 8, card_rect.top() + (card_rect.height() - 20) // 2, status_w, 20)
         self._draw_badge(painter, status_rect, status_text, status_bg, status_fg, font_size=8, radius=5)
 
