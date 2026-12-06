@@ -75,6 +75,10 @@ int main() {
         assert(loaded && "Load state must succeed for all slots 1-9");
     }
 
+    printf("[TEST] Testing reset + reload save...\n");
+    gba_emulator_reset_reload_save(emu);
+    gba_emulator_step_frame(emu);
+
     printf("[TEST] Testing dynamic network mode switching...\n");
     int sv[2];
     assert(socketpair(AF_UNIX, SOCK_STREAM, 0, sv) == 0);

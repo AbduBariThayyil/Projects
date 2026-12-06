@@ -393,6 +393,16 @@ void gba_emulator_flush_save(GBAEmulator* emu) {
     }
 }
 
+void gba_emulator_reset_reload_save(GBAEmulator* emu) {
+    if (!emu || !emu->core) return;
+    mCoreAutoloadSave(emu->core);
+    emu->core->reset(emu->core);
+    gba_audio_clear();
+    emu->audio_buf_count = 0;
+    emu->rewind_head = 0;
+    emu->rewind_count = 0;
+}
+
 void gba_emulator_destroy(GBAEmulator* emu) {
     if (!emu) return;
 

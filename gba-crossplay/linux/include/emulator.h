@@ -49,6 +49,7 @@ bool gba_emulator_rewind_step(GBAEmulator* emu);
 float gba_emulator_get_rewind_fill(const GBAEmulator* emu);
 void gba_emulator_configure_rewind(GBAEmulator* emu, int minutes, int interval_frames);
 void gba_emulator_flush_save(GBAEmulator* emu);
+void gba_emulator_reset_reload_save(GBAEmulator* emu);
 
 /* Dynamic Network attach / detach */
 void gba_emulator_set_network(GBAEmulator* emu, int socket_fd, uint8_t player_id);

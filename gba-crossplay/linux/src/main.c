@@ -583,8 +583,13 @@ int main(int argc, char** argv) {
                     bool down = (ev.type == SDL_KEYDOWN);
                     SDL_Keycode k = ev.key.keysym.sym;
 
+                    /* Ctrl+R: Reset to start screen & reload .sav from disk */
+                    if (down && k == SDLK_r && (ev.key.keysym.mod & KMOD_CTRL)) {
+                        gba_emulator_reset_reload_save(emu);
+                        gba_hud_show_toast(&hud, "[RESET & RELOADED .SAV]", (SDL_Color){ 148, 226, 213, 255 }, 1800);
+                    }
                     /* 1-9 & Q: Save State (Host or Single Player only) */
-                    if (down && ((k >= SDLK_1 && k <= SDLK_9) || k == config.key_quicksave)) {
+                    else if (down && ((k >= SDLK_1 && k <= SDLK_9) || k == config.key_quicksave)) {
                         if (is_client_locked(&hud)) {
                             gba_hud_show_toast(&hud, "[SAVE: HOST ONLY IN LINK MODE]", (SDL_Color){ 243, 139, 168, 255 }, 2000);
                         } else {
