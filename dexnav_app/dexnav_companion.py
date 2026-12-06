@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QMainWindow,
+    QProgressBar,
     QPushButton,
     QStackedWidget,
     QVBoxLayout,
@@ -167,13 +168,47 @@ class DexNavCompanionApp(QMainWindow):
         self.pokedex_view.open_on_map.connect(self._open_location_on_map)
         self.pokedex_view.open_map_coords.connect(self._open_map_coords)
 
-        self._map_placeholder = QWidget()
-        self._save_placeholder = QWidget()
+        self._map_placeholder = self._make_loading_placeholder(
+            "Loading Hoenn Map...",
+            "Preparing 1:1 tilesets, warp pins & encounter data",
+        )
+        self._save_placeholder = self._make_loading_placeholder(
+            "Loading Save Editor...",
+            "Reading party, PC boxes, bag pockets & trainer data",
+        )
 
         self.stack.addWidget(self.pokedex_view)
         self.stack.addWidget(self._map_placeholder)
         self.stack.addWidget(self._save_placeholder)
         root.addWidget(self.stack, 1)
+
+    def _make_loading_placeholder(self, title: str, subtitle: str) -> QWidget:
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        lay.addStretch(1)
+        card = QFrame()
+        card.setObjectName("PanelCard")
+        card.setFixedWidth(360)
+        c_lay = QVBoxLayout(card)
+        c_lay.setContentsMargins(24, 22, 24, 22)
+        c_lay.setSpacing(10)
+        t_lbl = QLabel(title)
+        t_lbl.setAlignment(Qt.AlignCenter)
+        t_lbl.setStyleSheet("font-size: 16px; font-weight: 700; color: #F7B277;")
+        s_lbl = QLabel(subtitle)
+        s_lbl.setAlignment(Qt.AlignCenter)
+        s_lbl.setWordWrap(True)
+        s_lbl.setStyleSheet("font-size: 12px; color: #9CA3AF;")
+        bar = QProgressBar()
+        bar.setRange(0, 0)
+        bar.setTextVisible(False)
+        bar.setFixedHeight(6)
+        c_lay.addWidget(t_lbl)
+        c_lay.addWidget(s_lbl)
+        c_lay.addWidget(bar)
+        lay.addWidget(card, 0, Qt.AlignHCenter)
+        lay.addStretch(1)
+        return page
 
     @property
     def map_view(self):
@@ -199,13 +234,25 @@ class DexNavCompanionApp(QMainWindow):
         return self._save_editor_view
 
     def switch_tab(self, index: int) -> None:
-        if index == 1:
-            _ = self.map_view
-        elif index == 2:
-            _ = self.save_editor_view
         self.stack.setCurrentIndex(index)
         for idx, btn in enumerate(self.nav_buttons):
             btn.setChecked(idx == index)
+        if index == 1 and self._map_view is None:
+            QApplication.setOverrideCursor(Qt.WaitCursor)
+            QApplication.processEvents()
+            try:
+                _ = self.map_view
+                self.stack.setCurrentIndex(1)
+            finally:
+                QApplication.restoreOverrideCursor()
+        elif index == 2 and self._save_editor_view is None:
+            QApplication.setOverrideCursor(Qt.WaitCursor)
+            QApplication.processEvents()
+            try:
+                _ = self.save_editor_view
+                self.stack.setCurrentIndex(2)
+            finally:
+                QApplication.restoreOverrideCursor()
 
     def _open_species_in_pokedex(self, species_id: int) -> None:
         self.switch_tab(0)
