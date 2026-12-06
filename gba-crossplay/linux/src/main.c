@@ -128,7 +128,7 @@ int main(int argc, char** argv) {
 
         window = SDL_CreateWindow("GBA Crossplay [Arch Linux]",
                                   SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-                                  720, 480, SDL_WINDOW_RESIZABLE);
+                                  720, 480, SDL_WINDOW_FULLSCREEN_DESKTOP | SDL_WINDOW_RESIZABLE);
         if (!window) {
             fprintf(stderr, "Window creation failed: %s\n", SDL_GetError());
             return 1;
@@ -692,6 +692,9 @@ int main(int argc, char** argv) {
                         spam_b_active = down;
                     } else if (k == config.key_hud && down) {
                         hud.show_hud = !hud.show_hud;
+                    } else if (k == SDLK_F11 && down && window) {
+                        Uint32 flags = SDL_GetWindowFlags(window);
+                        SDL_SetWindowFullscreen(window, (flags & SDL_WINDOW_FULLSCREEN_DESKTOP) ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
                     } else if (k == SDLK_ESCAPE && down) {
                         hud.menu_open = true;
                         hud.menu_selected = MENU_RESUME;
