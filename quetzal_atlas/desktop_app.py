@@ -207,7 +207,7 @@ class MapGraphicsView(QGraphicsView):
         self.setDragMode(QGraphicsView.ScrollHandDrag)
         self.setTransformationAnchor(QGraphicsView.AnchorUnderMouse)
         self.setBackgroundBrush(QBrush(QColor("#0a0f1c")))
-        self.scale(2.0, 2.0)
+        self.scale(0.22, 0.22)
 
     def wheelEvent(self, event) -> None:
         factor = 1.18 if event.angleDelta().y() > 0 else 1 / 1.18
@@ -721,7 +721,7 @@ class QuetzalAtlasWindow(QMainWindow):
         ctrl.addWidget(self.map_search, 1)
 
         self.map_region = QComboBox()
-        self.map_region.addItems(["All", "Hoenn", "Kanto", "Johto", "Sevii Islands", "Dungeons"])
+        self.map_region.addItems(["Hoenn", "Kanto", "Johto", "Sevii Islands", "Dungeons", "All"])
         self.map_region.currentIndexChanged.connect(self._rebuild_map_scene)
         ctrl.addWidget(self.map_region)
 
@@ -745,59 +745,118 @@ class QuetzalAtlasWindow(QMainWindow):
         self._rebuild_map_scene()
         return w
 
+    def _stitch_maps(self, maps_subset: List[Dict[str, Any]], seeds: List[tuple[int, int]], skip_edges: Optional[set] = None) -> List[Dict[str, Any]]:
+        """Stitch connected ROM maps at exact 1:1 tile offsets from connections_json."""
+        by_id = {(m["map_group"], m["map_num"]): m for m in maps_subset}
+        placed: List[Dict[str, Any]] = []
+        visited: set = set()
+        cursor_x = 0.0
+        skipped = skip_edges or set()
+
+        for seed in seeds:
+            if seed in visited or seed not in by_id:
+                continue
+            comp_coords: Dict[tuple[int, int], tuple[float, float]] = {seed: (0.0, 0.0)}
+            queue = [seed]
+            while queue:
+                cur_id = queue.pop(0)
+                cur_m = by_id.get(cur_id)
+                if not cur_m:
+                    continue
+                sx, sy = comp_coords[cur_id]
+                sw, sh = cur_m["width"], cur_m["height"]
+                for conn in json.loads(cur_m.get("connections_json") or "[]"):
+                    nxt = (conn["group"], conn["num"])
+                    if nxt in comp_coords or nxt not in by_id:
+                        continue
+                    if (cur_id, nxt) in skipped or (nxt, cur_id) in skipped:
+                        continue
+                    dst = by_id[nxt]
+                    dw, dh = dst["width"], dst["height"]
+                    d, off = conn["dir"], conn["offset"]
+                    if d == 1:
+                        nx, ny = sx + off, sy + sh
+                    elif d == 2:
+                        nx, ny = sx + off, sy - dh
+                    elif d == 3:
+                        nx, ny = sx - dw, sy + off
+                    elif d == 4:
+                        nx, ny = sx + sw, sy + off
+                    else:
+                        continue
+                    comp_coords[nxt] = (nx, ny)
+                    queue.append(nxt)
+
+            min_cx = min(v[0] for v in comp_coords.values())
+            max_cx = max(v[0] + by_id[k]["width"] for k, v in comp_coords.items())
+            min_cy = min(v[1] for v in comp_coords.values())
+
+            ordered_ids = sorted(comp_coords.keys(), key=lambda mid: (0 if mid == (0, 18) else 1, mid))
+            for mid in ordered_ids:
+                rx, ry = comp_coords[mid]
+                visited.add(mid)
+                mdata = dict(by_id[mid])
+                mdata["ox"] = rx - min_cx + cursor_x
+                mdata["oy"] = ry - min_cy
+                placed.append(mdata)
+            cursor_x += (max_cx - min_cx) + 12.0
+        return placed
+
     def _rebuild_map_scene(self) -> None:
+        TILE_PX = 16.0
         self.map_scene.clear()
         reg = self.map_region.currentText()
         q = self.map_search.text().strip().lower()
-        cx, cy, row_h = 0, 0, 0
-        placed: Dict[tuple[int, int], tuple[int, int, Dict[str, Any]]] = {}
 
-        for m in self.repo.maps:
-            if reg != "All" and (m["region"] or "Hoenn").lower() != reg.lower():
-                continue
+        subset = [
+            m for m in self.repo.maps
+            if (reg == "All" or (m["region"] or "Hoenn").lower() == reg.lower())
+            and not self.pix.map_tile(m["map_group"], m["map_num"]).isNull()
+        ]
+        if reg == "Hoenn":
+            stitched = self._stitch_maps(subset, [(0, 2)], skip_edges={((0, 18), (0, 10))})
+        else:
+            seeds = [(0, 2)] + [(m["map_group"], m["map_num"]) for m in subset]
+            stitched = self._stitch_maps(subset, seeds, skip_edges={((0, 18), (0, 10))})
+
+        placed: Dict[tuple[int, int], tuple[float, float, Dict[str, Any]]] = {}
+        for m in stitched:
             pm = self.pix.map_tile(m["map_group"], m["map_num"])
-            if pm.isNull():
-                continue
-            mw, mh = m["width"] or pm.width(), m["height"] or pm.height()
-            ox, oy = cx, cy
-            placed[(m["map_group"], m["map_num"])] = (ox, oy, m)
+            ox_px = m["ox"] * TILE_PX
+            oy_px = m["oy"] * TILE_PX
+            placed[(m["map_group"], m["map_num"])] = (ox_px, oy_px, m)
 
             pix_item = QGraphicsPixmapItem(pm)
-            pix_item.setPos(ox, oy)
+            pix_item.setPos(ox_px, oy_px)
             self.map_scene.addItem(pix_item)
 
             match = bool(q and q in m["name"].lower())
-            pen = QPen(QColor("#f59e0b" if match else "#334155"), 1.5 if match else 0.5)
-            rect = ClickableRect(QRectF(ox, oy, pm.width(), pm.height()), m, self._on_map_clicked)
+            pen = QPen(QColor("#f59e0b" if match else "#334155"), 8.0 if match else 1.5)
+            rect = ClickableRect(QRectF(ox_px, oy_px, pm.width(), pm.height()), m, self._on_map_clicked)
             rect.setPen(pen)
             self.map_scene.addItem(rect)
 
-            lbl = QGraphicsSimpleTextItem(m["name"])
-            lbl.setBrush(QBrush(QColor("#fbbf24" if match else "#cbd5e1")))
-            f = QFont("Inter", 4)
-            lbl.setFont(f)
-            lbl.setPos(ox + 1, oy + 1)
-            self.map_scene.addItem(lbl)
-
-            cx += pm.width() + 6
-            row_h = max(row_h, pm.height())
-            if cx > 340:
-                cx = 0
-                cy += row_h + 10
-                row_h = 0
+            if match or len(stitched) <= 60:
+                lbl = QGraphicsSimpleTextItem(m["name"])
+                lbl.setBrush(QBrush(QColor("#fde047" if match else "#f8fafc")))
+                lbl.setFont(QFont("Inter", 20 if match else 14, QFont.Bold))
+                lbl.setPos(ox_px + 8, oy_px + 8)
+                self.map_scene.addItem(lbl)
 
         if self.chk_bosses.isChecked():
             for b in self.repo.boss_pokemon:
                 hit = placed.get((b["map_group"], b["map_num"]))
                 if not hit:
                     continue
-                ox, oy, _m = hit
+                ox_px, oy_px, _m = hit
                 if q and q not in b["species_name"].lower() and q not in b["map_name"].lower():
                     continue
-                dot = QGraphicsEllipseItem(ox + b["x"] - 2, oy + b["y"] - 2, 4, 4)
+                bx = ox_px + (b["x"] + 0.5) * TILE_PX
+                by = oy_px + (b["y"] + 0.5) * TILE_PX
+                dot = QGraphicsEllipseItem(bx - 14, by - 14, 28, 28)
                 dot.setBrush(QBrush(QColor("#f59e0b")))
-                dot.setPen(QPen(QColor("#ffffff"), 0.4))
-                dot.setToolTip(f"{b['species_name']} (Lv.{b['level']}) @ {b['map_name']}")
+                dot.setPen(QPen(QColor("#ffffff"), 3.0))
+                dot.setToolTip(f"{b['species_name']} (Lv.{b['level']}) @ {b['map_name']} ({b['x']},{b['y']})")
                 self.map_scene.addItem(dot)
 
     def _on_map_clicked(self, m: Dict[str, Any]) -> None:
