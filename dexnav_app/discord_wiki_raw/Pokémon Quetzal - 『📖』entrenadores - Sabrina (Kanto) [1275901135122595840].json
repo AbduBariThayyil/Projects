@@ -1,0 +1,130 @@
+{
+  "guild": {
+    "id": "977135636186288138",
+    "name": "Pokémon Quetzal",
+    "iconUrl": "https://cdn.discordapp.com/icons/977135636186288138/a_f8fa6f20a69475931fbdcbcf7d96f93c.gif?size=512"
+  },
+  "channel": {
+    "id": "1275901135122595840",
+    "type": "GuildPublicThread",
+    "categoryId": "1275892501609189377",
+    "category": "『\uD83D\uDCD6』entrenadores",
+    "name": "Sabrina (Kanto)",
+    "topic": null
+  },
+  "dateRange": {
+    "after": null,
+    "before": null
+  },
+  "exportedAt": "2026-12-06T22:07:05.6918256+05:30",
+  "messages": [
+    {
+      "id": "1275901135122595840",
+      "type": "Default",
+      "timestamp": "2024-08-22T01:05:35.71+05:30",
+      "timestampEdited": null,
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": ":ball: Recompensa:\n:derehbodrio: Abra Radiante.\n\n:mapa: Localizacion:\nEn el Gimnasio de Nossdeep City.\n\n:ball: Equipo:\nEspeon: :tpsiquico: \nMr. Mime: :tpsiquico: :thada: \nSlowbro: :tagua: :tpsiquico: \nMega Alakazam: :tpsiquico: \nJynx: :thielo: :tpsiquico: \nHypno: :tpsiquico:",
+      "author": {
+        "id": "912094536203915324",
+        "name": "zero.12345678",
+        "discriminator": "0000",
+        "nickname": "Crown",
+        "color": "#BAA685",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "977756876911575130",
+            "name": "\uD83C\uDF1BMaestro de los sprites\uD83C\uDF1C",
+            "color": "#BAA685",
+            "position": 39
+          },
+          {
+            "id": "983089321382920232",
+            "name": "\uD83C\uDFA9Spriter\uD83C\uDFA9",
+            "color": "#907575",
+            "position": 28
+          },
+          {
+            "id": "977268455403323432",
+            "name": "\uD83C\uDF41Veterano\uD83C\uDF41",
+            "color": "#464646",
+            "position": 15
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/912094536203915324/c72a04e91f96600a0823d64c11dace3b.png?size=512"
+      },
+      "attachments": [
+        {
+          "id": "1275901135340965999",
+          "url": "https://cdn.discordapp.com/attachments/1275901135122595840/1275901135340965999/Screenshot_2024-08-20-19-48-44-343.jpg?ex=6b1661c7&is=6b151047&hm=4082711e1d922a3b76498ec06730e8de087c5771f51e2a5e2da395a2cdce4860&",
+          "fileName": "Screenshot_2024-08-20-19-48-44-343.jpg",
+          "fileSizeBytes": 70833
+        }
+      ],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [],
+      "mentions": [],
+      "inlineEmojis": [
+        {
+          "id": "1275159953187012638",
+          "name": "ball",
+          "code": "ball",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1275159953187012638.png"
+        },
+        {
+          "id": "1247708063041978419",
+          "name": "derehbodrio",
+          "code": "derehbodrio",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1247708063041978419.png"
+        },
+        {
+          "id": "1275161273553916067",
+          "name": "mapa",
+          "code": "mapa",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1275161273553916067.png"
+        },
+        {
+          "id": "1231143346152673321",
+          "name": "tpsiquico",
+          "code": "tpsiquico",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1231143346152673321.png"
+        },
+        {
+          "id": "1231135490003177483",
+          "name": "thada",
+          "code": "thada",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1231135490003177483.png"
+        },
+        {
+          "id": "1231142881117605939",
+          "name": "tagua",
+          "code": "tagua",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1231142881117605939.png"
+        },
+        {
+          "id": "1231143189663055955",
+          "name": "thielo",
+          "code": "thielo",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1231143189663055955.png"
+        }
+      ]
+    }
+  ],
+  "messageCount": 1
+}

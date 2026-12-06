@@ -1,0 +1,128 @@
+{
+  "guild": {
+    "id": "977135636186288138",
+    "name": "Pokémon Quetzal",
+    "iconUrl": "https://cdn.discordapp.com/icons/977135636186288138/a_f8fa6f20a69475931fbdcbcf7d96f93c.gif?size=512"
+  },
+  "channel": {
+    "id": "1566962529010327712",
+    "type": "GuildPublicThread",
+    "categoryId": "1555413814021849208",
+    "category": "『\uD83D\uDCD6』legends-johto",
+    "name": "Necrozma",
+    "topic": null
+  },
+  "dateRange": {
+    "after": null,
+    "before": null
+  },
+  "exportedAt": "2026-12-06T22:10:16.0571457+05:30",
+  "messages": [
+    {
+      "id": "1566962529010327712",
+      "type": "Default",
+      "timestamp": "2026-11-03T05:19:39.672+05:30",
+      "timestampEdited": "2026-11-03T06:43:11.92+05:30",
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "Ubicación: Monte plateado (mismo lugar que cosmog)\nEquipo:\n\nPrimer slot: Solgaleo/Lunala (nivel 100)\nSegundo a sexto slot: Ultraentes (distintos)\n\nRequisitos previos: haber capturado a todos los ultraentes en johto",
+      "author": {
+        "id": "1331002486131130390",
+        "name": "benja001678",
+        "discriminator": "0000",
+        "nickname": "\uD83C\uDF84★Benja★\uD83C\uDF84",
+        "color": "#FF7E40",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "1425913110484615249",
+            "name": "\uD83C\uDF10Ayudante Web\uD83C\uDF10",
+            "color": "#FF7E40",
+            "position": 31
+          },
+          {
+            "id": "1196468311488221244",
+            "name": "\uD83C\uDF1Earceus\uD83C\uDF1E",
+            "color": "#FFCF00",
+            "position": 26
+          },
+          {
+            "id": "1570122776478617802",
+            "name": "Coleccionista Fan",
+            "color": "#F38B30",
+            "position": 25
+          },
+          {
+            "id": "1573519267935297627",
+            "name": "\uD83E\uDE99 Fiebre de Dinero \uD83E\uDE99",
+            "color": "#FFEA75",
+            "position": 23
+          },
+          {
+            "id": "1557060423717621830",
+            "name": "Hunter Johto",
+            "color": "#9C9B8D",
+            "position": 21
+          },
+          {
+            "id": "1557054757733142701",
+            "name": "Hunter Kanto",
+            "color": "#C01515",
+            "position": 20
+          },
+          {
+            "id": "1461786623669965007",
+            "name": "\uD83C\uDF1FMonotypes+\uD83C\uDF1F",
+            "color": "#AEFFB2",
+            "position": 18
+          },
+          {
+            "id": "1208225132754247740",
+            "name": "\uD83D\uDD2EMonotypes\uD83D\uDD2E",
+            "color": "#5B2877",
+            "position": 17
+          },
+          {
+            "id": "1220536839941783572",
+            "name": "\uD83E\uDDE7tier 4\uD83E\uDDE7",
+            "color": "#6B52B3",
+            "position": 13
+          },
+          {
+            "id": "1197631864823890000",
+            "name": "\uD83D\uDD25tier 3\uD83D\uDD25",
+            "color": "#987455",
+            "position": 12
+          },
+          {
+            "id": "1197631720690823330",
+            "name": "\uD83D\uDCA7tier 2\uD83D\uDCA7",
+            "color": "#33738B",
+            "position": 11
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/1331002486131130390/2592e62fcc0c5eae066307d9d8bb8069.png?size=512"
+      },
+      "attachments": [
+        {
+          "id": "1566962529131831440",
+          "url": "https://cdn.discordapp.com/attachments/1566962529010327712/1566962529131831440/WA_1793661942830.jpg?ex=6b169d53&is=6b154bd3&hm=c7f44474e0d47ab8006a360c198fb0f2f87b8b0488db4662eb3ce3904b136224&",
+          "fileName": "WA_1793661942830.jpg",
+          "fileSizeBytes": 77889
+        }
+      ],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [],
+      "mentions": [],
+      "inlineEmojis": []
+    }
+  ],
+  "messageCount": 1
+}

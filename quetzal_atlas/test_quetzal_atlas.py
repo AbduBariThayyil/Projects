@@ -162,14 +162,20 @@ def test_native_desktop_window(tmp_path):
     win = QuetzalAtlasWindow(save_path=sav_copy)
     assert win.tabs.count() == 6
     assert win.dex_list.count() >= 900
-    assert win.tr_list.count() >= 15
-    assert win.item_list.count() >= 900
+    assert win.tr_grid.count() >= 15
+    assert win.item_grid.count() >= 100
+    assert win.save_sub_tabs.count() == 3
 
     # Test Pokédex filter + In Box / In Party status override
     win._set_dex_filter("legendary")
     assert win.dex_list.count() >= 50
     win._set_dex_filter("held")
     assert win.dex_list.count() >= 1
+
+    # Test Map scene contains actual QGraphicsPixmapItem sprite pins
+    from PySide6.QtWidgets import QGraphicsPixmapItem
+    pix_items = [it for it in win.map_scene.items() if isinstance(it, QGraphicsPixmapItem)]
+    assert len(pix_items) >= 40
 
     # Test Save Editor write + reload via native UI methods
     win.ed_name.setText("NATIVE")

@@ -1,0 +1,1007 @@
+{
+  "guild": {
+    "id": "977135636186288138",
+    "name": "Pokémon Quetzal",
+    "iconUrl": "https://cdn.discordapp.com/icons/977135636186288138/a_f8fa6f20a69475931fbdcbcf7d96f93c.gif?size=512"
+  },
+  "channel": {
+    "id": "1563758834789523526",
+    "type": "GuildPublicThread",
+    "categoryId": "1555413814021849208",
+    "category": "『\uD83D\uDCD6』legends-johto",
+    "name": "Type : Null",
+    "topic": null
+  },
+  "dateRange": {
+    "after": null,
+    "before": null
+  },
+  "exportedAt": "2026-12-06T22:11:17.9703999+05:30",
+  "messages": [
+    {
+      "id": "1563758834789523526",
+      "type": "Default",
+      "timestamp": "2026-10-25T09:09:19.448+05:30",
+      "timestampEdited": "2026-10-25T09:15:46.503+05:30",
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "- Location : Rocket Hiddenout\n- Requirements \n+ Need 8 Bangde\n+ 6 Pokémon that were intentionally created by humans\n+ The Pokémon must not be duplicates.\n(sorry bad english)",
+      "author": {
+        "id": "698163596626231399",
+        "name": "hoanheroytb",
+        "discriminator": "0000",
+        "nickname": "Hoàn Hero",
+        "color": "#FFCF00",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "1196468311488221244",
+            "name": "\uD83C\uDF1Earceus\uD83C\uDF1E",
+            "color": "#FFCF00",
+            "position": 26
+          },
+          {
+            "id": "1570122776478617802",
+            "name": "Coleccionista Fan",
+            "color": "#F38B30",
+            "position": 25
+          },
+          {
+            "id": "1573513784805302282",
+            "name": "\uD83D\uDC9B QUETZAL DORADO \uD83D\uDC9B",
+            "color": "#FFCF00",
+            "position": 24
+          },
+          {
+            "id": "1573519267935297627",
+            "name": "\uD83E\uDE99 Fiebre de Dinero \uD83E\uDE99",
+            "color": "#FFEA75",
+            "position": 23
+          },
+          {
+            "id": "1468034180775547036",
+            "name": "Hunter Perma Mega",
+            "color": "#1BBF30",
+            "position": 22
+          },
+          {
+            "id": "1557060423717621830",
+            "name": "Hunter Johto",
+            "color": "#9C9B8D",
+            "position": 21
+          },
+          {
+            "id": "1557054757733142701",
+            "name": "Hunter Kanto",
+            "color": "#C01515",
+            "position": 20
+          },
+          {
+            "id": "1197631864823890000",
+            "name": "\uD83D\uDD25tier 3\uD83D\uDD25",
+            "color": "#987455",
+            "position": 12
+          },
+          {
+            "id": "1197631720690823330",
+            "name": "\uD83D\uDCA7tier 2\uD83D\uDCA7",
+            "color": "#33738B",
+            "position": 11
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/698163596626231399/2990bea02d8a17b0def98c00bd268379.png?size=512"
+      },
+      "attachments": [
+        {
+          "id": "1563758834936451163",
+          "url": "https://cdn.discordapp.com/attachments/1563758834789523526/1563758834936451163/Screenshot_2026-10-25-09-54-45-844_com.fastemulator.gba.jpg?ex=6b16d327&is=6b1581a7&hm=b301794751421836ff6fca804f09538445494b146d70a466824244a283e23e53&",
+          "fileName": "Screenshot_2026-10-25-09-54-45-844_com.fastemulator.gba.jpg",
+          "fileSizeBytes": 148454
+        }
+      ],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [
+        {
+          "emoji": {
+            "id": "",
+            "name": "\uD83D\uDC96",
+            "code": "sparkling_heart",
+            "isAnimated": false,
+            "imageUrl": "https://cdn.jsdelivr.net/gh/twitter/twemoji@latest/assets/svg/1f496.svg"
+          },
+          "count": 2,
+          "users": [
+            {
+              "id": "1184960730865352706",
+              "name": "ashellia143_56859",
+              "discriminator": "0000",
+              "nickname": "Mugetsu",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/1184960730865352706/33a0abda8c12d2a67fb56d2dc061684d.png?size=512"
+            },
+            {
+              "id": "1331002486131130390",
+              "name": "benja001678",
+              "discriminator": "0000",
+              "nickname": "\uD83C\uDF84★Benja★\uD83C\uDF84",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/1331002486131130390/2592e62fcc0c5eae066307d9d8bb8069.png?size=512"
+            }
+          ]
+        }
+      ],
+      "mentions": [],
+      "inlineEmojis": []
+    },
+    {
+      "id": "1563759015098450073",
+      "type": "Default",
+      "timestamp": "2026-10-25T09:10:02.437+05:30",
+      "timestampEdited": null,
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "List Pokémon that were intentionally created by humans :",
+      "author": {
+        "id": "698163596626231399",
+        "name": "hoanheroytb",
+        "discriminator": "0000",
+        "nickname": "Hoàn Hero",
+        "color": "#FFCF00",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "1196468311488221244",
+            "name": "\uD83C\uDF1Earceus\uD83C\uDF1E",
+            "color": "#FFCF00",
+            "position": 26
+          },
+          {
+            "id": "1570122776478617802",
+            "name": "Coleccionista Fan",
+            "color": "#F38B30",
+            "position": 25
+          },
+          {
+            "id": "1573513784805302282",
+            "name": "\uD83D\uDC9B QUETZAL DORADO \uD83D\uDC9B",
+            "color": "#FFCF00",
+            "position": 24
+          },
+          {
+            "id": "1573519267935297627",
+            "name": "\uD83E\uDE99 Fiebre de Dinero \uD83E\uDE99",
+            "color": "#FFEA75",
+            "position": 23
+          },
+          {
+            "id": "1468034180775547036",
+            "name": "Hunter Perma Mega",
+            "color": "#1BBF30",
+            "position": 22
+          },
+          {
+            "id": "1557060423717621830",
+            "name": "Hunter Johto",
+            "color": "#9C9B8D",
+            "position": 21
+          },
+          {
+            "id": "1557054757733142701",
+            "name": "Hunter Kanto",
+            "color": "#C01515",
+            "position": 20
+          },
+          {
+            "id": "1197631864823890000",
+            "name": "\uD83D\uDD25tier 3\uD83D\uDD25",
+            "color": "#987455",
+            "position": 12
+          },
+          {
+            "id": "1197631720690823330",
+            "name": "\uD83D\uDCA7tier 2\uD83D\uDCA7",
+            "color": "#33738B",
+            "position": 11
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/698163596626231399/2990bea02d8a17b0def98c00bd268379.png?size=512"
+      },
+      "attachments": [],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [],
+      "mentions": [],
+      "inlineEmojis": []
+    },
+    {
+      "id": "1563759142097784913",
+      "type": "Default",
+      "timestamp": "2026-10-25T09:10:32.716+05:30",
+      "timestampEdited": null,
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "- Porygon , Porygon2 , PorygonZ",
+      "author": {
+        "id": "698163596626231399",
+        "name": "hoanheroytb",
+        "discriminator": "0000",
+        "nickname": "Hoàn Hero",
+        "color": "#FFCF00",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "1196468311488221244",
+            "name": "\uD83C\uDF1Earceus\uD83C\uDF1E",
+            "color": "#FFCF00",
+            "position": 26
+          },
+          {
+            "id": "1570122776478617802",
+            "name": "Coleccionista Fan",
+            "color": "#F38B30",
+            "position": 25
+          },
+          {
+            "id": "1573513784805302282",
+            "name": "\uD83D\uDC9B QUETZAL DORADO \uD83D\uDC9B",
+            "color": "#FFCF00",
+            "position": 24
+          },
+          {
+            "id": "1573519267935297627",
+            "name": "\uD83E\uDE99 Fiebre de Dinero \uD83E\uDE99",
+            "color": "#FFEA75",
+            "position": 23
+          },
+          {
+            "id": "1468034180775547036",
+            "name": "Hunter Perma Mega",
+            "color": "#1BBF30",
+            "position": 22
+          },
+          {
+            "id": "1557060423717621830",
+            "name": "Hunter Johto",
+            "color": "#9C9B8D",
+            "position": 21
+          },
+          {
+            "id": "1557054757733142701",
+            "name": "Hunter Kanto",
+            "color": "#C01515",
+            "position": 20
+          },
+          {
+            "id": "1197631864823890000",
+            "name": "\uD83D\uDD25tier 3\uD83D\uDD25",
+            "color": "#987455",
+            "position": 12
+          },
+          {
+            "id": "1197631720690823330",
+            "name": "\uD83D\uDCA7tier 2\uD83D\uDCA7",
+            "color": "#33738B",
+            "position": 11
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/698163596626231399/2990bea02d8a17b0def98c00bd268379.png?size=512"
+      },
+      "attachments": [],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [],
+      "mentions": [],
+      "inlineEmojis": []
+    },
+    {
+      "id": "1563759184170717235",
+      "type": "Default",
+      "timestamp": "2026-10-25T09:10:42.747+05:30",
+      "timestampEdited": null,
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "- Mewtwo",
+      "author": {
+        "id": "698163596626231399",
+        "name": "hoanheroytb",
+        "discriminator": "0000",
+        "nickname": "Hoàn Hero",
+        "color": "#FFCF00",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "1196468311488221244",
+            "name": "\uD83C\uDF1Earceus\uD83C\uDF1E",
+            "color": "#FFCF00",
+            "position": 26
+          },
+          {
+            "id": "1570122776478617802",
+            "name": "Coleccionista Fan",
+            "color": "#F38B30",
+            "position": 25
+          },
+          {
+            "id": "1573513784805302282",
+            "name": "\uD83D\uDC9B QUETZAL DORADO \uD83D\uDC9B",
+            "color": "#FFCF00",
+            "position": 24
+          },
+          {
+            "id": "1573519267935297627",
+            "name": "\uD83E\uDE99 Fiebre de Dinero \uD83E\uDE99",
+            "color": "#FFEA75",
+            "position": 23
+          },
+          {
+            "id": "1468034180775547036",
+            "name": "Hunter Perma Mega",
+            "color": "#1BBF30",
+            "position": 22
+          },
+          {
+            "id": "1557060423717621830",
+            "name": "Hunter Johto",
+            "color": "#9C9B8D",
+            "position": 21
+          },
+          {
+            "id": "1557054757733142701",
+            "name": "Hunter Kanto",
+            "color": "#C01515",
+            "position": 20
+          },
+          {
+            "id": "1197631864823890000",
+            "name": "\uD83D\uDD25tier 3\uD83D\uDD25",
+            "color": "#987455",
+            "position": 12
+          },
+          {
+            "id": "1197631720690823330",
+            "name": "\uD83D\uDCA7tier 2\uD83D\uDCA7",
+            "color": "#33738B",
+            "position": 11
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/698163596626231399/2990bea02d8a17b0def98c00bd268379.png?size=512"
+      },
+      "attachments": [],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [],
+      "mentions": [],
+      "inlineEmojis": []
+    },
+    {
+      "id": "1563759257420169227",
+      "type": "Default",
+      "timestamp": "2026-10-25T09:11:00.211+05:30",
+      "timestampEdited": null,
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "- Genesect",
+      "author": {
+        "id": "698163596626231399",
+        "name": "hoanheroytb",
+        "discriminator": "0000",
+        "nickname": "Hoàn Hero",
+        "color": "#FFCF00",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "1196468311488221244",
+            "name": "\uD83C\uDF1Earceus\uD83C\uDF1E",
+            "color": "#FFCF00",
+            "position": 26
+          },
+          {
+            "id": "1570122776478617802",
+            "name": "Coleccionista Fan",
+            "color": "#F38B30",
+            "position": 25
+          },
+          {
+            "id": "1573513784805302282",
+            "name": "\uD83D\uDC9B QUETZAL DORADO \uD83D\uDC9B",
+            "color": "#FFCF00",
+            "position": 24
+          },
+          {
+            "id": "1573519267935297627",
+            "name": "\uD83E\uDE99 Fiebre de Dinero \uD83E\uDE99",
+            "color": "#FFEA75",
+            "position": 23
+          },
+          {
+            "id": "1468034180775547036",
+            "name": "Hunter Perma Mega",
+            "color": "#1BBF30",
+            "position": 22
+          },
+          {
+            "id": "1557060423717621830",
+            "name": "Hunter Johto",
+            "color": "#9C9B8D",
+            "position": 21
+          },
+          {
+            "id": "1557054757733142701",
+            "name": "Hunter Kanto",
+            "color": "#C01515",
+            "position": 20
+          },
+          {
+            "id": "1197631864823890000",
+            "name": "\uD83D\uDD25tier 3\uD83D\uDD25",
+            "color": "#987455",
+            "position": 12
+          },
+          {
+            "id": "1197631720690823330",
+            "name": "\uD83D\uDCA7tier 2\uD83D\uDCA7",
+            "color": "#33738B",
+            "position": 11
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/698163596626231399/2990bea02d8a17b0def98c00bd268379.png?size=512"
+      },
+      "attachments": [],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [],
+      "mentions": [],
+      "inlineEmojis": []
+    },
+    {
+      "id": "1563759330061189121",
+      "type": "Default",
+      "timestamp": "2026-10-25T09:11:17.53+05:30",
+      "timestampEdited": null,
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "- Type:Null , Silvally",
+      "author": {
+        "id": "698163596626231399",
+        "name": "hoanheroytb",
+        "discriminator": "0000",
+        "nickname": "Hoàn Hero",
+        "color": "#FFCF00",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "1196468311488221244",
+            "name": "\uD83C\uDF1Earceus\uD83C\uDF1E",
+            "color": "#FFCF00",
+            "position": 26
+          },
+          {
+            "id": "1570122776478617802",
+            "name": "Coleccionista Fan",
+            "color": "#F38B30",
+            "position": 25
+          },
+          {
+            "id": "1573513784805302282",
+            "name": "\uD83D\uDC9B QUETZAL DORADO \uD83D\uDC9B",
+            "color": "#FFCF00",
+            "position": 24
+          },
+          {
+            "id": "1573519267935297627",
+            "name": "\uD83E\uDE99 Fiebre de Dinero \uD83E\uDE99",
+            "color": "#FFEA75",
+            "position": 23
+          },
+          {
+            "id": "1468034180775547036",
+            "name": "Hunter Perma Mega",
+            "color": "#1BBF30",
+            "position": 22
+          },
+          {
+            "id": "1557060423717621830",
+            "name": "Hunter Johto",
+            "color": "#9C9B8D",
+            "position": 21
+          },
+          {
+            "id": "1557054757733142701",
+            "name": "Hunter Kanto",
+            "color": "#C01515",
+            "position": 20
+          },
+          {
+            "id": "1197631864823890000",
+            "name": "\uD83D\uDD25tier 3\uD83D\uDD25",
+            "color": "#987455",
+            "position": 12
+          },
+          {
+            "id": "1197631720690823330",
+            "name": "\uD83D\uDCA7tier 2\uD83D\uDCA7",
+            "color": "#33738B",
+            "position": 11
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/698163596626231399/2990bea02d8a17b0def98c00bd268379.png?size=512"
+      },
+      "attachments": [],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [],
+      "mentions": [],
+      "inlineEmojis": []
+    },
+    {
+      "id": "1563759385199648862",
+      "type": "Default",
+      "timestamp": "2026-10-25T09:11:30.676+05:30",
+      "timestampEdited": null,
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "- Magearna",
+      "author": {
+        "id": "698163596626231399",
+        "name": "hoanheroytb",
+        "discriminator": "0000",
+        "nickname": "Hoàn Hero",
+        "color": "#FFCF00",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "1196468311488221244",
+            "name": "\uD83C\uDF1Earceus\uD83C\uDF1E",
+            "color": "#FFCF00",
+            "position": 26
+          },
+          {
+            "id": "1570122776478617802",
+            "name": "Coleccionista Fan",
+            "color": "#F38B30",
+            "position": 25
+          },
+          {
+            "id": "1573513784805302282",
+            "name": "\uD83D\uDC9B QUETZAL DORADO \uD83D\uDC9B",
+            "color": "#FFCF00",
+            "position": 24
+          },
+          {
+            "id": "1573519267935297627",
+            "name": "\uD83E\uDE99 Fiebre de Dinero \uD83E\uDE99",
+            "color": "#FFEA75",
+            "position": 23
+          },
+          {
+            "id": "1468034180775547036",
+            "name": "Hunter Perma Mega",
+            "color": "#1BBF30",
+            "position": 22
+          },
+          {
+            "id": "1557060423717621830",
+            "name": "Hunter Johto",
+            "color": "#9C9B8D",
+            "position": 21
+          },
+          {
+            "id": "1557054757733142701",
+            "name": "Hunter Kanto",
+            "color": "#C01515",
+            "position": 20
+          },
+          {
+            "id": "1197631864823890000",
+            "name": "\uD83D\uDD25tier 3\uD83D\uDD25",
+            "color": "#987455",
+            "position": 12
+          },
+          {
+            "id": "1197631720690823330",
+            "name": "\uD83D\uDCA7tier 2\uD83D\uDCA7",
+            "color": "#33738B",
+            "position": 11
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/698163596626231399/2990bea02d8a17b0def98c00bd268379.png?size=512"
+      },
+      "attachments": [],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [],
+      "mentions": [],
+      "inlineEmojis": []
+    },
+    {
+      "id": "1563759585628524586",
+      "type": "Default",
+      "timestamp": "2026-10-25T09:12:18.462+05:30",
+      "timestampEdited": null,
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "- Baltoy , Claydol",
+      "author": {
+        "id": "698163596626231399",
+        "name": "hoanheroytb",
+        "discriminator": "0000",
+        "nickname": "Hoàn Hero",
+        "color": "#FFCF00",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "1196468311488221244",
+            "name": "\uD83C\uDF1Earceus\uD83C\uDF1E",
+            "color": "#FFCF00",
+            "position": 26
+          },
+          {
+            "id": "1570122776478617802",
+            "name": "Coleccionista Fan",
+            "color": "#F38B30",
+            "position": 25
+          },
+          {
+            "id": "1573513784805302282",
+            "name": "\uD83D\uDC9B QUETZAL DORADO \uD83D\uDC9B",
+            "color": "#FFCF00",
+            "position": 24
+          },
+          {
+            "id": "1573519267935297627",
+            "name": "\uD83E\uDE99 Fiebre de Dinero \uD83E\uDE99",
+            "color": "#FFEA75",
+            "position": 23
+          },
+          {
+            "id": "1468034180775547036",
+            "name": "Hunter Perma Mega",
+            "color": "#1BBF30",
+            "position": 22
+          },
+          {
+            "id": "1557060423717621830",
+            "name": "Hunter Johto",
+            "color": "#9C9B8D",
+            "position": 21
+          },
+          {
+            "id": "1557054757733142701",
+            "name": "Hunter Kanto",
+            "color": "#C01515",
+            "position": 20
+          },
+          {
+            "id": "1197631864823890000",
+            "name": "\uD83D\uDD25tier 3\uD83D\uDD25",
+            "color": "#987455",
+            "position": 12
+          },
+          {
+            "id": "1197631720690823330",
+            "name": "\uD83D\uDCA7tier 2\uD83D\uDCA7",
+            "color": "#33738B",
+            "position": 11
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/698163596626231399/2990bea02d8a17b0def98c00bd268379.png?size=512"
+      },
+      "attachments": [],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [],
+      "mentions": [],
+      "inlineEmojis": []
+    },
+    {
+      "id": "1563759608521302049",
+      "type": "Default",
+      "timestamp": "2026-10-25T09:12:23.92+05:30",
+      "timestampEdited": null,
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "- Castform",
+      "author": {
+        "id": "698163596626231399",
+        "name": "hoanheroytb",
+        "discriminator": "0000",
+        "nickname": "Hoàn Hero",
+        "color": "#FFCF00",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "1196468311488221244",
+            "name": "\uD83C\uDF1Earceus\uD83C\uDF1E",
+            "color": "#FFCF00",
+            "position": 26
+          },
+          {
+            "id": "1570122776478617802",
+            "name": "Coleccionista Fan",
+            "color": "#F38B30",
+            "position": 25
+          },
+          {
+            "id": "1573513784805302282",
+            "name": "\uD83D\uDC9B QUETZAL DORADO \uD83D\uDC9B",
+            "color": "#FFCF00",
+            "position": 24
+          },
+          {
+            "id": "1573519267935297627",
+            "name": "\uD83E\uDE99 Fiebre de Dinero \uD83E\uDE99",
+            "color": "#FFEA75",
+            "position": 23
+          },
+          {
+            "id": "1468034180775547036",
+            "name": "Hunter Perma Mega",
+            "color": "#1BBF30",
+            "position": 22
+          },
+          {
+            "id": "1557060423717621830",
+            "name": "Hunter Johto",
+            "color": "#9C9B8D",
+            "position": 21
+          },
+          {
+            "id": "1557054757733142701",
+            "name": "Hunter Kanto",
+            "color": "#C01515",
+            "position": 20
+          },
+          {
+            "id": "1197631864823890000",
+            "name": "\uD83D\uDD25tier 3\uD83D\uDD25",
+            "color": "#987455",
+            "position": 12
+          },
+          {
+            "id": "1197631720690823330",
+            "name": "\uD83D\uDCA7tier 2\uD83D\uDCA7",
+            "color": "#33738B",
+            "position": 11
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/698163596626231399/2990bea02d8a17b0def98c00bd268379.png?size=512"
+      },
+      "attachments": [],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [],
+      "mentions": [],
+      "inlineEmojis": []
+    },
+    {
+      "id": "1563759646660108352",
+      "type": "Default",
+      "timestamp": "2026-10-25T09:12:33.013+05:30",
+      "timestampEdited": null,
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "- Golett , Golurk",
+      "author": {
+        "id": "698163596626231399",
+        "name": "hoanheroytb",
+        "discriminator": "0000",
+        "nickname": "Hoàn Hero",
+        "color": "#FFCF00",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "1196468311488221244",
+            "name": "\uD83C\uDF1Earceus\uD83C\uDF1E",
+            "color": "#FFCF00",
+            "position": 26
+          },
+          {
+            "id": "1570122776478617802",
+            "name": "Coleccionista Fan",
+            "color": "#F38B30",
+            "position": 25
+          },
+          {
+            "id": "1573513784805302282",
+            "name": "\uD83D\uDC9B QUETZAL DORADO \uD83D\uDC9B",
+            "color": "#FFCF00",
+            "position": 24
+          },
+          {
+            "id": "1573519267935297627",
+            "name": "\uD83E\uDE99 Fiebre de Dinero \uD83E\uDE99",
+            "color": "#FFEA75",
+            "position": 23
+          },
+          {
+            "id": "1468034180775547036",
+            "name": "Hunter Perma Mega",
+            "color": "#1BBF30",
+            "position": 22
+          },
+          {
+            "id": "1557060423717621830",
+            "name": "Hunter Johto",
+            "color": "#9C9B8D",
+            "position": 21
+          },
+          {
+            "id": "1557054757733142701",
+            "name": "Hunter Kanto",
+            "color": "#C01515",
+            "position": 20
+          },
+          {
+            "id": "1197631864823890000",
+            "name": "\uD83D\uDD25tier 3\uD83D\uDD25",
+            "color": "#987455",
+            "position": 12
+          },
+          {
+            "id": "1197631720690823330",
+            "name": "\uD83D\uDCA7tier 2\uD83D\uDCA7",
+            "color": "#33738B",
+            "position": 11
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/698163596626231399/2990bea02d8a17b0def98c00bd268379.png?size=512"
+      },
+      "attachments": [],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [],
+      "mentions": [],
+      "inlineEmojis": []
+    },
+    {
+      "id": "1563760536645013516",
+      "type": "Default",
+      "timestamp": "2026-10-25T09:16:05.202+05:30",
+      "timestampEdited": null,
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "- if u find more Pokemon , dm for update",
+      "author": {
+        "id": "698163596626231399",
+        "name": "hoanheroytb",
+        "discriminator": "0000",
+        "nickname": "Hoàn Hero",
+        "color": "#FFCF00",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "1196468311488221244",
+            "name": "\uD83C\uDF1Earceus\uD83C\uDF1E",
+            "color": "#FFCF00",
+            "position": 26
+          },
+          {
+            "id": "1570122776478617802",
+            "name": "Coleccionista Fan",
+            "color": "#F38B30",
+            "position": 25
+          },
+          {
+            "id": "1573513784805302282",
+            "name": "\uD83D\uDC9B QUETZAL DORADO \uD83D\uDC9B",
+            "color": "#FFCF00",
+            "position": 24
+          },
+          {
+            "id": "1573519267935297627",
+            "name": "\uD83E\uDE99 Fiebre de Dinero \uD83E\uDE99",
+            "color": "#FFEA75",
+            "position": 23
+          },
+          {
+            "id": "1468034180775547036",
+            "name": "Hunter Perma Mega",
+            "color": "#1BBF30",
+            "position": 22
+          },
+          {
+            "id": "1557060423717621830",
+            "name": "Hunter Johto",
+            "color": "#9C9B8D",
+            "position": 21
+          },
+          {
+            "id": "1557054757733142701",
+            "name": "Hunter Kanto",
+            "color": "#C01515",
+            "position": 20
+          },
+          {
+            "id": "1197631864823890000",
+            "name": "\uD83D\uDD25tier 3\uD83D\uDD25",
+            "color": "#987455",
+            "position": 12
+          },
+          {
+            "id": "1197631720690823330",
+            "name": "\uD83D\uDCA7tier 2\uD83D\uDCA7",
+            "color": "#33738B",
+            "position": 11
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/698163596626231399/2990bea02d8a17b0def98c00bd268379.png?size=512"
+      },
+      "attachments": [],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [],
+      "mentions": [],
+      "inlineEmojis": []
+    }
+  ],
+  "messageCount": 11
+}

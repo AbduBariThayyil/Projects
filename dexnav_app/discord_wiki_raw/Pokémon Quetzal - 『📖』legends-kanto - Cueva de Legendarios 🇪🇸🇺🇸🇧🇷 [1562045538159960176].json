@@ -1,0 +1,505 @@
+{
+  "guild": {
+    "id": "977135636186288138",
+    "name": "Pokémon Quetzal",
+    "iconUrl": "https://cdn.discordapp.com/icons/977135636186288138/a_f8fa6f20a69475931fbdcbcf7d96f93c.gif?size=512"
+  },
+  "channel": {
+    "id": "1562045538159960176",
+    "type": "GuildPublicThread",
+    "categoryId": "1555413681330720778",
+    "category": "『\uD83D\uDCD6』legends-kanto",
+    "name": "Cueva de Legendarios \uD83C\uDDEA\uD83C\uDDF8\uD83C\uDDFA\uD83C\uDDF8\uD83C\uDDE7\uD83C\uDDF7",
+    "topic": null
+  },
+  "dateRange": {
+    "after": null,
+    "before": null
+  },
+  "exportedAt": "2026-12-06T22:17:26.02808+05:30",
+  "messages": [
+    {
+      "id": "1562045538159960176",
+      "type": "Default",
+      "timestamp": "2026-10-20T15:41:17.7+05:30",
+      "timestampEdited": null,
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "------ \uD83C\uDDEA\uD83C\uDDF8 ------\nEn la Cueva Cambiante aparecerán los Pokémon Legendarios que hayas atrapado o derrotado en sus respectivos eventos.\n\nCada region tiene su propia Cueva Cambiante/Cueva de Legendarios. \n\nEn Kanto la cueva se encuentra en la Isla Exta\n\n------ \uD83C\uDDFA\uD83C\uDDF8 ------\nThe Legendary Pokémon that you have caught or defeated in their respective events will appear in the **Altering Cave**.\n\nEach region has its own Altering Cave/Legendary Cave.\n\nIn Kanto the Cave is located at Six Island\n\n------ \uD83C\uDDE7\uD83C\uDDF7 ------\nNa **Caverna Mutável** aparecerá o Pokémon léndario que você capturou ou derrotou em seus respectivos eventos.\n\nCada região tem sua própria Caverna Mutável / Caverna do Lendários. \n\nEm Kanto está localizado em Ilha Seis",
+      "author": {
+        "id": "842784750246428672",
+        "name": "im_gonza_vel",
+        "discriminator": "0000",
+        "nickname": "✿ › Ꙇ’ຕ ɠoᥒⱬᥲ ʋᥱꙆ ~ ✦",
+        "color": "#64A2B9",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "1166421339234652160",
+            "name": "\uD83D\uDC64Moderador\uD83D\uDC64",
+            "color": "#64A2B9",
+            "position": 41
+          },
+          {
+            "id": "1479859599917187346",
+            "name": "⚒️Helper⚒️",
+            "color": null,
+            "position": 27
+          },
+          {
+            "id": "1570122776478617802",
+            "name": "Coleccionista Fan",
+            "color": "#F38B30",
+            "position": 25
+          },
+          {
+            "id": "1573513784805302282",
+            "name": "\uD83D\uDC9B QUETZAL DORADO \uD83D\uDC9B",
+            "color": "#FFCF00",
+            "position": 24
+          },
+          {
+            "id": "1468034180775547036",
+            "name": "Hunter Perma Mega",
+            "color": "#1BBF30",
+            "position": 22
+          },
+          {
+            "id": "1557060423717621830",
+            "name": "Hunter Johto",
+            "color": "#9C9B8D",
+            "position": 21
+          },
+          {
+            "id": "1557054757733142701",
+            "name": "Hunter Kanto",
+            "color": "#C01515",
+            "position": 20
+          },
+          {
+            "id": "1208225132754247740",
+            "name": "\uD83D\uDD2EMonotypes\uD83D\uDD2E",
+            "color": "#5B2877",
+            "position": 17
+          },
+          {
+            "id": "977268455403323432",
+            "name": "\uD83C\uDF41Veterano\uD83C\uDF41",
+            "color": "#464646",
+            "position": 15
+          },
+          {
+            "id": "1325158254426456115",
+            "name": "♏tier 5♏",
+            "color": "#FFEE00",
+            "position": 14
+          },
+          {
+            "id": "1220536839941783572",
+            "name": "\uD83E\uDDE7tier 4\uD83E\uDDE7",
+            "color": "#6B52B3",
+            "position": 13
+          },
+          {
+            "id": "1197631864823890000",
+            "name": "\uD83D\uDD25tier 3\uD83D\uDD25",
+            "color": "#987455",
+            "position": 12
+          },
+          {
+            "id": "1197631720690823330",
+            "name": "\uD83D\uDCA7tier 2\uD83D\uDCA7",
+            "color": "#33738B",
+            "position": 11
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          },
+          {
+            "id": "1350620899224588369",
+            "name": "Español",
+            "color": "#EFB400",
+            "position": 7
+          },
+          {
+            "id": "1350621057702166631",
+            "name": "English",
+            "color": "#59646C",
+            "position": 6
+          },
+          {
+            "id": "1350621183648993400",
+            "name": "Portugués",
+            "color": "#8EDB8E",
+            "position": 5
+          },
+          {
+            "id": "1425535727759786195",
+            "name": "Incense",
+            "color": "#F1C40F",
+            "position": 4
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/842784750246428672/0e7501fe49f747784ff794a4ded43fc8.png?size=512"
+      },
+      "attachments": [
+        {
+          "id": "1562045538403094590",
+          "url": "https://cdn.discordapp.com/attachments/1562045538159960176/1562045538403094590/PokemonQuetzalSpanishAlpha9v1_1792486187212.png?ex=6b168645&is=6b1534c5&hm=b096e45b6196fa43957b4e042b1787c2a1fe7f5091613782f3db214e3327c441&",
+          "fileName": "PokemonQuetzalSpanishAlpha9v1_1792486187212.png",
+          "fileSizeBytes": 4063
+        },
+        {
+          "id": "1562045538738901054",
+          "url": "https://cdn.discordapp.com/attachments/1562045538159960176/1562045538738901054/PokemonQuetzalSpanishAlpha9v1_1792486192143.png?ex=6b168645&is=6b1534c5&hm=52a998b80deebe3c502edd387a1594607c7462335806a00220418101546a0eba&",
+          "fileName": "PokemonQuetzalSpanishAlpha9v1_1792486192143.png",
+          "fileSizeBytes": 12130
+        },
+        {
+          "id": "1562045539196084305",
+          "url": "https://cdn.discordapp.com/attachments/1562045538159960176/1562045539196084305/PokemonQuetzalSpanishAlpha9v1_1792486196857.png?ex=6b168645&is=6b1534c5&hm=3ed9f5b65c1f465e472793a1a6dea6ccc45f171381512a72ee39188472188030&",
+          "fileName": "PokemonQuetzalSpanishAlpha9v1_1792486196857.png",
+          "fileSizeBytes": 12389
+        }
+      ],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [
+        {
+          "emoji": {
+            "id": "",
+            "name": "\uD83D\uDD25",
+            "code": "fire",
+            "isAnimated": false,
+            "imageUrl": "https://cdn.jsdelivr.net/gh/twitter/twemoji@latest/assets/svg/1f525.svg"
+          },
+          "count": 13,
+          "users": [
+            {
+              "id": "433350561102823434",
+              "name": "pedro11052005",
+              "discriminator": "0000",
+              "nickname": "Pedro11052005",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/433350561102823434/37b7a83d1145be96be2884fb56ded857.png?size=512"
+            },
+            {
+              "id": "741120931685990472",
+              "name": "sans5601",
+              "discriminator": "0000",
+              "nickname": "sans",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/741120931685990472/05d8a984a305bfa79fa27e962710ba81.png?size=512"
+            },
+            {
+              "id": "854371094147235851",
+              "name": "josegameryt99998182",
+              "discriminator": "0000",
+              "nickname": "josegameryt9999",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/854371094147235851/8a11d6ea481a6b069edfdd88dfdbf3fc.png?size=512"
+            },
+            {
+              "id": "1126540398404321321",
+              "name": "niiqiie",
+              "discriminator": "0000",
+              "nickname": "\uD83C\uDF53刀ﾉﾉゐﾉﾉ乇\uD83C\uDF53",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/1126540398404321321/2c2bcdd1eabcdce4b1354df9ff56b457.png?size=512"
+            },
+            {
+              "id": "1199397800669085717",
+              "name": "hatsu_hiroto",
+              "discriminator": "0000",
+              "nickname": "jk_.s1lv4zx",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/1199397800669085717/29fa200af81cb0c6b01e558c3f9cd237.png?size=512"
+            },
+            {
+              "id": "1252331411046928474",
+              "name": "nikolex27.",
+              "discriminator": "0000",
+              "nickname": "Nikolex27",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/1252331411046928474/03ac16d8d20cee10e26063ac4fc8bd6c.png?size=512"
+            },
+            {
+              "id": "1253839949514674280",
+              "name": "elias073753",
+              "discriminator": "0000",
+              "nickname": "Starlord",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/1253839949514674280/436de5e8939e7943699babfa9dcf3873.png?size=512"
+            },
+            {
+              "id": "1335919491879538708",
+              "name": "fabricio_37",
+              "discriminator": "0000",
+              "nickname": "\uD83D\uDE36‍\uD83C\uDF2B️..\uD835\uDC15\uD835\uDC0D\uD835\uDC19 | \uD835\uDC01\uD835\uDC00\uD835\uDC01\uD835\uDC18\uD835\uDFD5..\uD83D\uDCAD",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/1335919491879538708/48ba26ffe520320e05edd7b7920816bf.png?size=512"
+            },
+            {
+              "id": "1386198790087639100",
+              "name": "alex0123450.",
+              "discriminator": "0000",
+              "nickname": "791613",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/1386198790087639100/7d1e7fd68d62007220bc0f523f9b720b.png?size=512"
+            },
+            {
+              "id": "1482076475191595205",
+              "name": "panconmayo_92860",
+              "discriminator": "0000",
+              "nickname": "PanConMayo",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/embed/avatars/1.png"
+            },
+            {
+              "id": "1514072460465803416",
+              "name": "osloeb2281488",
+              "discriminator": "0000",
+              "nickname": "XVOL223",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/1514072460465803416/e29620da174ae1f95dc25b99732b2857.png?size=512"
+            },
+            {
+              "id": "1528169901259362374",
+              "name": "alguien_457",
+              "discriminator": "0000",
+              "nickname": "「\uD81A\uDD10\uD835\uDE70\uD835\uDE95\uD835\uDE90\uD835\uDE9E\uD835\uDE92\uD835\uDE8E\uD835\uDE97」",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/1528169901259362374/036ff6a4314e7dbdbea4ec4ee2871787.png?size=512"
+            },
+            {
+              "id": "1555772294104748095",
+              "name": "mdoc0923_59583",
+              "discriminator": "0000",
+              "nickname": "Mdoc",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/1555772294104748095/1628fc11e7961d85181295493426b775.png?size=512"
+            }
+          ]
+        },
+        {
+          "emoji": {
+            "id": "",
+            "name": "❤️",
+            "code": "heart",
+            "isAnimated": false,
+            "imageUrl": "https://cdn.jsdelivr.net/gh/twitter/twemoji@latest/assets/svg/2764.svg"
+          },
+          "count": 1,
+          "users": [
+            {
+              "id": "854371094147235851",
+              "name": "josegameryt99998182",
+              "discriminator": "0000",
+              "nickname": "josegameryt9999",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/854371094147235851/8a11d6ea481a6b069edfdd88dfdbf3fc.png?size=512"
+            }
+          ]
+        }
+      ],
+      "mentions": [],
+      "inlineEmojis": [
+        {
+          "id": "",
+          "name": "\uD83C\uDDEA\uD83C\uDDF8",
+          "code": "flag_es",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.jsdelivr.net/gh/twitter/twemoji@latest/assets/svg/1f1ea-1f1f8.svg"
+        },
+        {
+          "id": "",
+          "name": "\uD83C\uDDFA\uD83C\uDDF8",
+          "code": "flag_us",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.jsdelivr.net/gh/twitter/twemoji@latest/assets/svg/1f1fa-1f1f8.svg"
+        },
+        {
+          "id": "",
+          "name": "\uD83C\uDDE7\uD83C\uDDF7",
+          "code": "flag_br",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.jsdelivr.net/gh/twitter/twemoji@latest/assets/svg/1f1e7-1f1f7.svg"
+        }
+      ]
+    },
+    {
+      "id": "1562045639435489392",
+      "type": "ChannelNameChange",
+      "timestamp": "2026-10-20T15:41:41.846+05:30",
+      "timestampEdited": null,
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "Changed the channel name: Cueva de Legendarios \uD83C\uDDEA\uD83C\uDDF8\uD83C\uDDFA\uD83C\uDDF8\uD83C\uDDE7\uD83C\uDDF7",
+      "author": {
+        "id": "842784750246428672",
+        "name": "im_gonza_vel",
+        "discriminator": "0000",
+        "nickname": "✿ › Ꙇ’ຕ ɠoᥒⱬᥲ ʋᥱꙆ ~ ✦",
+        "color": "#64A2B9",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "1166421339234652160",
+            "name": "\uD83D\uDC64Moderador\uD83D\uDC64",
+            "color": "#64A2B9",
+            "position": 41
+          },
+          {
+            "id": "1479859599917187346",
+            "name": "⚒️Helper⚒️",
+            "color": null,
+            "position": 27
+          },
+          {
+            "id": "1570122776478617802",
+            "name": "Coleccionista Fan",
+            "color": "#F38B30",
+            "position": 25
+          },
+          {
+            "id": "1573513784805302282",
+            "name": "\uD83D\uDC9B QUETZAL DORADO \uD83D\uDC9B",
+            "color": "#FFCF00",
+            "position": 24
+          },
+          {
+            "id": "1468034180775547036",
+            "name": "Hunter Perma Mega",
+            "color": "#1BBF30",
+            "position": 22
+          },
+          {
+            "id": "1557060423717621830",
+            "name": "Hunter Johto",
+            "color": "#9C9B8D",
+            "position": 21
+          },
+          {
+            "id": "1557054757733142701",
+            "name": "Hunter Kanto",
+            "color": "#C01515",
+            "position": 20
+          },
+          {
+            "id": "1208225132754247740",
+            "name": "\uD83D\uDD2EMonotypes\uD83D\uDD2E",
+            "color": "#5B2877",
+            "position": 17
+          },
+          {
+            "id": "977268455403323432",
+            "name": "\uD83C\uDF41Veterano\uD83C\uDF41",
+            "color": "#464646",
+            "position": 15
+          },
+          {
+            "id": "1325158254426456115",
+            "name": "♏tier 5♏",
+            "color": "#FFEE00",
+            "position": 14
+          },
+          {
+            "id": "1220536839941783572",
+            "name": "\uD83E\uDDE7tier 4\uD83E\uDDE7",
+            "color": "#6B52B3",
+            "position": 13
+          },
+          {
+            "id": "1197631864823890000",
+            "name": "\uD83D\uDD25tier 3\uD83D\uDD25",
+            "color": "#987455",
+            "position": 12
+          },
+          {
+            "id": "1197631720690823330",
+            "name": "\uD83D\uDCA7tier 2\uD83D\uDCA7",
+            "color": "#33738B",
+            "position": 11
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          },
+          {
+            "id": "1350620899224588369",
+            "name": "Español",
+            "color": "#EFB400",
+            "position": 7
+          },
+          {
+            "id": "1350621057702166631",
+            "name": "English",
+            "color": "#59646C",
+            "position": 6
+          },
+          {
+            "id": "1350621183648993400",
+            "name": "Portugués",
+            "color": "#8EDB8E",
+            "position": 5
+          },
+          {
+            "id": "1425535727759786195",
+            "name": "Incense",
+            "color": "#F1C40F",
+            "position": 4
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/842784750246428672/0e7501fe49f747784ff794a4ded43fc8.png?size=512"
+      },
+      "attachments": [],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [],
+      "mentions": [],
+      "inlineEmojis": [
+        {
+          "id": "",
+          "name": "\uD83C\uDDEA\uD83C\uDDF8",
+          "code": "flag_es",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.jsdelivr.net/gh/twitter/twemoji@latest/assets/svg/1f1ea-1f1f8.svg"
+        },
+        {
+          "id": "",
+          "name": "\uD83C\uDDFA\uD83C\uDDF8",
+          "code": "flag_us",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.jsdelivr.net/gh/twitter/twemoji@latest/assets/svg/1f1fa-1f1f8.svg"
+        },
+        {
+          "id": "",
+          "name": "\uD83C\uDDE7\uD83C\uDDF7",
+          "code": "flag_br",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.jsdelivr.net/gh/twitter/twemoji@latest/assets/svg/1f1e7-1f1f7.svg"
+        }
+      ]
+    }
+  ],
+  "messageCount": 2
+}

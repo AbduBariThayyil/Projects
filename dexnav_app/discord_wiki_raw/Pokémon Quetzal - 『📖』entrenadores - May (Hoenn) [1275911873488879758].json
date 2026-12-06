@@ -1,0 +1,311 @@
+{
+  "guild": {
+    "id": "977135636186288138",
+    "name": "Pokémon Quetzal",
+    "iconUrl": "https://cdn.discordapp.com/icons/977135636186288138/a_f8fa6f20a69475931fbdcbcf7d96f93c.gif?size=512"
+  },
+  "channel": {
+    "id": "1275911873488879758",
+    "type": "GuildPublicThread",
+    "categoryId": "1275892501609189377",
+    "category": "『\uD83D\uDCD6』entrenadores",
+    "name": "May (Hoenn)",
+    "topic": null
+  },
+  "dateRange": {
+    "after": null,
+    "before": null
+  },
+  "exportedAt": "2026-12-06T21:57:50.7331033+05:30",
+  "messages": [
+    {
+      "id": "1275911873488879758",
+      "type": "Default",
+      "timestamp": "2024-08-22T01:48:15.936+05:30",
+      "timestampEdited": null,
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": ":ball: Recompensa:\n:Mega: Blazikenite.\n\n:mapa: Localizacion:\nEn la Ruta 103.\n\n:ball: Equipo:\nBeautifly: :tbicho: :tvolador: \nVenusaur: :tplanta: :tveneno: \nBlastoise: :tagua: \nMega Blaziken: :tfuego: :tlucha: \nSnorlax: :tnormal: \nGlaceon: :thielo:",
+      "author": {
+        "id": "912094536203915324",
+        "name": "zero.12345678",
+        "discriminator": "0000",
+        "nickname": "Crown",
+        "color": "#BAA685",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "977756876911575130",
+            "name": "\uD83C\uDF1BMaestro de los sprites\uD83C\uDF1C",
+            "color": "#BAA685",
+            "position": 39
+          },
+          {
+            "id": "983089321382920232",
+            "name": "\uD83C\uDFA9Spriter\uD83C\uDFA9",
+            "color": "#907575",
+            "position": 28
+          },
+          {
+            "id": "977268455403323432",
+            "name": "\uD83C\uDF41Veterano\uD83C\uDF41",
+            "color": "#464646",
+            "position": 15
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/912094536203915324/c72a04e91f96600a0823d64c11dace3b.png?size=512"
+      },
+      "attachments": [
+        {
+          "id": "1275911894820982889",
+          "url": "https://cdn.discordapp.com/attachments/1275911873488879758/1275911894820982889/Screenshot_2024-08-19-20-28-20-872.jpg?ex=6b166bcd&is=6b151a4d&hm=c551ac6fce2fbdd80a86e8f31eb011e79720dbf37b559c6a20f7b42c1d505894&",
+          "fileName": "Screenshot_2024-08-19-20-28-20-872.jpg",
+          "fileSizeBytes": 138020
+        }
+      ],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [],
+      "mentions": [],
+      "inlineEmojis": [
+        {
+          "id": "1275159953187012638",
+          "name": "ball",
+          "code": "ball",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1275159953187012638.png"
+        },
+        {
+          "id": "793337568258162698",
+          "name": "Mega",
+          "code": "Mega",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/793337568258162698.png"
+        },
+        {
+          "id": "1275161273553916067",
+          "name": "mapa",
+          "code": "mapa",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1275161273553916067.png"
+        },
+        {
+          "id": "1231142933621768292",
+          "name": "tbicho",
+          "code": "tbicho",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1231142933621768292.png"
+        },
+        {
+          "id": "1231135885609664512",
+          "name": "tvolador",
+          "code": "tvolador",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1231135885609664512.png"
+        },
+        {
+          "id": "1231131303949242420",
+          "name": "tplanta",
+          "code": "tplanta",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1231131303949242420.png"
+        },
+        {
+          "id": "1231135821634076682",
+          "name": "tveneno",
+          "code": "tveneno",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1231135821634076682.png"
+        },
+        {
+          "id": "1231142881117605939",
+          "name": "tagua",
+          "code": "tagua",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1231142881117605939.png"
+        },
+        {
+          "id": "1231143124810858506",
+          "name": "tfuego",
+          "code": "tfuego",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1231143124810858506.png"
+        },
+        {
+          "id": "1231135562468163594",
+          "name": "tlucha",
+          "code": "tlucha",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1231135562468163594.png"
+        },
+        {
+          "id": "1231143264145379400",
+          "name": "tnormal",
+          "code": "tnormal",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1231143264145379400.png"
+        },
+        {
+          "id": "1231143189663055955",
+          "name": "thielo",
+          "code": "thielo",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1231143189663055955.png"
+        }
+      ]
+    },
+    {
+      "id": "1493050124711100510",
+      "type": "Default",
+      "timestamp": "2026-04-13T06:18:09.261+05:30",
+      "timestampEdited": null,
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "Nueva Recompensa:\nBlaziken nivel 50 Radiante Shiny con Blazikenita",
+      "author": {
+        "id": "719546085072437288",
+        "name": "ghostzarc",
+        "discriminator": "0000",
+        "nickname": "Espectro navideño y asi\uD83D\uDC7B",
+        "color": "#BB0000",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "1345461985386561546",
+            "name": "⭐C0- admin⭐",
+            "color": "#BB0000",
+            "position": 44
+          },
+          {
+            "id": "1166421339234652160",
+            "name": "\uD83D\uDC64Moderador\uD83D\uDC64",
+            "color": "#64A2B9",
+            "position": 41
+          },
+          {
+            "id": "1526033756257910784",
+            "name": "Socio de Honor",
+            "color": "#826BC2",
+            "position": 40
+          },
+          {
+            "id": "977756876911575130",
+            "name": "\uD83C\uDF1BMaestro de los sprites\uD83C\uDF1C",
+            "color": "#BAA685",
+            "position": 39
+          },
+          {
+            "id": "1342522176087003196",
+            "name": "Editor Youtube",
+            "color": "#7B33B6",
+            "position": 36
+          },
+          {
+            "id": "983089321382920232",
+            "name": "\uD83C\uDFA9Spriter\uD83C\uDFA9",
+            "color": "#907575",
+            "position": 28
+          },
+          {
+            "id": "1196468311488221244",
+            "name": "\uD83C\uDF1Earceus\uD83C\uDF1E",
+            "color": "#FFCF00",
+            "position": 26
+          },
+          {
+            "id": "1573519267935297627",
+            "name": "\uD83E\uDE99 Fiebre de Dinero \uD83E\uDE99",
+            "color": "#FFEA75",
+            "position": 23
+          },
+          {
+            "id": "1468034180775547036",
+            "name": "Hunter Perma Mega",
+            "color": "#1BBF30",
+            "position": 22
+          },
+          {
+            "id": "1557054757733142701",
+            "name": "Hunter Kanto",
+            "color": "#C01515",
+            "position": 20
+          },
+          {
+            "id": "1208225132754247740",
+            "name": "\uD83D\uDD2EMonotypes\uD83D\uDD2E",
+            "color": "#5B2877",
+            "position": 17
+          },
+          {
+            "id": "1316938355640107008",
+            "name": "☯️Leyenda☯️",
+            "color": "#AA3B3B",
+            "position": 16
+          },
+          {
+            "id": "977268455403323432",
+            "name": "\uD83C\uDF41Veterano\uD83C\uDF41",
+            "color": "#464646",
+            "position": 15
+          },
+          {
+            "id": "1325158254426456115",
+            "name": "♏tier 5♏",
+            "color": "#FFEE00",
+            "position": 14
+          },
+          {
+            "id": "1220536839941783572",
+            "name": "\uD83E\uDDE7tier 4\uD83E\uDDE7",
+            "color": "#6B52B3",
+            "position": 13
+          },
+          {
+            "id": "1197631864823890000",
+            "name": "\uD83D\uDD25tier 3\uD83D\uDD25",
+            "color": "#987455",
+            "position": 12
+          },
+          {
+            "id": "1197631720690823330",
+            "name": "\uD83D\uDCA7tier 2\uD83D\uDCA7",
+            "color": "#33738B",
+            "position": 11
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          },
+          {
+            "id": "1350620899224588369",
+            "name": "Español",
+            "color": "#EFB400",
+            "position": 7
+          },
+          {
+            "id": "1425535727759786195",
+            "name": "Incense",
+            "color": "#F1C40F",
+            "position": 4
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/719546085072437288/a4b61e3c2b7062f4d3db67374b9f7399.png?size=512"
+      },
+      "attachments": [],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [],
+      "mentions": [],
+      "inlineEmojis": []
+    }
+  ],
+  "messageCount": 2
+}

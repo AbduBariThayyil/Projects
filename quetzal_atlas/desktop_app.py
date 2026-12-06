@@ -6,14 +6,13 @@ import os
 import sys
 from typing import Any, Dict, List, Optional
 
-from PySide6.QtCore import Qt, QRectF, Signal
+from PySide6.QtCore import Qt, QRectF, QSize
 from PySide6.QtGui import QBrush, QColor, QFont, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
     QComboBox,
     QFrame,
-    QGraphicsEllipseItem,
     QGraphicsPixmapItem,
     QGraphicsRectItem,
     QGraphicsScene,
@@ -164,7 +163,7 @@ class PixmapBank:
     def pokemon(self, sprite_id: int, size: int = 48) -> QPixmap:
         return self._load(os.path.join(SPRITES_DIR, f"{sprite_id}.png"), size)
 
-    def item(self, sprite_id: int, size: int = 36) -> QPixmap:
+    def item(self, sprite_id: int, size: int = 32) -> QPixmap:
         return self._load(os.path.join(ITEM_SPRITES_DIR, f"{sprite_id}.png"), size)
 
     def npc(self, filename: str, size: int = 48) -> QPixmap:
@@ -182,7 +181,6 @@ def make_badge(text: str, bg: str, fg: str = "#ffffff") -> QLabel:
         f"background-color:{bg}; color:{fg}; border-radius:6px; padding:2px 8px; "
         "font-size:11px; font-weight:700;"
     )
-    lbl.setSizePolicy(lbl.sizePolicy().horizontalPolicy(), lbl.sizePolicy().verticalPolicy())
     return lbl
 
 
@@ -198,8 +196,6 @@ def clear_layout(layout) -> None:
 
 class MapGraphicsView(QGraphicsView):
     """Smooth pan/zoom QGraphicsView for the 1:1 ROM World Map."""
-
-    map_clicked = Signal(dict)
 
     def __init__(self, scene: QGraphicsScene) -> None:
         super().__init__(scene)
@@ -236,8 +232,8 @@ class QuetzalAtlasWindow(QMainWindow):
         self.pix = PixmapBank()
         self.save_state: Dict[str, Any] = {}
 
-        self.setWindowTitle("Quetzal Atlas — Moemon Quetzal Companion & Save Editor")
-        self.resize(1380, 860)
+        self.setWindowTitle("Quetzal Atlas — Moemon Quetzal ROM Companion & Save Editor")
+        self.resize(1420, 880)
         icon_pm = self.pix.item(4, 48)
         if not icon_pm.isNull():
             self.setWindowIcon(QIcon(icon_pm))
@@ -252,10 +248,8 @@ class QuetzalAtlasWindow(QMainWindow):
         main_lay.setContentsMargins(12, 10, 12, 10)
         main_lay.setSpacing(8)
 
-        # Top telemetry bar
         main_lay.addWidget(self._build_header())
 
-        # 6-tab workspace
         self.tabs = QTabWidget()
         main_lay.addWidget(self.tabs, 1)
 
@@ -315,16 +309,17 @@ class QuetzalAtlasWindow(QMainWindow):
         title.setStyleSheet("font-size:18px; font-weight:800; color:#38bdf8; letter-spacing:1px;")
         lay.addWidget(title)
 
-        sub = QLabel("Moemon Quetzal ROM Companion")
+        sub = QLabel("ROM-Verified Encyclopedia & Save Companion")
         sub.setStyleSheet("color:#94a3b8; font-size:12px; margin-left:6px;")
         lay.addWidget(sub)
         lay.addStretch(1)
 
         self.lbl_player = make_badge("Player: —", "#1e293b", "#f8fafc")
+        self.lbl_dex = make_badge("Dex: 0/0", "#0f766e", "#99f6e4")
         self.lbl_money = make_badge("₽0", "#14532d", "#86efac")
         self.lbl_eggs = make_badge("Eggs: 0", "#78350f", "#fde68a")
         self.lbl_megas = make_badge("Megas: 0/99", "#4c1d95", "#ddd6fe")
-        for w in (self.lbl_player, self.lbl_money, self.lbl_eggs, self.lbl_megas):
+        for w in (self.lbl_player, self.lbl_dex, self.lbl_money, self.lbl_eggs, self.lbl_megas):
             lay.addWidget(w)
 
         btn_reload = QPushButton("Reload .sav")
@@ -336,13 +331,17 @@ class QuetzalAtlasWindow(QMainWindow):
     def reload_save(self) -> None:
         self.save_state = self.repo.read_save_state(self.save_path)
         sv = self.save_state
-        self.lbl_player.setText(f"Player: {sv.get('player_name', '—')}")
+        total_dex = len(self._dex_entries)
+        caught_n = len(sv.get("nat_caught", []))
+        pct = int((caught_n / total_dex) * 100) if total_dex else 0
+        self.lbl_player.setText(f"Trainer: {sv.get('player_name', '—')}")
+        self.lbl_dex.setText(f"Dex: {caught_n}/{total_dex} ({pct}%)")
         self.lbl_money.setText(f"₽{sv.get('money', 0):,}")
         self.lbl_eggs.setText(f"Eggs: {sv.get('eggs_hatched', 0)}")
         self.lbl_megas.setText(f"Megas: {sv.get('megas_unlocked', 0)}/99")
 
         self._refresh_pokedex_list()
-        self._refresh_trainers_list()
+        self._refresh_trainers_grid()
         self._refresh_save_views()
 
     def _dex_status(self, nat: int) -> tuple[str, str]:
@@ -358,7 +357,7 @@ class QuetzalAtlasWindow(QMainWindow):
         return "MISSING", "#334155"
 
     # ------------------------------------------------------------------
-    # TAB 1: POKÉDEX
+    # TAB 1: POKÉDEX (Icon Grid Left + Inspector Right)
     # ------------------------------------------------------------------
     def _build_pokedex_tab(self) -> QWidget:
         w = QWidget()
@@ -366,7 +365,7 @@ class QuetzalAtlasWindow(QMainWindow):
 
         ctrl = QHBoxLayout()
         self.dex_search = QLineEdit()
-        self.dex_search.setPlaceholderText("Search Pokémon by name or #dex...")
+        self.dex_search.setPlaceholderText("Search Pokémon by name, #dex, or location...")
         self.dex_search.textChanged.connect(self._refresh_pokedex_list)
         ctrl.addWidget(self.dex_search, 1)
 
@@ -388,7 +387,13 @@ class QuetzalAtlasWindow(QMainWindow):
 
         split = QSplitter(Qt.Horizontal)
         self.dex_list = QListWidget()
-        self.dex_list.setIconSize(self.pix.pokemon(1, 44).size())
+        self.dex_list.setViewMode(QListWidget.IconMode)
+        self.dex_list.setResizeMode(QListWidget.Adjust)
+        self.dex_list.setMovement(QListWidget.Static)
+        self.dex_list.setWrapping(True)
+        self.dex_list.setSpacing(6)
+        self.dex_list.setIconSize(QSize(56, 56))
+        self.dex_list.setGridSize(QSize(134, 108))
         self.dex_list.currentItemChanged.connect(self._on_dex_selected)
         split.addWidget(self.dex_list)
 
@@ -399,7 +404,7 @@ class QuetzalAtlasWindow(QMainWindow):
         self.dex_detail_lay.setAlignment(Qt.AlignTop)
         self.dex_detail.setWidget(self.dex_detail_inner)
         split.addWidget(self.dex_detail)
-        split.setSizes([520, 820])
+        split.setSizes([760, 620])
 
         lay.addWidget(split, 1)
         return w
@@ -423,15 +428,21 @@ class QuetzalAtlasWindow(QMainWindow):
                 continue
             if flt == "mega" and not e["is_mega"]:
                 continue
-            status, _ = self._dex_status(e["nat"])
+            status, st_col = self._dex_status(e["nat"])
             if flt == "held" and status not in ("IN PARTY", "IN BOX"):
                 continue
-            if q and q not in e["name"].lower() and q != str(e["nat"]):
-                continue
-            loc_hint = e["locations"][0] if e["locations"] else "Evolution / Gift / Special"
-            it = QListWidgetItem(f"#{e['nat']:03d}  {e['name']}   [{status}]\n{e['type1']}/{e['type2']} · {loc_hint}")
+            if q:
+                loc_blob = " ".join(e["locations"]).lower()
+                if q not in e["name"].lower() and q != str(e["nat"]) and q not in loc_blob:
+                    continue
+            it = QListWidgetItem(f"#{e['nat']:03d} {e['name']}\n[{status}]")
             it.setData(Qt.UserRole, e["nat"])
-            pm = self.pix.pokemon(e["sprite_id"], 42)
+            it.setTextAlignment(Qt.AlignCenter)
+            if status in ("IN PARTY", "IN BOX", "CAUGHT"):
+                it.setForeground(QBrush(QColor("#e2e8f0")))
+            else:
+                it.setForeground(QBrush(QColor("#64748b")))
+            pm = self.pix.pokemon(e["sprite_id"], 54)
             if not pm.isNull():
                 it.setIcon(QIcon(pm))
             self.dex_list.addItem(it)
@@ -464,8 +475,7 @@ class QuetzalAtlasWindow(QMainWindow):
 
         badges = QHBoxLayout()
         badges.addWidget(make_badge(status, st_color))
-        t1 = TYPE_COLORS.get(f["type1"], "#475569")
-        badges.addWidget(make_badge(f["type1"], t1))
+        badges.addWidget(make_badge(f["type1"], TYPE_COLORS.get(f["type1"], "#475569")))
         if f["type2"] and f["type2"] != f["type1"]:
             badges.addWidget(make_badge(f["type2"], TYPE_COLORS.get(f["type2"], "#475569")))
         held = self.save_state.get("held_locs", {}).get(str(e["nat"]), [])
@@ -487,7 +497,6 @@ class QuetzalAtlasWindow(QMainWindow):
             frow.addStretch(1)
             self.dex_detail_lay.addLayout(frow)
 
-        # Stats
         stats_card = QFrame()
         stats_card.setProperty("card", True)
         sl = QGridLayout(stats_card)
@@ -510,13 +519,14 @@ class QuetzalAtlasWindow(QMainWindow):
             sl.addWidget(bar, row, 2)
         self.dex_detail_lay.addWidget(stats_card)
 
-        # Locations & Evolutions
         loc_card = QFrame()
         loc_card.setProperty("card", True)
         ll = QVBoxLayout(loc_card)
-        ll.addWidget(QLabel("<b>Locations & Obtainment</b>"))
+        ll.addWidget(QLabel("<b>Locations & Obtainment (ROM)</b>"))
         for loc in e["locations"] or ["Evolution / Trade / Special Event"]:
-            ll.addWidget(QLabel(f"• {loc}"))
+            lbl = QLabel(f"• {loc}")
+            lbl.setWordWrap(True)
+            ll.addWidget(lbl)
         related = {fm["id"] for fm in forms}
         evos = [ev for ev in self.repo.evolutions if ev["pokemon_id"] in related or ev["target_id"] in related]
         if evos:
@@ -528,7 +538,7 @@ class QuetzalAtlasWindow(QMainWindow):
         self.dex_detail_lay.addWidget(loc_card)
 
     # ------------------------------------------------------------------
-    # TAB 2: TRAINERS
+    # TAB 2: TRAINERS (3-Column Rich Cards with Team Sprites)
     # ------------------------------------------------------------------
     def _build_trainers_tab(self) -> QWidget:
         w = QWidget()
@@ -536,26 +546,32 @@ class QuetzalAtlasWindow(QMainWindow):
 
         ctrl = QHBoxLayout()
         self.tr_search = QLineEdit()
-        self.tr_search.setPlaceholderText("Search special trainers, drops, or locations...")
-        self.tr_search.textChanged.connect(self._refresh_trainers_list)
+        self.tr_search.setPlaceholderText("Search ROM special trainers, drops, Pokémon, or locations...")
+        self.tr_search.textChanged.connect(self._refresh_trainers_grid)
         ctrl.addWidget(self.tr_search, 1)
 
         self.tr_filter = QComboBox()
-        self.tr_filter.addItems(["All Trainers", "Undefeated Only", "Defeated Only"])
-        self.tr_filter.currentIndexChanged.connect(self._refresh_trainers_list)
+        self.tr_filter.addItems(["All Special Trainers", "Undefeated Only", "Defeated Only"])
+        self.tr_filter.currentIndexChanged.connect(self._refresh_trainers_grid)
         ctrl.addWidget(self.tr_filter)
         lay.addLayout(ctrl)
 
-        self.tr_list = QListWidget()
-        self.tr_list.setIconSize(self.pix.pokemon(1, 44).size())
-        lay.addWidget(self.tr_list, 1)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        self.tr_grid_host = QWidget()
+        self.tr_grid = QGridLayout(self.tr_grid_host)
+        self.tr_grid.setSpacing(10)
+        scroll.setWidget(self.tr_grid_host)
+        lay.addWidget(scroll, 1)
         return w
 
-    def _refresh_trainers_list(self) -> None:
+    def _refresh_trainers_grid(self) -> None:
+        clear_layout(self.tr_grid)
         q = self.tr_search.text().strip().lower()
         mode = self.tr_filter.currentIndex()
         defeated_set = set(self.save_state.get("defeated_trainers", []))
-        self.tr_list.clear()
+
+        shown = 0
         for tr in self.repo.special_trainers:
             tid = tr.get("trainer_id")
             is_def = tid in defeated_set if tid is not None else False
@@ -563,19 +579,65 @@ class QuetzalAtlasWindow(QMainWindow):
                 continue
             if mode == 2 and not is_def:
                 continue
-            blob = f"{tr.get('name', '')} {tr.get('reward', '')} {tr.get('location', '')}".lower()
+            team_names = " ".join(m["name"] for m in tr.get("team", []))
+            blob = f"{tr.get('name', '')} {tr.get('reward', '')} {tr.get('location', '')} {team_names}".lower()
             if q and q not in blob:
                 continue
-            st = "DEFEATED" if is_def else "UNDEFEATED"
-            txt = f"{tr.get('name', '?')}  [{st}]  ·  Drop: {tr.get('reward', '—')}\nLocation: {tr.get('location', 'Unknown')}"
-            it = QListWidgetItem(txt)
-            pm = self.pix.npc(tr.get("sprite", ""), 44)
-            if not pm.isNull():
-                it.setIcon(QIcon(pm))
-            self.tr_list.addItem(it)
+            if shown >= 90 and not q:
+                break
+
+            card = QFrame()
+            card.setProperty("card", True)
+            cl = QVBoxLayout(card)
+            cl.setContentsMargins(10, 10, 10, 10)
+            cl.setSpacing(6)
+
+            top = QHBoxLayout()
+            npc_lbl = QLabel()
+            pm_npc = self.pix.npc(tr.get("sprite", ""), 44)
+            if pm_npc.isNull() and tr.get("team"):
+                pm_npc = self.pix.pokemon(tr["team"][0]["sprite_id"], 44)
+            npc_lbl.setPixmap(pm_npc)
+            top.addWidget(npc_lbl)
+
+            info = QVBoxLayout()
+            nm = QLabel(f"<b>{tr.get('name', '?')}</b>")
+            nm.setStyleSheet("font-size:14px; color:#f8fafc;")
+            loc = QLabel(tr.get("location", "Unknown"))
+            loc.setStyleSheet("color:#38bdf8; font-size:11px;")
+            info.addWidget(nm)
+            info.addWidget(loc)
+            top.addLayout(info, 1)
+
+            top.addWidget(make_badge("DEFEATED" if is_def else "UNDEFEATED", "#059669" if is_def else "#b45309"))
+            cl.addLayout(top)
+
+            rw = QLabel(f"<b>Reward:</b> {tr.get('reward', '—')}")
+            rw.setWordWrap(True)
+            rw.setStyleSheet("color:#34d399; font-size:12px;")
+            cl.addWidget(rw)
+
+            team_grid = QGridLayout()
+            team_grid.setSpacing(4)
+            for idx, mon in enumerate(tr.get("team", [])[:6]):
+                slot = QHBoxLayout()
+                sp_img = QLabel()
+                sp_img.setPixmap(self.pix.pokemon(mon["sprite_id"], 30))
+                slot.addWidget(sp_img)
+                mlbl = QLabel(f"{mon['name']} <span style='color:#94a3b8'>Lv.{mon.get('level', '?')}</span>")
+                mlbl.setStyleSheet("font-size:11px;")
+                slot.addWidget(mlbl, 1)
+                wrap = QWidget()
+                wrap.setLayout(slot)
+                wrap.setStyleSheet("background:#0d1322; border-radius:6px; padding:2px;")
+                team_grid.addWidget(wrap, idx // 2, idx % 2)
+            cl.addLayout(team_grid)
+
+            self.tr_grid.addWidget(card, shown // 3, shown % 3)
+            shown += 1
 
     # ------------------------------------------------------------------
-    # TAB 3: ITEMS
+    # TAB 3: ITEMS (4-Column Flashy Cards + Has Obtain Info Filter)
     # ------------------------------------------------------------------
     def _build_items_tab(self) -> QWidget:
         w = QWidget()
@@ -583,41 +645,89 @@ class QuetzalAtlasWindow(QMainWindow):
 
         ctrl = QHBoxLayout()
         self.item_search = QLineEdit()
-        self.item_search.setPlaceholderText("Search items or Poké Mart / Overworld locations...")
-        self.item_search.textChanged.connect(self._refresh_items_list)
+        self.item_search.setPlaceholderText("Search item name or Poké Mart / Overworld location...")
+        self.item_search.textChanged.connect(self._refresh_items_grid)
         ctrl.addWidget(self.item_search, 1)
 
         self.item_cat = QComboBox()
         cats = sorted({it["category"] for it in self.repo.items_catalog})
         self.item_cat.addItems(["All Categories"] + cats)
-        self.item_cat.currentIndexChanged.connect(self._refresh_items_list)
+        self.item_cat.currentIndexChanged.connect(self._refresh_items_grid)
         ctrl.addWidget(self.item_cat)
+
+        self.chk_has_obtain = QCheckBox("Has Obtain Info")
+        self.chk_has_obtain.stateChanged.connect(self._refresh_items_grid)
+        ctrl.addWidget(self.chk_has_obtain)
+
+        self.lbl_item_count = QLabel("0 items")
+        self.lbl_item_count.setStyleSheet("color:#94a3b8;")
+        ctrl.addWidget(self.lbl_item_count)
         lay.addLayout(ctrl)
 
-        self.item_list = QListWidget()
-        self.item_list.setIconSize(self.pix.item(4, 36).size())
-        lay.addWidget(self.item_list, 1)
-        self._refresh_items_list()
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        self.item_grid_host = QWidget()
+        self.item_grid = QGridLayout(self.item_grid_host)
+        self.item_grid.setSpacing(10)
+        scroll.setWidget(self.item_grid_host)
+        lay.addWidget(scroll, 1)
+
+        self._refresh_items_grid()
         return w
 
-    def _refresh_items_list(self) -> None:
+    def _refresh_items_grid(self) -> None:
+        clear_layout(self.item_grid)
         q = self.item_search.text().strip().lower()
         cat = self.item_cat.currentText()
-        self.item_list.clear()
+        only_obtain = self.chk_has_obtain.isChecked()
+
+        matched = []
         for item in self.repo.items_catalog:
             if cat != "All Categories" and item["category"] != cat:
                 continue
-            obtain_str = " | ".join(item["obtain"][:3]) if item["obtain"] else "General / Story / Mart"
-            if q and q not in item["name"].lower() and q not in obtain_str.lower():
+            if only_obtain and not item["obtain"]:
                 continue
-            it = QListWidgetItem(f"#{item['id']} {item['name']}  [{item['category']}]\n{obtain_str}")
-            pm = self.pix.item(item["sprite_id"], 36)
-            if not pm.isNull():
-                it.setIcon(QIcon(pm))
-            self.item_list.addItem(it)
+            obtain_blob = " ".join(item["obtain"]).lower()
+            if q and q not in item["name"].lower() and q not in obtain_blob:
+                continue
+            matched.append(item)
+
+        self.lbl_item_count.setText(f"{len(matched)} items")
+        for idx, item in enumerate(matched[:160]):
+            card = QFrame()
+            card.setProperty("card", True)
+            cl = QVBoxLayout(card)
+            cl.setContentsMargins(10, 10, 10, 10)
+            cl.setSpacing(6)
+
+            top = QHBoxLayout()
+            pic = QLabel()
+            pic.setPixmap(self.pix.item(item["sprite_id"], 32))
+            top.addWidget(pic)
+            meta = QVBoxLayout()
+            meta.addWidget(QLabel(f"<b>{item['name']}</b>"))
+            sub = QLabel(f"#{item['id']} · {item['category']}")
+            sub.setStyleSheet("color:#94a3b8; font-size:11px;")
+            meta.addWidget(sub)
+            top.addLayout(meta, 1)
+            cl.addLayout(top)
+
+            if item["obtain"]:
+                for src in item["obtain"][:4]:
+                    sl = QLabel(f"• {src}")
+                    sl.setWordWrap(True)
+                    sl.setStyleSheet("color:#38bdf8; font-size:11px;")
+                    cl.addWidget(sl)
+            else:
+                sl = QLabel("Standard Bag / Cheat Menu / Mart item")
+                sl.setStyleSheet("color:#64748b; font-size:11px;")
+                cl.addWidget(sl)
+            cl.addStretch(1)
+
+            self.item_grid.addWidget(card, idx // 4, idx % 4)
 
     # ------------------------------------------------------------------
-    # TAB 4: MECHANICS
+    # TAB 4: MECHANICS (ROM-Decoded Cards & 3-Col Megas/Evos)
     # ------------------------------------------------------------------
     def _build_mechanics_tab(self) -> QWidget:
         w = QWidget()
@@ -627,27 +737,37 @@ class QuetzalAtlasWindow(QMainWindow):
         self.mech_stack = QStackedWidget()
         self._mech_btns: List[QPushButton] = []
 
-        # Sub 0: Permanent Megas (99)
-        mega_list = QListWidget()
-        mega_list.setIconSize(self.pix.pokemon(1, 44).size())
-        for m in self.repo.megas:
+        # Sub 0: Permanent Megas (99) 3-col Grid
+        mega_scroll = QScrollArea()
+        mega_scroll.setWidgetResizable(True)
+        mg_host = QWidget()
+        mg_grid = QGridLayout(mg_host)
+        mg_grid.setSpacing(8)
+        for idx, m in enumerate(self.repo.megas):
             nat = self.repo.by_species_id.get(m["base_species_id"], {}).get("national_dex_num", m["base_species_id"])
             sp_id = resolve_pokemon_sprite_id(m["species_id"], nat)
-            it = QListWidgetItem(
-                f"{m['display_name']}  ·  Trial: {m['map_name']} ({m.get('region', 'Hoenn')}) → Artisan Cave\n"
-                f"Flag 0x{m['flag_id']:X} · Base: {m['base_name']}"
-            )
-            pm = self.pix.pokemon(sp_id, 42)
-            if not pm.isNull():
-                it.setIcon(QIcon(pm))
-            mega_list.addItem(it)
-        self.mech_stack.addWidget(mega_list)
+            card = QFrame()
+            card.setProperty("card", True)
+            hl = QHBoxLayout(card)
+            pic = QLabel()
+            pic.setPixmap(self.pix.pokemon(sp_id, 44))
+            hl.addWidget(pic)
+            vl = QVBoxLayout()
+            vl.addWidget(QLabel(f"<b>{m['display_name']}</b>"))
+            info = QLabel(f"Trial: {m['map_name']} ({m.get('region', 'Hoenn')})\nFlag 0x{m['flag_id']:X} · Base: {m['base_name']}")
+            info.setStyleSheet("color:#94a3b8; font-size:11px;")
+            vl.addWidget(info)
+            hl.addLayout(vl, 1)
+            mg_grid.addWidget(card, idx // 3, idx % 3)
+        mega_scroll.setWidget(mg_host)
+        self.mech_stack.addWidget(mega_scroll)
 
         # Sub 1: Concise ROM-Verified Mechanics (no Discord copy-paste)
         guide_scroll = QScrollArea()
         guide_scroll.setWidgetResizable(True)
         gw = QWidget()
         gl = QGridLayout(gw)
+        gl.setSpacing(10)
         rom_mechanics = [
             ("Permanent Megas (ROM)", "99 Mega Evolutions stored in flags 0xCA7–0xD09. Defeating a Mega Trial trainer in the overworld unlocks permanent Mega Evolution in Artisan Cave without holding a Mega Stone."),
             ("Z-Moves & Dynamax (ROM)", "Z-Power Ring & Dynamax Band enable 1/battle Z-Moves (matching Z-Crystal) and 3-turn Dynamax / G-Max (Max Moves)."),
@@ -672,23 +792,37 @@ class QuetzalAtlasWindow(QMainWindow):
         guide_scroll.setWidget(gw)
         self.mech_stack.addWidget(guide_scroll)
 
-        # Sub 2: Special Evolutions
-        evo_list = QListWidget()
-        evo_list.setIconSize(self.pix.pokemon(1, 40).size())
+        # Sub 2: Special Evolutions (3-col Grid)
+        evo_scroll = QScrollArea()
+        evo_scroll.setWidgetResizable(True)
+        ev_host = QWidget()
+        ev_grid = QGridLayout(ev_host)
+        ev_grid.setSpacing(8)
+        ev_idx = 0
         for e in self.repo.evolutions:
             desc = e.get("method_desc", "")
             if desc.lower().startswith("level ") and desc[6:].strip().isdigit():
                 continue
             sp_a = self.repo.by_species_id.get(e["pokemon_id"], {})
             sp_b = self.repo.by_species_id.get(e["target_id"], {})
-            it = QListWidgetItem(f"{e.get('pokemon_name', sp_a.get('name', e['pokemon_id']))} → {e.get('target_name', sp_b.get('name', e['target_id']))}  ({desc})")
-            pm = self.pix.pokemon(resolve_pokemon_sprite_id(e["target_id"], sp_b.get("national_dex_num", 0)), 38)
-            if not pm.isNull():
-                it.setIcon(QIcon(pm))
-            evo_list.addItem(it)
-        self.mech_stack.addWidget(evo_list)
+            card = QFrame()
+            card.setProperty("card", True)
+            hl = QHBoxLayout(card)
+            pic = QLabel()
+            pic.setPixmap(self.pix.pokemon(resolve_pokemon_sprite_id(e["target_id"], sp_b.get("national_dex_num", 0)), 38))
+            hl.addWidget(pic)
+            vl = QVBoxLayout()
+            vl.addWidget(QLabel(f"<b>{e.get('pokemon_name', sp_a.get('name', e['pokemon_id']))} → {e.get('target_name', sp_b.get('name', e['target_id']))}</b>"))
+            dl = QLabel(desc)
+            dl.setStyleSheet("color:#38bdf8; font-size:11px;")
+            vl.addWidget(dl)
+            hl.addLayout(vl, 1)
+            ev_grid.addWidget(card, ev_idx // 3, ev_idx % 3)
+            ev_idx += 1
+        evo_scroll.setWidget(ev_host)
+        self.mech_stack.addWidget(evo_scroll)
 
-        for idx, title in enumerate(("Permanent Megas (99)", "Z-Moves, Tera & Guides", "Special Evolutions")):
+        for idx, title in enumerate(("Permanent Megas (99)", "ROM Mechanics & Modes", "Special Evolutions")):
             b = QPushButton(title)
             b.setProperty("active", idx == 0)
             b.clicked.connect(lambda _=False, i=idx: self._switch_mech(i))
@@ -708,7 +842,7 @@ class QuetzalAtlasWindow(QMainWindow):
             b.style().polish(b)
 
     # ------------------------------------------------------------------
-    # TAB 5: WORLD MAP
+    # TAB 5: WORLD MAP (1:1 Stitched + Actual Sprite Pins)
     # ------------------------------------------------------------------
     def _build_map_tab(self) -> QWidget:
         w = QWidget()
@@ -716,7 +850,7 @@ class QuetzalAtlasWindow(QMainWindow):
 
         ctrl = QHBoxLayout()
         self.map_search = QLineEdit()
-        self.map_search.setPlaceholderText("Search map, legendary boss, or item...")
+        self.map_search.setPlaceholderText("Search map, legendary boss, or trainer...")
         self.map_search.textChanged.connect(self._rebuild_map_scene)
         ctrl.addWidget(self.map_search, 1)
 
@@ -725,10 +859,15 @@ class QuetzalAtlasWindow(QMainWindow):
         self.map_region.currentIndexChanged.connect(self._rebuild_map_scene)
         ctrl.addWidget(self.map_region)
 
-        self.chk_bosses = QCheckBox("Legendary / Boss Pins")
+        self.chk_bosses = QCheckBox("Boss / Legendary Sprites")
         self.chk_bosses.setChecked(True)
         self.chk_bosses.stateChanged.connect(self._rebuild_map_scene)
         ctrl.addWidget(self.chk_bosses)
+
+        self.chk_trainers = QCheckBox("Trainer & Special Trainer Sprites")
+        self.chk_trainers.setChecked(True)
+        self.chk_trainers.stateChanged.connect(self._rebuild_map_scene)
+        ctrl.addWidget(self.chk_trainers)
         lay.addLayout(ctrl)
 
         split = QSplitter(Qt.Horizontal)
@@ -736,10 +875,10 @@ class QuetzalAtlasWindow(QMainWindow):
         self.map_view = MapGraphicsView(self.map_scene)
         split.addWidget(self.map_view)
 
-        self.map_info = QTextEdit_like = QListWidget()
-        self.map_info.addItem("Click any map tile to inspect Bosses & Overworld Item Balls.")
+        self.map_info = QListWidget()
+        self.map_info.addItem("Click any map tile to inspect Bosses & Trainers.")
         split.addWidget(self.map_info)
-        split.setSizes([980, 360])
+        split.setSizes([1020, 360])
         lay.addWidget(split, 1)
 
         self._rebuild_map_scene()
@@ -843,6 +982,7 @@ class QuetzalAtlasWindow(QMainWindow):
                 lbl.setPos(ox_px + 8, oy_px + 8)
                 self.map_scene.addItem(lbl)
 
+        # Actual Pokemon ROM sprite pins for Bosses / Legendaries
         if self.chk_bosses.isChecked():
             for b in self.repo.boss_pokemon:
                 hit = placed.get((b["map_group"], b["map_num"]))
@@ -851,13 +991,67 @@ class QuetzalAtlasWindow(QMainWindow):
                 ox_px, oy_px, _m = hit
                 if q and q not in b["species_name"].lower() and q not in b["map_name"].lower():
                     continue
-                bx = ox_px + (b["x"] + 0.5) * TILE_PX
-                by = oy_px + (b["y"] + 0.5) * TILE_PX
-                dot = QGraphicsEllipseItem(bx - 14, by - 14, 28, 28)
-                dot.setBrush(QBrush(QColor("#f59e0b")))
-                dot.setPen(QPen(QColor("#ffffff"), 3.0))
-                dot.setToolTip(f"{b['species_name']} (Lv.{b['level']}) @ {b['map_name']} ({b['x']},{b['y']})")
-                self.map_scene.addItem(dot)
+                sp_id = resolve_pokemon_sprite_id(b["species_id"], b["species_id"])
+                pm_pin = self.pix.pokemon(sp_id, 44)
+                if pm_pin.isNull():
+                    continue
+                pin = QGraphicsPixmapItem(pm_pin)
+                bx = ox_px + (b["x"] + 0.5) * TILE_PX - pm_pin.width() / 2
+                by = oy_px + (b["y"] + 0.5) * TILE_PX - pm_pin.height() / 2
+                pin.setPos(bx, by)
+                pin.setToolTip(f"Boss: {b['species_name']} (Lv.{b['level']}) @ {b['map_name']} ({b['x']},{b['y']})")
+                self.map_scene.addItem(pin)
+
+        # Actual NPC / Lead Pokemon sprite pins for Trainers & Special Trainers
+        if self.chk_trainers.isChecked():
+            seen_coords: set = set()
+            for tr in self.repo.special_trainers:
+                mg, mn = tr.get("map_group", -1), tr.get("map_num", -1)
+                hit = placed.get((mg, mn))
+                if not hit:
+                    continue
+                tx, ty = int(tr.get("x", 0)), int(tr.get("y", 0))
+                if (mg, mn, tx, ty) in seen_coords:
+                    continue
+                seen_coords.add((mg, mn, tx, ty))
+                if q and q not in tr["name"].lower() and q not in tr["location"].lower():
+                    continue
+                pm_tr = self.pix.npc(tr.get("sprite", ""), 38)
+                if pm_tr.isNull() and tr.get("team"):
+                    pm_tr = self.pix.pokemon(tr["team"][0]["sprite_id"], 34)
+                if pm_tr.isNull():
+                    continue
+                ox_px, oy_px, _m = hit
+                pin = QGraphicsPixmapItem(pm_tr)
+                px = ox_px + (tx + 0.5) * TILE_PX - pm_tr.width() / 2
+                py = oy_px + (ty + 0.5) * TILE_PX - pm_tr.height() / 2
+                pin.setPos(px, py)
+                pin.setToolTip(f"Special Trainer: {tr['name']} · {tr['reward']} @ {tr['location']}")
+                self.map_scene.addItem(pin)
+
+            for tf in self.repo.trainers_full:
+                if tf.get("is_special"):
+                    continue
+                mg, mn = int(tf.get("map_group") or -1), int(tf.get("map_num") or -1)
+                hit = placed.get((mg, mn))
+                if not hit:
+                    continue
+                tx, ty = int(tf.get("x") or 0), int(tf.get("y") or 0)
+                if (mg, mn, tx, ty) in seen_coords or (tx == 0 and ty == 0):
+                    continue
+                seen_coords.add((mg, mn, tx, ty))
+                nm = (tf.get("name") or "").strip()
+                if q and q not in nm.lower() and q not in (tf.get("map_name") or "").lower():
+                    continue
+                gfx = int(tf.get("object_gfx_id") or -1)
+                pm_tr = self.pix.npc(f"{gfx}.png" if gfx >= 0 else "", 28)
+                if pm_tr.isNull():
+                    continue
+                ox_px, oy_px, _m = hit
+                pin = QGraphicsPixmapItem(pm_tr)
+                pin.setPos(ox_px + (tx + 0.5) * TILE_PX - pm_tr.width() / 2, oy_px + (ty + 0.5) * TILE_PX - pm_tr.height() / 2)
+                pin.setToolTip(f"Trainer: {tf.get('class_name', '')} {nm} (Max Lv.{tf.get('level_max', '?')})")
+                self.map_scene.addItem(pin)
 
     def _on_map_clicked(self, m: Dict[str, Any]) -> None:
         self.map_info.clear()
@@ -866,17 +1060,23 @@ class QuetzalAtlasWindow(QMainWindow):
         if bosses:
             self.map_info.addItem("--- Legendary / Boss Spawns ---")
             for b in bosses:
-                self.map_info.addItem(f"★ {b['species_name']} Lv.{b['level']} ({b['x']},{b['y']}) [{b['object_flag_id']}]")
-        norm = lambda s: "".join(c for c in s.upper() if c.isalnum())
-        target = norm(m["name"])
-        balls = [b for b in self.repo.overworld_balls if norm(b["map_label"]) == target]
-        if balls:
-            self.map_info.addItem("--- Overworld Item Balls ---")
-            for b in balls:
-                self.map_info.addItem(f"● {b['item_name']} ×{b['qty']} ({b['x']},{b['y']}) [{b['flag']}]")
+                it = QListWidgetItem(f"{b['species_name']} Lv.{b['level']} ({b['x']},{b['y']}) [{b['object_flag_id']}]")
+                pm = self.pix.pokemon(resolve_pokemon_sprite_id(b["species_id"], b["species_id"]), 30)
+                if not pm.isNull():
+                    it.setIcon(QIcon(pm))
+                self.map_info.addItem(it)
+        tr_here = [t for t in self.repo.special_trainers if t.get("map_group") == m["map_group"] and t.get("map_num") == m["map_num"]]
+        if tr_here:
+            self.map_info.addItem("--- Special Trainers ---")
+            for t in tr_here:
+                it = QListWidgetItem(f"{t['name']} (Lv.{t.get('level_max', '?')}) · {t['reward']}")
+                pm = self.pix.npc(t.get("sprite", ""), 30)
+                if not pm.isNull():
+                    it.setIcon(QIcon(pm))
+                self.map_info.addItem(it)
 
     # ------------------------------------------------------------------
-    # TAB 6: SAVE EDITOR
+    # TAB 6: SAVE EDITOR (Party, Bag, PC Boxes, Trainer & Quick Actions)
     # ------------------------------------------------------------------
     def _build_save_tab(self) -> QWidget:
         w = QWidget()
@@ -908,23 +1108,20 @@ class QuetzalAtlasWindow(QMainWindow):
             top.addWidget(qb)
         lay.addLayout(top)
 
-        split = QSplitter(Qt.Horizontal)
+        self.save_sub_tabs = QTabWidget()
 
-        # Party editor
-        party_box = QFrame()
-        party_box.setProperty("card", True)
-        pl = QVBoxLayout(party_box)
-        pl.addWidget(QLabel("<b>Party Slots (Auto .sav.bak backup)</b>"))
-        self.party_lay = QVBoxLayout()
-        pl.addLayout(self.party_lay)
-        pl.addStretch(1)
-        split.addWidget(party_box)
+        # Sub 1: Party
+        p_scroll = QScrollArea()
+        p_scroll.setWidgetResizable(True)
+        pw = QWidget()
+        self.party_lay = QVBoxLayout(pw)
+        self.party_lay.setAlignment(Qt.AlignTop)
+        p_scroll.setWidget(pw)
+        self.save_sub_tabs.addTab(p_scroll, "Party")
 
-        # Bag editor
-        bag_box = QFrame()
-        bag_box.setProperty("card", True)
-        bl = QVBoxLayout(bag_box)
-        bl.addWidget(QLabel("<b>Bag Item Injector</b>"))
+        # Sub 2: Bag
+        bag_w = QWidget()
+        bl = QVBoxLayout(bag_w)
         brow = QHBoxLayout()
         self.bag_combo = QComboBox()
         for it in self.repo.items:
@@ -941,11 +1138,27 @@ class QuetzalAtlasWindow(QMainWindow):
         bl.addLayout(brow)
 
         self.bag_list = QListWidget()
-        self.bag_list.setIconSize(self.pix.item(4, 24).size())
+        self.bag_list.setViewMode(QListWidget.IconMode)
+        self.bag_list.setResizeMode(QListWidget.Adjust)
+        self.bag_list.setWrapping(True)
+        self.bag_list.setIconSize(QSize(28, 28))
+        self.bag_list.setGridSize(QSize(210, 56))
         bl.addWidget(self.bag_list, 1)
-        split.addWidget(bag_box)
+        self.save_sub_tabs.addTab(bag_w, "Bag")
 
-        lay.addWidget(split, 1)
+        # Sub 3: PC Boxes
+        box_w = QWidget()
+        bxl = QVBoxLayout(box_w)
+        self.box_list = QListWidget()
+        self.box_list.setViewMode(QListWidget.IconMode)
+        self.box_list.setResizeMode(QListWidget.Adjust)
+        self.box_list.setWrapping(True)
+        self.box_list.setIconSize(QSize(44, 44))
+        self.box_list.setGridSize(QSize(150, 90))
+        bxl.addWidget(self.box_list, 1)
+        self.save_sub_tabs.addTab(box_w, "PC Boxes")
+
+        lay.addWidget(self.save_sub_tabs, 1)
         return w
 
     def _refresh_save_views(self) -> None:
@@ -955,9 +1168,11 @@ class QuetzalAtlasWindow(QMainWindow):
 
         clear_layout(self.party_lay)
         for m in sv.get("party", []):
-            row = QHBoxLayout()
+            card = QFrame()
+            card.setProperty("card", True)
+            row = QHBoxLayout(card)
             pic = QLabel()
-            pic.setPixmap(self.pix.pokemon(m["sprite_id"], 36))
+            pic.setPixmap(self.pix.pokemon(m["sprite_id"], 42))
             row.addWidget(pic)
             row.addWidget(QLabel(f"<b>Slot {m['slot']}: {m['name']}</b>"))
             lv = QSpinBox()
@@ -968,20 +1183,31 @@ class QuetzalAtlasWindow(QMainWindow):
             rd = QCheckBox("Radiant")
             rd.setChecked(bool(m.get("radiant")))
             sb = QPushButton("Save")
+            sb.setProperty("accent", True)
             sb.clicked.connect(
                 lambda _=False, s=m["slot"], l=lv, c1=sh, c2=rd: self._save_party_slot(s, l.value(), c1.isChecked(), c2.isChecked())
             )
             for w in (lv, sh, rd, sb):
                 row.addWidget(w)
-            self.party_lay.addLayout(row)
+            self.party_lay.addWidget(card)
 
         self.bag_list.clear()
         for b in sv.get("bag", []):
-            it = QListWidgetItem(f"{b['name']}  ×{b['qty']}  ({b.get('pocket_name', '')})")
-            pm = self.pix.item(b.get("sprite_id", b["item_id"]), 24)
+            it = QListWidgetItem(f"{b['name']} ×{b['qty']}")
+            pm = self.pix.item(b.get("sprite_id", b["item_id"]), 28)
             if not pm.isNull():
                 it.setIcon(QIcon(pm))
             self.bag_list.addItem(it)
+
+        self.box_list.clear()
+        for m in sv.get("boxes", []):
+            lv_or_exp = f"Lv.{m['level']}" if "level" in m else f"Exp {m.get('exp', 0):,}"
+            it = QListWidgetItem(f"{m['name']} ({lv_or_exp})\nBox {m['box']} · Slot {m['slot']}")
+            it.setTextAlignment(Qt.AlignCenter)
+            pm = self.pix.pokemon(m["sprite_id"], 42)
+            if not pm.isNull():
+                it.setIcon(QIcon(pm))
+            self.box_list.addItem(it)
 
     def _save_trainer(self) -> None:
         ed = QuetzalSaveEditor(self.save_path, DB_PATH, DEFAULT_ROM_PATH)

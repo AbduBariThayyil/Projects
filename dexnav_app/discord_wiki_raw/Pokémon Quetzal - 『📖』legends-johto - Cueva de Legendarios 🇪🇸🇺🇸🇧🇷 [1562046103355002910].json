@@ -1,0 +1,198 @@
+{
+  "guild": {
+    "id": "977135636186288138",
+    "name": "Pokémon Quetzal",
+    "iconUrl": "https://cdn.discordapp.com/icons/977135636186288138/a_f8fa6f20a69475931fbdcbcf7d96f93c.gif?size=512"
+  },
+  "channel": {
+    "id": "1562046103355002910",
+    "type": "GuildPublicThread",
+    "categoryId": "1555413814021849208",
+    "category": "『\uD83D\uDCD6』legends-johto",
+    "name": "Cueva de Legendarios \uD83C\uDDEA\uD83C\uDDF8\uD83C\uDDFA\uD83C\uDDF8\uD83C\uDDE7\uD83C\uDDF7",
+    "topic": null
+  },
+  "dateRange": {
+    "after": null,
+    "before": null
+  },
+  "exportedAt": "2026-12-06T22:08:10.2123952+05:30",
+  "messages": [
+    {
+      "id": "1562046103355002910",
+      "type": "Default",
+      "timestamp": "2026-10-20T15:43:32.453+05:30",
+      "timestampEdited": null,
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "------ \uD83C\uDDEA\uD83C\uDDF8 ------\nEn la Cueva Cambiante aparecerán los Pokémon Legendarios que hayas atrapado o derrotado en sus respectivos eventos.\n\nCada region tiene su propia Cueva Cambiante/Cueva de Legendarios. \n\nEn Johto la cueva se encuentra en las Ruinas Alfa\n\n------ \uD83C\uDDFA\uD83C\uDDF8 ------\nThe Legendary Pokémon that you have caught or defeated in their respective events will appear in the **Altering Cave**.\n\nEach region has its own Altering Cave/Legendary Cave.\n\nIn Johto the Cave is located at Ruins of Alph\n\n------ \uD83C\uDDE7\uD83C\uDDF7 ------\nNa **Caverna Mutável** aparecerá o Pokémon léndario que você capturou ou derrotou em seus respectivos eventos.\n\nCada região tem sua própria Caverna Mutável / Caverna do Lendários. \n\nEm Johto está localizado em Ruínas de Alph",
+      "author": {
+        "id": "842784750246428672",
+        "name": "im_gonza_vel",
+        "discriminator": "0000",
+        "nickname": "✿ › Ꙇ’ຕ ɠoᥒⱬᥲ ʋᥱꙆ ~ ✦",
+        "color": "#64A2B9",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "1166421339234652160",
+            "name": "\uD83D\uDC64Moderador\uD83D\uDC64",
+            "color": "#64A2B9",
+            "position": 41
+          },
+          {
+            "id": "1479859599917187346",
+            "name": "⚒️Helper⚒️",
+            "color": null,
+            "position": 27
+          },
+          {
+            "id": "1570122776478617802",
+            "name": "Coleccionista Fan",
+            "color": "#F38B30",
+            "position": 25
+          },
+          {
+            "id": "1573513784805302282",
+            "name": "\uD83D\uDC9B QUETZAL DORADO \uD83D\uDC9B",
+            "color": "#FFCF00",
+            "position": 24
+          },
+          {
+            "id": "1468034180775547036",
+            "name": "Hunter Perma Mega",
+            "color": "#1BBF30",
+            "position": 22
+          },
+          {
+            "id": "1557060423717621830",
+            "name": "Hunter Johto",
+            "color": "#9C9B8D",
+            "position": 21
+          },
+          {
+            "id": "1557054757733142701",
+            "name": "Hunter Kanto",
+            "color": "#C01515",
+            "position": 20
+          },
+          {
+            "id": "1208225132754247740",
+            "name": "\uD83D\uDD2EMonotypes\uD83D\uDD2E",
+            "color": "#5B2877",
+            "position": 17
+          },
+          {
+            "id": "977268455403323432",
+            "name": "\uD83C\uDF41Veterano\uD83C\uDF41",
+            "color": "#464646",
+            "position": 15
+          },
+          {
+            "id": "1325158254426456115",
+            "name": "♏tier 5♏",
+            "color": "#FFEE00",
+            "position": 14
+          },
+          {
+            "id": "1220536839941783572",
+            "name": "\uD83E\uDDE7tier 4\uD83E\uDDE7",
+            "color": "#6B52B3",
+            "position": 13
+          },
+          {
+            "id": "1197631864823890000",
+            "name": "\uD83D\uDD25tier 3\uD83D\uDD25",
+            "color": "#987455",
+            "position": 12
+          },
+          {
+            "id": "1197631720690823330",
+            "name": "\uD83D\uDCA7tier 2\uD83D\uDCA7",
+            "color": "#33738B",
+            "position": 11
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          },
+          {
+            "id": "1350620899224588369",
+            "name": "Español",
+            "color": "#EFB400",
+            "position": 7
+          },
+          {
+            "id": "1350621057702166631",
+            "name": "English",
+            "color": "#59646C",
+            "position": 6
+          },
+          {
+            "id": "1350621183648993400",
+            "name": "Portugués",
+            "color": "#8EDB8E",
+            "position": 5
+          },
+          {
+            "id": "1425535727759786195",
+            "name": "Incense",
+            "color": "#F1C40F",
+            "position": 4
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/842784750246428672/0e7501fe49f747784ff794a4ded43fc8.png?size=512"
+      },
+      "attachments": [
+        {
+          "id": "1562046103598276668",
+          "url": "https://cdn.discordapp.com/attachments/1562046103355002910/1562046103598276668/PokemonQuetzalSpanishAlpha9v1_1792486125530.png?ex=6b1686cc&is=6b15354c&hm=fbf38b88db54d1d6ef934cdc7f7f0ff8cf7dd93a0ac9cf37f3bd640d6781dc18&",
+          "fileName": "PokemonQuetzalSpanishAlpha9v1_1792486125530.png",
+          "fileSizeBytes": 5355
+        },
+        {
+          "id": "1562046103916908564",
+          "url": "https://cdn.discordapp.com/attachments/1562046103355002910/1562046103916908564/PokemonQuetzalSpanishAlpha9v1_1792486130991.png?ex=6b1686cc&is=6b15354c&hm=6d85d8e2741cf2dd073d0794e03f8246d43ce33194d46eb01d6eeb9206f92ea4&",
+          "fileName": "PokemonQuetzalSpanishAlpha9v1_1792486130991.png",
+          "fileSizeBytes": 12851
+        },
+        {
+          "id": "1562046104277614623",
+          "url": "https://cdn.discordapp.com/attachments/1562046103355002910/1562046104277614623/PokemonQuetzalSpanishAlpha9v1_1792486139220.png?ex=6b1686cc&is=6b15354c&hm=3c60485418fb41d7330e7dee58fb87b55af19c3ecd98b126c6075f1e856ab56a&",
+          "fileName": "PokemonQuetzalSpanishAlpha9v1_1792486139220.png",
+          "fileSizeBytes": 8223
+        }
+      ],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [],
+      "mentions": [],
+      "inlineEmojis": [
+        {
+          "id": "",
+          "name": "\uD83C\uDDEA\uD83C\uDDF8",
+          "code": "flag_es",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.jsdelivr.net/gh/twitter/twemoji@latest/assets/svg/1f1ea-1f1f8.svg"
+        },
+        {
+          "id": "",
+          "name": "\uD83C\uDDFA\uD83C\uDDF8",
+          "code": "flag_us",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.jsdelivr.net/gh/twitter/twemoji@latest/assets/svg/1f1fa-1f1f8.svg"
+        },
+        {
+          "id": "",
+          "name": "\uD83C\uDDE7\uD83C\uDDF7",
+          "code": "flag_br",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.jsdelivr.net/gh/twitter/twemoji@latest/assets/svg/1f1e7-1f1f7.svg"
+        }
+      ]
+    }
+  ],
+  "messageCount": 1
+}

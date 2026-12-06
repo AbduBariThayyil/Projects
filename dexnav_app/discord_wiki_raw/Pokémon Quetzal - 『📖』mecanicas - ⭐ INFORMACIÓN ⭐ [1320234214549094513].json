@@ -1,0 +1,907 @@
+{
+  "guild": {
+    "id": "977135636186288138",
+    "name": "Pokémon Quetzal",
+    "iconUrl": "https://cdn.discordapp.com/icons/977135636186288138/a_f8fa6f20a69475931fbdcbcf7d96f93c.gif?size=512"
+  },
+  "channel": {
+    "id": "1320234214549094513",
+    "type": "GuildPublicThread",
+    "categoryId": "1320184827886178386",
+    "category": "『\uD83D\uDCD6』mecanicas",
+    "name": "⭐ INFORMACIÓN ⭐",
+    "topic": null
+  },
+  "dateRange": {
+    "after": null,
+    "before": null
+  },
+  "exportedAt": "2026-12-06T22:34:49.0160075+05:30",
+  "messages": [
+    {
+      "id": "1320234214549094513",
+      "type": "Default",
+      "timestamp": "2024-12-22T09:09:25.514+05:30",
+      "timestampEdited": "2024-12-22T09:09:40.345+05:30",
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "# :pulzeraz:Movimientos Z:pulzeraz: \n\n\uD83D\uDCDD En este apartado podras ver todo sobre los Movimientos Z:pulzeraz: \n\n\uD83D\uDCDD In this section you can see everything about Z Movements:pulzeraz: \n\n\uD83D\uDCDD Nesta secção podes ver tudo sobre os Movimentos Z:pulzeraz:",
+      "author": {
+        "id": "719546085072437288",
+        "name": "ghostzarc",
+        "discriminator": "0000",
+        "nickname": "Espectro navideño y asi\uD83D\uDC7B",
+        "color": "#BB0000",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "1345461985386561546",
+            "name": "⭐C0- admin⭐",
+            "color": "#BB0000",
+            "position": 44
+          },
+          {
+            "id": "1166421339234652160",
+            "name": "\uD83D\uDC64Moderador\uD83D\uDC64",
+            "color": "#64A2B9",
+            "position": 41
+          },
+          {
+            "id": "1526033756257910784",
+            "name": "Socio de Honor",
+            "color": "#826BC2",
+            "position": 40
+          },
+          {
+            "id": "977756876911575130",
+            "name": "\uD83C\uDF1BMaestro de los sprites\uD83C\uDF1C",
+            "color": "#BAA685",
+            "position": 39
+          },
+          {
+            "id": "1342522176087003196",
+            "name": "Editor Youtube",
+            "color": "#7B33B6",
+            "position": 36
+          },
+          {
+            "id": "983089321382920232",
+            "name": "\uD83C\uDFA9Spriter\uD83C\uDFA9",
+            "color": "#907575",
+            "position": 28
+          },
+          {
+            "id": "1196468311488221244",
+            "name": "\uD83C\uDF1Earceus\uD83C\uDF1E",
+            "color": "#FFCF00",
+            "position": 26
+          },
+          {
+            "id": "1573519267935297627",
+            "name": "\uD83E\uDE99 Fiebre de Dinero \uD83E\uDE99",
+            "color": "#FFEA75",
+            "position": 23
+          },
+          {
+            "id": "1468034180775547036",
+            "name": "Hunter Perma Mega",
+            "color": "#1BBF30",
+            "position": 22
+          },
+          {
+            "id": "1557054757733142701",
+            "name": "Hunter Kanto",
+            "color": "#C01515",
+            "position": 20
+          },
+          {
+            "id": "1208225132754247740",
+            "name": "\uD83D\uDD2EMonotypes\uD83D\uDD2E",
+            "color": "#5B2877",
+            "position": 17
+          },
+          {
+            "id": "1316938355640107008",
+            "name": "☯️Leyenda☯️",
+            "color": "#AA3B3B",
+            "position": 16
+          },
+          {
+            "id": "977268455403323432",
+            "name": "\uD83C\uDF41Veterano\uD83C\uDF41",
+            "color": "#464646",
+            "position": 15
+          },
+          {
+            "id": "1325158254426456115",
+            "name": "♏tier 5♏",
+            "color": "#FFEE00",
+            "position": 14
+          },
+          {
+            "id": "1220536839941783572",
+            "name": "\uD83E\uDDE7tier 4\uD83E\uDDE7",
+            "color": "#6B52B3",
+            "position": 13
+          },
+          {
+            "id": "1197631864823890000",
+            "name": "\uD83D\uDD25tier 3\uD83D\uDD25",
+            "color": "#987455",
+            "position": 12
+          },
+          {
+            "id": "1197631720690823330",
+            "name": "\uD83D\uDCA7tier 2\uD83D\uDCA7",
+            "color": "#33738B",
+            "position": 11
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          },
+          {
+            "id": "1350620899224588369",
+            "name": "Español",
+            "color": "#EFB400",
+            "position": 7
+          },
+          {
+            "id": "1425535727759786195",
+            "name": "Incense",
+            "color": "#F1C40F",
+            "position": 4
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/719546085072437288/a4b61e3c2b7062f4d3db67374b9f7399.png?size=512"
+      },
+      "attachments": [
+        {
+          "id": "1320234214133596160",
+          "url": "https://cdn.discordapp.com/attachments/1320184827886178386/1320234214133596160/pokemon-luna-nintendo-3ds_297638.png?ex=6b16d32d&is=6b1581ad&hm=3b04474d736221af8952b432487bf1f45bd05629340f11f9771a16b9f8e3528b&",
+          "fileName": "pokemon-luna-nintendo-3ds_297638.png",
+          "fileSizeBytes": 1640973
+        }
+      ],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [
+        {
+          "emoji": {
+            "id": "",
+            "name": "❤️",
+            "code": "heart",
+            "isAnimated": false,
+            "imageUrl": "https://cdn.jsdelivr.net/gh/twitter/twemoji@latest/assets/svg/2764.svg"
+          },
+          "count": 4,
+          "users": []
+        }
+      ],
+      "mentions": [],
+      "inlineEmojis": [
+        {
+          "id": "1275338264877727827",
+          "name": "pulzeraz",
+          "code": "pulzeraz",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1275338264877727827.png"
+        },
+        {
+          "id": "",
+          "name": "\uD83D\uDCDD",
+          "code": "pencil",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.jsdelivr.net/gh/twitter/twemoji@latest/assets/svg/1f4dd.svg"
+        }
+      ]
+    },
+    {
+      "id": "1320415981692256316",
+      "type": "Default",
+      "timestamp": "2024-12-22T21:11:42.178+05:30",
+      "timestampEdited": "2024-12-22T21:16:17.06+05:30",
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "\uD83D\uDCDD Pregunta n1:\n\n\uD83D\uDCDD Como consigo la Pulsera Z?\n\nR: Al iniciar tu partida en Quetzal por primera vez aparecerá en la mochila el objeto Pulsera Z.\n\n---- \uD83C\uDDFA\uD83C\uDDF8 ----\n\n\uD83D\uDCDD Question n1: \n\n\uD83D\uDCDD How do I get the Z-Power Ring?\n\nA: When you start your game in Quetzal for the first time, the Z-Power Ring item will appear in your backpack.\n\n---- \uD83C\uDDE7\uD83C\uDDF7 ----\n\n\uD83D\uDCDD Questão n1: \n\n\uD83D\uDCDD Como faço para obter o Z-Power Ring?\n\nR: Quando iniciares o teu jogo no Quetzal pela primeira vez, o item Z-Power Ring aparecerá na tua mochila.",
+      "author": {
+        "id": "719546085072437288",
+        "name": "ghostzarc",
+        "discriminator": "0000",
+        "nickname": "Espectro navideño y asi\uD83D\uDC7B",
+        "color": "#BB0000",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "1345461985386561546",
+            "name": "⭐C0- admin⭐",
+            "color": "#BB0000",
+            "position": 44
+          },
+          {
+            "id": "1166421339234652160",
+            "name": "\uD83D\uDC64Moderador\uD83D\uDC64",
+            "color": "#64A2B9",
+            "position": 41
+          },
+          {
+            "id": "1526033756257910784",
+            "name": "Socio de Honor",
+            "color": "#826BC2",
+            "position": 40
+          },
+          {
+            "id": "977756876911575130",
+            "name": "\uD83C\uDF1BMaestro de los sprites\uD83C\uDF1C",
+            "color": "#BAA685",
+            "position": 39
+          },
+          {
+            "id": "1342522176087003196",
+            "name": "Editor Youtube",
+            "color": "#7B33B6",
+            "position": 36
+          },
+          {
+            "id": "983089321382920232",
+            "name": "\uD83C\uDFA9Spriter\uD83C\uDFA9",
+            "color": "#907575",
+            "position": 28
+          },
+          {
+            "id": "1196468311488221244",
+            "name": "\uD83C\uDF1Earceus\uD83C\uDF1E",
+            "color": "#FFCF00",
+            "position": 26
+          },
+          {
+            "id": "1573519267935297627",
+            "name": "\uD83E\uDE99 Fiebre de Dinero \uD83E\uDE99",
+            "color": "#FFEA75",
+            "position": 23
+          },
+          {
+            "id": "1468034180775547036",
+            "name": "Hunter Perma Mega",
+            "color": "#1BBF30",
+            "position": 22
+          },
+          {
+            "id": "1557054757733142701",
+            "name": "Hunter Kanto",
+            "color": "#C01515",
+            "position": 20
+          },
+          {
+            "id": "1208225132754247740",
+            "name": "\uD83D\uDD2EMonotypes\uD83D\uDD2E",
+            "color": "#5B2877",
+            "position": 17
+          },
+          {
+            "id": "1316938355640107008",
+            "name": "☯️Leyenda☯️",
+            "color": "#AA3B3B",
+            "position": 16
+          },
+          {
+            "id": "977268455403323432",
+            "name": "\uD83C\uDF41Veterano\uD83C\uDF41",
+            "color": "#464646",
+            "position": 15
+          },
+          {
+            "id": "1325158254426456115",
+            "name": "♏tier 5♏",
+            "color": "#FFEE00",
+            "position": 14
+          },
+          {
+            "id": "1220536839941783572",
+            "name": "\uD83E\uDDE7tier 4\uD83E\uDDE7",
+            "color": "#6B52B3",
+            "position": 13
+          },
+          {
+            "id": "1197631864823890000",
+            "name": "\uD83D\uDD25tier 3\uD83D\uDD25",
+            "color": "#987455",
+            "position": 12
+          },
+          {
+            "id": "1197631720690823330",
+            "name": "\uD83D\uDCA7tier 2\uD83D\uDCA7",
+            "color": "#33738B",
+            "position": 11
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          },
+          {
+            "id": "1350620899224588369",
+            "name": "Español",
+            "color": "#EFB400",
+            "position": 7
+          },
+          {
+            "id": "1425535727759786195",
+            "name": "Incense",
+            "color": "#F1C40F",
+            "position": 4
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/719546085072437288/a4b61e3c2b7062f4d3db67374b9f7399.png?size=512"
+      },
+      "attachments": [
+        {
+          "id": "1320415981499322430",
+          "url": "https://cdn.discordapp.com/attachments/1320234214549094513/1320415981499322430/Screenshot_20241221-2011341.png?ex=6b16d3b6&is=6b158236&hm=4226b085fb8c795be4bba91adfbcd4eb97e6df3e072346c92bd0c68cbe4720c3&",
+          "fileName": "Screenshot_20241221-2011341.png",
+          "fileSizeBytes": 19727
+        }
+      ],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [],
+      "mentions": [],
+      "inlineEmojis": [
+        {
+          "id": "",
+          "name": "\uD83D\uDCDD",
+          "code": "pencil",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.jsdelivr.net/gh/twitter/twemoji@latest/assets/svg/1f4dd.svg"
+        },
+        {
+          "id": "",
+          "name": "\uD83C\uDDFA\uD83C\uDDF8",
+          "code": "flag_us",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.jsdelivr.net/gh/twitter/twemoji@latest/assets/svg/1f1fa-1f1f8.svg"
+        },
+        {
+          "id": "",
+          "name": "\uD83C\uDDE7\uD83C\uDDF7",
+          "code": "flag_br",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.jsdelivr.net/gh/twitter/twemoji@latest/assets/svg/1f1e7-1f1f7.svg"
+        }
+      ]
+    },
+    {
+      "id": "1468341921134149833",
+      "type": "Default",
+      "timestamp": "2026-02-04T01:56:34.472+05:30",
+      "timestampEdited": null,
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "\uD83D\uDCDD Pregunta n2: \n\n\uD83D\uDCDD Como consigo Cristales Z?\n\nR: Para conseguir Cristales Z tienes que ir a comprarlas en Ciudad Portual.\n\n---- \uD83C\uDDFA\uD83C\uDDF8 ----\n\n\uD83D\uDCDD Question n2: \n\n\uD83D\uDCDD How do I get Z Crystals?\n\nA: To get Z Crystals you have to go and buy them in Slateport City.\n\n---- \uD83C\uDDE7\uD83C\uDDF7 ----\n\n\uD83D\uDCDD Questão n2:\n\n\uD83D\uDCDD Como faço para obter Cristais Z? \n\nA: Para obter Cristais Z, você precisa ir até Slateport City e comprá-los.",
+      "author": {
+        "id": "719546085072437288",
+        "name": "ghostzarc",
+        "discriminator": "0000",
+        "nickname": "Espectro navideño y asi\uD83D\uDC7B",
+        "color": "#BB0000",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "1345461985386561546",
+            "name": "⭐C0- admin⭐",
+            "color": "#BB0000",
+            "position": 44
+          },
+          {
+            "id": "1166421339234652160",
+            "name": "\uD83D\uDC64Moderador\uD83D\uDC64",
+            "color": "#64A2B9",
+            "position": 41
+          },
+          {
+            "id": "1526033756257910784",
+            "name": "Socio de Honor",
+            "color": "#826BC2",
+            "position": 40
+          },
+          {
+            "id": "977756876911575130",
+            "name": "\uD83C\uDF1BMaestro de los sprites\uD83C\uDF1C",
+            "color": "#BAA685",
+            "position": 39
+          },
+          {
+            "id": "1342522176087003196",
+            "name": "Editor Youtube",
+            "color": "#7B33B6",
+            "position": 36
+          },
+          {
+            "id": "983089321382920232",
+            "name": "\uD83C\uDFA9Spriter\uD83C\uDFA9",
+            "color": "#907575",
+            "position": 28
+          },
+          {
+            "id": "1196468311488221244",
+            "name": "\uD83C\uDF1Earceus\uD83C\uDF1E",
+            "color": "#FFCF00",
+            "position": 26
+          },
+          {
+            "id": "1573519267935297627",
+            "name": "\uD83E\uDE99 Fiebre de Dinero \uD83E\uDE99",
+            "color": "#FFEA75",
+            "position": 23
+          },
+          {
+            "id": "1468034180775547036",
+            "name": "Hunter Perma Mega",
+            "color": "#1BBF30",
+            "position": 22
+          },
+          {
+            "id": "1557054757733142701",
+            "name": "Hunter Kanto",
+            "color": "#C01515",
+            "position": 20
+          },
+          {
+            "id": "1208225132754247740",
+            "name": "\uD83D\uDD2EMonotypes\uD83D\uDD2E",
+            "color": "#5B2877",
+            "position": 17
+          },
+          {
+            "id": "1316938355640107008",
+            "name": "☯️Leyenda☯️",
+            "color": "#AA3B3B",
+            "position": 16
+          },
+          {
+            "id": "977268455403323432",
+            "name": "\uD83C\uDF41Veterano\uD83C\uDF41",
+            "color": "#464646",
+            "position": 15
+          },
+          {
+            "id": "1325158254426456115",
+            "name": "♏tier 5♏",
+            "color": "#FFEE00",
+            "position": 14
+          },
+          {
+            "id": "1220536839941783572",
+            "name": "\uD83E\uDDE7tier 4\uD83E\uDDE7",
+            "color": "#6B52B3",
+            "position": 13
+          },
+          {
+            "id": "1197631864823890000",
+            "name": "\uD83D\uDD25tier 3\uD83D\uDD25",
+            "color": "#987455",
+            "position": 12
+          },
+          {
+            "id": "1197631720690823330",
+            "name": "\uD83D\uDCA7tier 2\uD83D\uDCA7",
+            "color": "#33738B",
+            "position": 11
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          },
+          {
+            "id": "1350620899224588369",
+            "name": "Español",
+            "color": "#EFB400",
+            "position": 7
+          },
+          {
+            "id": "1425535727759786195",
+            "name": "Incense",
+            "color": "#F1C40F",
+            "position": 4
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/719546085072437288/a4b61e3c2b7062f4d3db67374b9f7399.png?size=512"
+      },
+      "attachments": [
+        {
+          "id": "1468341920894947531",
+          "url": "https://cdn.discordapp.com/attachments/1320234214549094513/1468341920894947531/Screenshot_20241221-2145551.png?ex=6b166dba&is=6b151c3a&hm=ea8e8d772708735e55d2fbf39106ea11fdeb21d3672cfb6c7d437106bd8c3910&",
+          "fileName": "Screenshot_20241221-2145551.png",
+          "fileSizeBytes": 25846
+        }
+      ],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [],
+      "mentions": [],
+      "inlineEmojis": [
+        {
+          "id": "",
+          "name": "\uD83D\uDCDD",
+          "code": "pencil",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.jsdelivr.net/gh/twitter/twemoji@latest/assets/svg/1f4dd.svg"
+        },
+        {
+          "id": "",
+          "name": "\uD83C\uDDFA\uD83C\uDDF8",
+          "code": "flag_us",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.jsdelivr.net/gh/twitter/twemoji@latest/assets/svg/1f1fa-1f1f8.svg"
+        },
+        {
+          "id": "",
+          "name": "\uD83C\uDDE7\uD83C\uDDF7",
+          "code": "flag_br",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.jsdelivr.net/gh/twitter/twemoji@latest/assets/svg/1f1e7-1f1f7.svg"
+        }
+      ]
+    },
+    {
+      "id": "1468342218346725743",
+      "type": "Default",
+      "timestamp": "2026-02-04T01:57:45.333+05:30",
+      "timestampEdited": null,
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "\uD83D\uDCDD Pregunta n3:\n\n\uD83D\uDCDD Como uso los Movimientos Z?\n\nR: Para poder usarlos se necesita seguir estos pasos:\n\n1. Equipar el Cristal Z del Tipo o movimientos que tenga tu pokemon. (Recomendacion: Algunos pokemon como Pikachu, Incineroar, Eevee etc requieren de sus Cristales Z caracteristicos y un movimiento en especifico para realizar sus Movimientos Z caracteristicos, un ejemplo de esto esta en las imagenes.)\n2. Una vez hecho esto al batallar contra un pokemon seleccionan el movimiento del Tipo de su Cristal Z para activar el Movimiento Z y presionan Start luego presionan A y listo habrán hecho un Movimiento Z!. \n\n---- \uD83C\uDDFA\uD83C\uDDF8 ----\n\n\uD83D\uDCDD Question n3: \n\n\uD83D\uDCDD How do I use Z-Moves? \n\nA: To use them you need to follow these steps: \n\n1. Equip the Z-Crystal of the Type or movements that your pokemon has. (Recommendation: Some pokemon like Pikachu, Incineroar, Eevee etc require their signature Z-Crystals and a specific movement to perform their signature Z-Moves, an example of this is in the images.) \n2. Once this is done when battling a pokemon select the movement of the Type of your Z-Crystal to activate the Z-Move and press Start then press A and voila you will have done a Z-Move!\n\n---- \uD83C\uDDE7\uD83C\uDDF7 ----\n\n\uD83D\uDCDD Questão n3: \n\n\uD83D\uDCDD Como faço para usar Z Moves? \n\nR: Para usá-los você precisa seguir estes passos: \n\n1. Equipe o Z Crystal do tipo ou movimento que seu Pokémon possui. (Recomendação: Alguns Pokémon como Pikachu, Incineroar, Eevee, etc. requerem seus Z Crystals característicos e um movimento específico para realizar seus Z Moves característicos, um exemplo disso está nas imagens.) \n2. Feito isso, ao lutar contra um Pokémon, selecione o tipo de movimento do seu Cristal Z para ativar o Movimento Z e pressione Iniciar, depois pressione A e pronto, você terá feito um Movimento Z!",
+      "author": {
+        "id": "719546085072437288",
+        "name": "ghostzarc",
+        "discriminator": "0000",
+        "nickname": "Espectro navideño y asi\uD83D\uDC7B",
+        "color": "#BB0000",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "1345461985386561546",
+            "name": "⭐C0- admin⭐",
+            "color": "#BB0000",
+            "position": 44
+          },
+          {
+            "id": "1166421339234652160",
+            "name": "\uD83D\uDC64Moderador\uD83D\uDC64",
+            "color": "#64A2B9",
+            "position": 41
+          },
+          {
+            "id": "1526033756257910784",
+            "name": "Socio de Honor",
+            "color": "#826BC2",
+            "position": 40
+          },
+          {
+            "id": "977756876911575130",
+            "name": "\uD83C\uDF1BMaestro de los sprites\uD83C\uDF1C",
+            "color": "#BAA685",
+            "position": 39
+          },
+          {
+            "id": "1342522176087003196",
+            "name": "Editor Youtube",
+            "color": "#7B33B6",
+            "position": 36
+          },
+          {
+            "id": "983089321382920232",
+            "name": "\uD83C\uDFA9Spriter\uD83C\uDFA9",
+            "color": "#907575",
+            "position": 28
+          },
+          {
+            "id": "1196468311488221244",
+            "name": "\uD83C\uDF1Earceus\uD83C\uDF1E",
+            "color": "#FFCF00",
+            "position": 26
+          },
+          {
+            "id": "1573519267935297627",
+            "name": "\uD83E\uDE99 Fiebre de Dinero \uD83E\uDE99",
+            "color": "#FFEA75",
+            "position": 23
+          },
+          {
+            "id": "1468034180775547036",
+            "name": "Hunter Perma Mega",
+            "color": "#1BBF30",
+            "position": 22
+          },
+          {
+            "id": "1557054757733142701",
+            "name": "Hunter Kanto",
+            "color": "#C01515",
+            "position": 20
+          },
+          {
+            "id": "1208225132754247740",
+            "name": "\uD83D\uDD2EMonotypes\uD83D\uDD2E",
+            "color": "#5B2877",
+            "position": 17
+          },
+          {
+            "id": "1316938355640107008",
+            "name": "☯️Leyenda☯️",
+            "color": "#AA3B3B",
+            "position": 16
+          },
+          {
+            "id": "977268455403323432",
+            "name": "\uD83C\uDF41Veterano\uD83C\uDF41",
+            "color": "#464646",
+            "position": 15
+          },
+          {
+            "id": "1325158254426456115",
+            "name": "♏tier 5♏",
+            "color": "#FFEE00",
+            "position": 14
+          },
+          {
+            "id": "1220536839941783572",
+            "name": "\uD83E\uDDE7tier 4\uD83E\uDDE7",
+            "color": "#6B52B3",
+            "position": 13
+          },
+          {
+            "id": "1197631864823890000",
+            "name": "\uD83D\uDD25tier 3\uD83D\uDD25",
+            "color": "#987455",
+            "position": 12
+          },
+          {
+            "id": "1197631720690823330",
+            "name": "\uD83D\uDCA7tier 2\uD83D\uDCA7",
+            "color": "#33738B",
+            "position": 11
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          },
+          {
+            "id": "1350620899224588369",
+            "name": "Español",
+            "color": "#EFB400",
+            "position": 7
+          },
+          {
+            "id": "1425535727759786195",
+            "name": "Incense",
+            "color": "#F1C40F",
+            "position": 4
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/719546085072437288/a4b61e3c2b7062f4d3db67374b9f7399.png?size=512"
+      },
+      "attachments": [
+        {
+          "id": "1468342217054621706",
+          "url": "https://cdn.discordapp.com/attachments/1320234214549094513/1468342217054621706/Screenshot_20241221-2040011.png?ex=6b166e01&is=6b151c81&hm=a8cc7f1d18365e8bb159eb648eab48a6c7b2cc4103b313f4250b83db8f4a2701&",
+          "fileName": "Screenshot_20241221-2040011.png",
+          "fileSizeBytes": 22176
+        },
+        {
+          "id": "1468342217394618537",
+          "url": "https://cdn.discordapp.com/attachments/1320234214549094513/1468342217394618537/Screenshot_20241221-2040181.png?ex=6b166e01&is=6b151c81&hm=5cd4261b3d235280ed6b74747ecc3b155404a5ffeddf3ec8473d0c92a9250de4&",
+          "fileName": "Screenshot_20241221-2040181.png",
+          "fileSizeBytes": 22651
+        },
+        {
+          "id": "1468342217776042244",
+          "url": "https://cdn.discordapp.com/attachments/1320234214549094513/1468342217776042244/Screenshot_20241221-2040561.png?ex=6b166e01&is=6b151c81&hm=9187d730e4dcaea17ae07bf884e425f5b3f39c706f2ace539d3dfbbe3f157f5b&",
+          "fileName": "Screenshot_20241221-2040561.png",
+          "fileSizeBytes": 22316
+        },
+        {
+          "id": "1468342218124300340",
+          "url": "https://cdn.discordapp.com/attachments/1320234214549094513/1468342218124300340/Screenshot_20241221-2042361.png?ex=6b166e01&is=6b151c81&hm=4b261e368b951e80d87b220c1937abb4db01ded8dadba6c86b1957f72b4ebc6d&",
+          "fileName": "Screenshot_20241221-2042361.png",
+          "fileSizeBytes": 19813
+        }
+      ],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [],
+      "mentions": [],
+      "inlineEmojis": [
+        {
+          "id": "",
+          "name": "\uD83D\uDCDD",
+          "code": "pencil",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.jsdelivr.net/gh/twitter/twemoji@latest/assets/svg/1f4dd.svg"
+        },
+        {
+          "id": "",
+          "name": "\uD83C\uDDFA\uD83C\uDDF8",
+          "code": "flag_us",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.jsdelivr.net/gh/twitter/twemoji@latest/assets/svg/1f1fa-1f1f8.svg"
+        },
+        {
+          "id": "",
+          "name": "\uD83C\uDDE7\uD83C\uDDF7",
+          "code": "flag_br",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.jsdelivr.net/gh/twitter/twemoji@latest/assets/svg/1f1e7-1f1f7.svg"
+        }
+      ]
+    },
+    {
+      "id": "1468342461398257847",
+      "type": "Default",
+      "timestamp": "2026-02-04T01:58:43.281+05:30",
+      "timestampEdited": null,
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "# Lista de que Personaje da los Cristales Z  Caracteristicos: \n\nAsh-Pikastal Z: Te lo da Rojo al ser derrotado.\n\nMewstal Z: Te lo da la Selene al ser derrotada.\n\nTapistal Z: Te lo da Elio al ser derrotado.\n\nSolgaleostal Z: Se puede comprar una vez tengas a Solgaleo Capturado y Registrado en tu Pokedex.\n\nLunalastal Z: Se puede comprar una vez tengas a Lunala Capturado y Registrado en tu Pokedex.\n\nUltranecrostal Z: Se puede comprar una vez tengas a Solgaleo, Lunala y Necrozma Capturados y Registrados en tu Pokedex.\n\nMarshastal Z: Se puede comprar una vez tengas a Marshadow Capturado y Registrado en tu Pokedex.\n\n---- \uD83C\uDDFA\uD83C\uDDF8 ----\n\n# List of Characters that Give Out Z-Crystals: \n\nPikashunium Z: Given to you by Red upon defeat. \n\nMewnium Z: Given to you by Selene upon defeat. \n\nTapunium Z: Given to you by Elio upon defeat. \n\nSolganium Z: Can be purchased once you have captured Solgaleo and registered it in your Pokedex.\n\nLunalium Z: Can be purchased once you have captured Lunala and registered it in your Pokedex.\n\nUltranecrozium Z: Can be purchased once you have captured Solgaleo, Lunala, and Necrozma and registered it in your Pokedex. \n\nMarshadium Z: Can be purchased once you have captured Marshadow and registered it in your Pokedex.\n\n---- \uD83C\uDDE7\uD83C\uDDF7 ----\n\n# Lista de Personagens que Distribuem Cristais Z:\n\nPikashunium Z: Dado a você por Red ao derrotar. \n\nMewnium Z: Dado a você por Selene ao derrotar.\n\nTapunium Z: Dado a você por Elio ao derrotar. \n\nSolganium Z: Pode ser comprado depois que você capturar Solgaleo e registrá-lo em seu Pokédex. \n\nLunalium Z: Pode ser comprado depois que você capturar Lunala e registrá-lo em seu Pokédex.\n\nUltranecrozium Z: Pode ser comprado depois que você capturar Solgaleo, Lunala e Necrozma e registrá-los em seu Pokédex. \n\nMarshadium Z: Pode ser comprado depois que você capturar Marshadow e registrá-lo em seu Pokédex.",
+      "author": {
+        "id": "719546085072437288",
+        "name": "ghostzarc",
+        "discriminator": "0000",
+        "nickname": "Espectro navideño y asi\uD83D\uDC7B",
+        "color": "#BB0000",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "1345461985386561546",
+            "name": "⭐C0- admin⭐",
+            "color": "#BB0000",
+            "position": 44
+          },
+          {
+            "id": "1166421339234652160",
+            "name": "\uD83D\uDC64Moderador\uD83D\uDC64",
+            "color": "#64A2B9",
+            "position": 41
+          },
+          {
+            "id": "1526033756257910784",
+            "name": "Socio de Honor",
+            "color": "#826BC2",
+            "position": 40
+          },
+          {
+            "id": "977756876911575130",
+            "name": "\uD83C\uDF1BMaestro de los sprites\uD83C\uDF1C",
+            "color": "#BAA685",
+            "position": 39
+          },
+          {
+            "id": "1342522176087003196",
+            "name": "Editor Youtube",
+            "color": "#7B33B6",
+            "position": 36
+          },
+          {
+            "id": "983089321382920232",
+            "name": "\uD83C\uDFA9Spriter\uD83C\uDFA9",
+            "color": "#907575",
+            "position": 28
+          },
+          {
+            "id": "1196468311488221244",
+            "name": "\uD83C\uDF1Earceus\uD83C\uDF1E",
+            "color": "#FFCF00",
+            "position": 26
+          },
+          {
+            "id": "1573519267935297627",
+            "name": "\uD83E\uDE99 Fiebre de Dinero \uD83E\uDE99",
+            "color": "#FFEA75",
+            "position": 23
+          },
+          {
+            "id": "1468034180775547036",
+            "name": "Hunter Perma Mega",
+            "color": "#1BBF30",
+            "position": 22
+          },
+          {
+            "id": "1557054757733142701",
+            "name": "Hunter Kanto",
+            "color": "#C01515",
+            "position": 20
+          },
+          {
+            "id": "1208225132754247740",
+            "name": "\uD83D\uDD2EMonotypes\uD83D\uDD2E",
+            "color": "#5B2877",
+            "position": 17
+          },
+          {
+            "id": "1316938355640107008",
+            "name": "☯️Leyenda☯️",
+            "color": "#AA3B3B",
+            "position": 16
+          },
+          {
+            "id": "977268455403323432",
+            "name": "\uD83C\uDF41Veterano\uD83C\uDF41",
+            "color": "#464646",
+            "position": 15
+          },
+          {
+            "id": "1325158254426456115",
+            "name": "♏tier 5♏",
+            "color": "#FFEE00",
+            "position": 14
+          },
+          {
+            "id": "1220536839941783572",
+            "name": "\uD83E\uDDE7tier 4\uD83E\uDDE7",
+            "color": "#6B52B3",
+            "position": 13
+          },
+          {
+            "id": "1197631864823890000",
+            "name": "\uD83D\uDD25tier 3\uD83D\uDD25",
+            "color": "#987455",
+            "position": 12
+          },
+          {
+            "id": "1197631720690823330",
+            "name": "\uD83D\uDCA7tier 2\uD83D\uDCA7",
+            "color": "#33738B",
+            "position": 11
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          },
+          {
+            "id": "1350620899224588369",
+            "name": "Español",
+            "color": "#EFB400",
+            "position": 7
+          },
+          {
+            "id": "1425535727759786195",
+            "name": "Incense",
+            "color": "#F1C40F",
+            "position": 4
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/719546085072437288/a4b61e3c2b7062f4d3db67374b9f7399.png?size=512"
+      },
+      "attachments": [],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [],
+      "mentions": [],
+      "inlineEmojis": [
+        {
+          "id": "",
+          "name": "\uD83C\uDDFA\uD83C\uDDF8",
+          "code": "flag_us",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.jsdelivr.net/gh/twitter/twemoji@latest/assets/svg/1f1fa-1f1f8.svg"
+        },
+        {
+          "id": "",
+          "name": "\uD83C\uDDE7\uD83C\uDDF7",
+          "code": "flag_br",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.jsdelivr.net/gh/twitter/twemoji@latest/assets/svg/1f1e7-1f1f7.svg"
+        }
+      ]
+    }
+  ],
+  "messageCount": 5
+}

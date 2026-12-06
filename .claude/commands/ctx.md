@@ -1,0 +1,1 @@
+Look up `$ARGUMENTS` in `.agents/brain/projects.json`, read its `context.md` and recent `.agents/brain/journal.md` entries, and summarize the project's current architecture, status, and recent changes concisely.

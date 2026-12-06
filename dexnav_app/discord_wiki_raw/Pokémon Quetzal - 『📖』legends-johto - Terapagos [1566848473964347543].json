@@ -1,0 +1,80 @@
+{
+  "guild": {
+    "id": "977135636186288138",
+    "name": "Pokémon Quetzal",
+    "iconUrl": "https://cdn.discordapp.com/icons/977135636186288138/a_f8fa6f20a69475931fbdcbcf7d96f93c.gif?size=512"
+  },
+  "channel": {
+    "id": "1566848473964347543",
+    "type": "GuildPublicThread",
+    "categoryId": "1555413814021849208",
+    "category": "『\uD83D\uDCD6』legends-johto",
+    "name": "Terapagos",
+    "topic": null
+  },
+  "dateRange": {
+    "after": null,
+    "before": null
+  },
+  "exportedAt": "2026-12-06T22:10:17.5570758+05:30",
+  "messages": [
+    {
+      "id": "1566848473964347543",
+      "type": "Default",
+      "timestamp": "2026-11-02T21:46:26.83+05:30",
+      "timestampEdited": null,
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "- **__Ubicación:__** \nCueva unión primer bajada\n- **__Equipo:__**\nEn 1 primer slot un Pokemon con Teratipo Astral\n+ 5 pokemones con Teratipos diferentes",
+      "author": {
+        "id": "697318815733907456",
+        "name": "lk.gab.16",
+        "discriminator": "0000",
+        "nickname": "Gab",
+        "color": "#9C9B8D",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "1557060423717621830",
+            "name": "Hunter Johto",
+            "color": "#9C9B8D",
+            "position": 21
+          },
+          {
+            "id": "1557054757733142701",
+            "name": "Hunter Kanto",
+            "color": "#C01515",
+            "position": 20
+          },
+          {
+            "id": "1197631720690823330",
+            "name": "\uD83D\uDCA7tier 2\uD83D\uDCA7",
+            "color": "#33738B",
+            "position": 11
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/697318815733907456/bc068ca1ce0bcee66728e4328cd181da.png?size=512"
+      },
+      "attachments": [
+        {
+          "id": "1566848474555879505",
+          "url": "https://cdn.discordapp.com/attachments/1566848473964347543/1566848474555879505/PokemonQuetzalSpanishAlpha9v1_1793635754184.png?ex=6b16dbda&is=6b158a5a&hm=bc2b4a671f50ebe5e527d33a44a16e36040100273ee1cf2183e15aec6f213d07&",
+          "fileName": "PokemonQuetzalSpanishAlpha9v1_1793635754184.png",
+          "fileSizeBytes": 8173
+        }
+      ],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [],
+      "mentions": [],
+      "inlineEmojis": []
+    }
+  ],
+  "messageCount": 1
+}

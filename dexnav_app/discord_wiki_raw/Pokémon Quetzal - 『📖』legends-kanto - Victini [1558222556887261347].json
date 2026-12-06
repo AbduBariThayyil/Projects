@@ -1,0 +1,323 @@
+{
+  "guild": {
+    "id": "977135636186288138",
+    "name": "Pokémon Quetzal",
+    "iconUrl": "https://cdn.discordapp.com/icons/977135636186288138/a_f8fa6f20a69475931fbdcbcf7d96f93c.gif?size=512"
+  },
+  "channel": {
+    "id": "1558222556887261347",
+    "type": "GuildPublicThread",
+    "categoryId": "1555413681330720778",
+    "category": "『\uD83D\uDCD6』legends-kanto",
+    "name": "Victini",
+    "topic": null
+  },
+  "dateRange": {
+    "after": null,
+    "before": null
+  },
+  "exportedAt": "2026-12-06T22:17:27.313835+05:30",
+  "messages": [
+    {
+      "id": "1558222556887261347",
+      "type": "Default",
+      "timestamp": "2026-10-10T02:30:07.937+05:30",
+      "timestampEdited": "2026-10-10T10:07:38.266+05:30",
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "• Calle Victoria (al final del trayecto)\n\n• Equipo compuesto por un Pokémon tipo Fuego/Psíquico + 5 Pokémon tipo Fuego\n\n• Haber conseguido las 8 medallas",
+      "author": {
+        "id": "1193913714236215350",
+        "name": "grobart_0",
+        "discriminator": "0000",
+        "nickname": "grobArt_\uD83C\uDF69",
+        "color": "#C01515",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "1557054757733142701",
+            "name": "Hunter Kanto",
+            "color": "#C01515",
+            "position": 20
+          },
+          {
+            "id": "1197631720690823330",
+            "name": "\uD83D\uDCA7tier 2\uD83D\uDCA7",
+            "color": "#33738B",
+            "position": 11
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/1193913714236215350/f8aba1b7d00bc59cfe510910eed31ebf.png?size=512"
+      },
+      "attachments": [
+        {
+          "id": "1558222557096845414",
+          "url": "https://cdn.discordapp.com/attachments/1558222556887261347/1558222557096845414/screenshot_20261009145424.png?ex=6b167597&is=6b152417&hm=870b23ac19eb118f74340a383055efae7151db3bcc43244495a3faa87dd5e97e&",
+          "fileName": "screenshot_20261009145424.png",
+          "fileSizeBytes": 55436
+        }
+      ],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [
+        {
+          "emoji": {
+            "id": "",
+            "name": "✅",
+            "code": "white_check_mark",
+            "isAnimated": false,
+            "imageUrl": "https://cdn.jsdelivr.net/gh/twitter/twemoji@latest/assets/svg/2705.svg"
+          },
+          "count": 8,
+          "users": [
+            {
+              "id": "770755388756590622",
+              "name": "martins_0lx",
+              "discriminator": "0000",
+              "nickname": "\uD83C\uDF84Martīsn™\uD83C\uDF84",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/770755388756590622/f2e7185e4ad23cad74a361b940d8e85e.png?size=512"
+            },
+            {
+              "id": "984273927368998913",
+              "name": "perroguaton0785",
+              "discriminator": "0000",
+              "nickname": "\uD835\uDCDD\uD835\uDCEE\uD835\uDCFF\uD835\uDCEA",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/984273927368998913/8be93d8a86f457a5ebba3288d4147077.png?size=512"
+            },
+            {
+              "id": "1041058367965249556",
+              "name": "negi_sama",
+              "discriminator": "0000",
+              "nickname": "⛄\uD835\uDE7D\uD835\uDE74\uD835\uDE76\uD835\uDE78 \uD835\uDE7D\uD835\uDE70\uD835\uDE85\uD835\uDE78\uD835\uDE73\uD835\uDE74\uD835\uDE7D̃\uD835\uDE70☃️",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/1041058367965249556/48577575f825e3e5a8181096b40e4489.png?size=512"
+            },
+            {
+              "id": "1126540398404321321",
+              "name": "niiqiie",
+              "discriminator": "0000",
+              "nickname": "\uD83C\uDF53刀ﾉﾉゐﾉﾉ乇\uD83C\uDF53",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/1126540398404321321/2c2bcdd1eabcdce4b1354df9ff56b457.png?size=512"
+            },
+            {
+              "id": "1252331411046928474",
+              "name": "nikolex27.",
+              "discriminator": "0000",
+              "nickname": "Nikolex27",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/1252331411046928474/03ac16d8d20cee10e26063ac4fc8bd6c.png?size=512"
+            },
+            {
+              "id": "1386198790087639100",
+              "name": "alex0123450.",
+              "discriminator": "0000",
+              "nickname": "791613",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/1386198790087639100/7d1e7fd68d62007220bc0f523f9b720b.png?size=512"
+            },
+            {
+              "id": "1514072460465803416",
+              "name": "osloeb2281488",
+              "discriminator": "0000",
+              "nickname": "XVOL223",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/1514072460465803416/e29620da174ae1f95dc25b99732b2857.png?size=512"
+            },
+            {
+              "id": "1555772294104748095",
+              "name": "mdoc0923_59583",
+              "discriminator": "0000",
+              "nickname": "Mdoc",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/1555772294104748095/1628fc11e7961d85181295493426b775.png?size=512"
+            }
+          ]
+        }
+      ],
+      "mentions": [],
+      "inlineEmojis": []
+    },
+    {
+      "id": "1568488940455858319",
+      "type": "Reply",
+      "timestamp": "2026-11-07T10:25:04.52+05:30",
+      "timestampEdited": null,
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "-# El equipo debe estar compuesto por Pokemones diferentes",
+      "author": {
+        "id": "1524508513030766702",
+        "name": "soy_hito",
+        "discriminator": "0000",
+        "nickname": "✮❭❱ HitoWea » \uD83C\uDF84",
+        "color": "#AA3B3B",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "1316939299165569164",
+            "name": "\uD83D\uDD34YouTuber\uD83D\uDD34",
+            "color": "#AA3B3B",
+            "position": 37
+          },
+          {
+            "id": "977150494105534464",
+            "name": "\uD83D\uDD25Quetzal Booster\uD83D\uDD25",
+            "color": "#FF5DD6",
+            "position": 35
+          },
+          {
+            "id": "1562524462396604529",
+            "name": "Videos Quetzal",
+            "color": "#FFCCF4",
+            "position": 34
+          },
+          {
+            "id": "1465052634678296709",
+            "name": "Cazador de Bugs",
+            "color": "#7F00FF",
+            "position": 33
+          },
+          {
+            "id": "1479532302676660394",
+            "name": "\uD83C\uDFA9Spriter Trainers\uD83C\uDFA9",
+            "color": "#CE415F",
+            "position": 30
+          },
+          {
+            "id": "1479859599917187346",
+            "name": "⚒️Helper⚒️",
+            "color": null,
+            "position": 27
+          },
+          {
+            "id": "1570122776478617802",
+            "name": "Coleccionista Fan",
+            "color": "#F38B30",
+            "position": 25
+          },
+          {
+            "id": "1573519267935297627",
+            "name": "\uD83E\uDE99 Fiebre de Dinero \uD83E\uDE99",
+            "color": "#FFEA75",
+            "position": 23
+          },
+          {
+            "id": "1468034180775547036",
+            "name": "Hunter Perma Mega",
+            "color": "#1BBF30",
+            "position": 22
+          },
+          {
+            "id": "1557060423717621830",
+            "name": "Hunter Johto",
+            "color": "#9C9B8D",
+            "position": 21
+          },
+          {
+            "id": "1557054757733142701",
+            "name": "Hunter Kanto",
+            "color": "#C01515",
+            "position": 20
+          },
+          {
+            "id": "1325158254426456115",
+            "name": "♏tier 5♏",
+            "color": "#FFEE00",
+            "position": 14
+          },
+          {
+            "id": "1220536839941783572",
+            "name": "\uD83E\uDDE7tier 4\uD83E\uDDE7",
+            "color": "#6B52B3",
+            "position": 13
+          },
+          {
+            "id": "1197631864823890000",
+            "name": "\uD83D\uDD25tier 3\uD83D\uDD25",
+            "color": "#987455",
+            "position": 12
+          },
+          {
+            "id": "1197631720690823330",
+            "name": "\uD83D\uDCA7tier 2\uD83D\uDCA7",
+            "color": "#33738B",
+            "position": 11
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          },
+          {
+            "id": "1425535727759786195",
+            "name": "Incense",
+            "color": "#F1C40F",
+            "position": 4
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/1524508513030766702/4dbc47b71f0ac1460f957bb102e3e7dc.png?size=512"
+      },
+      "attachments": [],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [],
+      "mentions": [
+        {
+          "id": "1193913714236215350",
+          "name": "grobart_0",
+          "discriminator": "0000",
+          "nickname": "grobArt_\uD83C\uDF69",
+          "color": "#C01515",
+          "isBot": false,
+          "roles": [
+            {
+              "id": "1557054757733142701",
+              "name": "Hunter Kanto",
+              "color": "#C01515",
+              "position": 20
+            },
+            {
+              "id": "1197631720690823330",
+              "name": "\uD83D\uDCA7tier 2\uD83D\uDCA7",
+              "color": "#33738B",
+              "position": 11
+            },
+            {
+              "id": "1197631594253516831",
+              "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+              "color": "#45B38D",
+              "position": 10
+            }
+          ],
+          "avatarUrl": "https://cdn.discordapp.com/avatars/1193913714236215350/f8aba1b7d00bc59cfe510910eed31ebf.png?size=512"
+        }
+      ],
+      "reference": {
+        "type": "Default",
+        "messageId": "1558222556887261347",
+        "channelId": "1558222556887261347",
+        "guildId": "977135636186288138"
+      },
+      "inlineEmojis": []
+    }
+  ],
+  "messageCount": 2
+}

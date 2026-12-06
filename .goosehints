@@ -1,0 +1,48 @@
+# Goose Workspace Rules (Ported from AGENTS.md, CLAUDE.md, and .agents/rules/*)
+
+## 0. Model & Output Style
+- **Model**: Always use `nvidia/nemotron-3-ultra-550b-a55b` for all tasks and subagents. Ignore Antigravity-only model tiering (`flash` / `inherit` / `pro`) in `AGENTS.md`.
+- **Plain Terminal Formatting**: Do not use `**bold**` asterisks or `###` markdown headings in replies (Goose CLI prints raw `*` characters). Use plain text, CAPS/colons for labels, and simple `-` bullets.
+
+## 1. Ask Questions First & Notify
+- **Direct Answer First**: When the user asks a question, provide a direct, informative answer first. If it implies a code fix or new feature, answer first and ask for confirmation before editing files or spawning subagents.
+- **Clarification Over Assumptions**: Never guess ambiguous requirements, edge cases, or architectures.
+- **Notify Before Asking Mid-Task**: If you need to ask the user a question mid-task, run `notify-send -a 'Goose' 'Goose Needs Input' '<short question>' 2>/dev/null || true` right before prompting.
+
+## 2. Subagents, Boundaries & Non-Overwrite Guardrails
+- **Strict Project Boundaries**: Subagents must only edit files inside their assigned project directory.
+- **Don't Overwrite Other Subagents' Work**: Never assign two subagents to edit the same file or directory. Coordinate locks with `python3 .agents/scripts/blackboard.py lock <file> <agent_id>` before editing, and release locks when done.
+- **Progressive Context**: Read the target subproject's `context.md` (see `.agents/brain/projects.json`) before modifying it.
+
+## 3. Safety & 3.6 GiB RAM Guardrails
+- **Destructive Action Guardrail**: Since `GOOSE_MODE=auto` skips permission prompts, NEVER run `rm -rf` outside a subproject's build/cache directory, `git reset --hard`, `git push --force`, or drop/truncate `.db` files without asking the user first.
+- **RAM & Heavy Process Guardrail**: System RAM is 3.6 GiB. Ask the user first before spawning multiple parallel heavy subagents, running heavy builds/installs (`npm install`, large compiles), or indexing the whole repo. Always clean up background test/daemon processes after verification.
+- **Zero-Polling & Event-Driven**: Design monitors/daemons using kernel uevents, D-Bus signals, or X11 socket events instead of sleep loops.
+
+## 4. Testing & Verification
+- **AST / Syntax Check After Every Edit**: Immediately verify edited files (`python3 -m py_compile`, `bash -n`, `gcc -fsyntax-only`, `node --check`).
+- **Non-Intrusive Live Testing**: Run GUI/system tests headlessly via `xvfb-run` or in the background so you never steal focus or cover the user's screen.
+- **Consecutive Failure Halting**: If an automated fix fails twice consecutively, stop and present the diff overview to the user.
+
+## 5. Completion, Journal & Git
+- **Notify on Completion**: Always run `notify-send -a 'Goose' 'Task Complete' '<short summary>' 2>/dev/null || true` when finishing any user-requested task, feature, or bugfix.
+- **Session & Journal**: Check `.agents/brain/journal.md` for recent context and log completed tasks via `python3 .agents/scripts/journal.py log-task <project> "<summary>"`.
+- **Ignore Unrelated Dirty Files**: Never stage, modify, or revert existing unrelated dirty/untracked files (e.g., `quetzal_database.db`, `school-project-cutouts/`)—only commit files you edited for the current task.
+- **Auto-Commit & Push**: Verify `git status`, stage your modified files, commit using Conventional Commits (`feat`, `fix`, `refactor`), and `git push origin master`.
+
+## 6. Imported Antigravity Chat Contexts
+If the user asks to continue or reference any of these past topics, read the corresponding combined file in `~/.config/goose/imported-chats/`:
+- `grade10-science-pt3.md`: Grade 10 Science PT-3 exam prep (#3)
+- `ant-gm320-antesports.md`: Decipher `antesports.exe` / `ant-gm320` mouse app (#4)
+- `nfs-mw-2005.md`: Need for Speed Most Wanted 2005 Wine setup & tuning (#11, #19, #25, #28, #40)
+- `gta-and-portal-games.md`: GTA San Andreas Wine/GOG, GTA 5 Android, Portal RAR in `~/Games` (#15, #16, #22, #24)
+- `gba-linux-ios-crossplay.md`: GBA Linux + iOS Delta crossplay (#21, #31)
+- `lyricview-android-port.md`: Porting `~/.local/bin/lyricview` to Android tab & phone (#39, #48)
+
+## 7. Custom Slash Commands
+When the user starts a message with any of these commands, follow its workflow:
+- `/grill-me`: Interview the user about every aspect of the task one question at a time until all design decisions are resolved. Check the codebase first for anything you can answer yourself, and give a recommended answer for each question. Do not edit files until the interview is complete.
+- `/plan`: Inspect the relevant files and present a concise step-by-step plan (with any open questions) before making any edits.
+- `/check`: Run syntax/AST checks and relevant headless tests (`xvfb-run` for GUI) on the target files/subproject without making edits, and report results.
+- `/ship`: Verify tests/syntax pass, check `git status` (ignoring unrelated dirty files), stage only the files you modified, commit with Conventional Commits, `git push origin master`, log to `.agents/brain/journal.md`, and run `notify-send`.
+- `/ctx <project>`: Read `<project>/context.md` (via `.agents/brain/projects.json`) and recent `.agents/brain/journal.md` entries, then summarize the project state concisely.

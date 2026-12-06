@@ -1,0 +1,372 @@
+{
+  "guild": {
+    "id": "977135636186288138",
+    "name": "Pokémon Quetzal",
+    "iconUrl": "https://cdn.discordapp.com/icons/977135636186288138/a_f8fa6f20a69475931fbdcbcf7d96f93c.gif?size=512"
+  },
+  "channel": {
+    "id": "1564762842576457840",
+    "type": "GuildPublicThread",
+    "categoryId": "1555413681330720778",
+    "category": "『\uD83D\uDCD6』legends-kanto",
+    "name": "Genesect",
+    "topic": null
+  },
+  "dateRange": {
+    "after": null,
+    "before": null
+  },
+  "exportedAt": "2026-12-06T22:18:29.091235+05:30",
+  "messages": [
+    {
+      "id": "1564762842576457840",
+      "type": "Default",
+      "timestamp": "2026-10-28T03:38:53.558+05:30",
+      "timestampEdited": null,
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "**Location:** Rocket Warehouse (Island 5)\n- **Requirements**:\n- **Slot 1** : Pokemon need\n+ 1 move type Electric\n+ 1 move type Water\n+ 1 move Type Fire\n+ 1 Move type Ice\n- **Slot 2-6** : Ancient Pokemon",
+      "author": {
+        "id": "698163596626231399",
+        "name": "hoanheroytb",
+        "discriminator": "0000",
+        "nickname": "Hoàn Hero",
+        "color": "#FFCF00",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "1196468311488221244",
+            "name": "\uD83C\uDF1Earceus\uD83C\uDF1E",
+            "color": "#FFCF00",
+            "position": 26
+          },
+          {
+            "id": "1570122776478617802",
+            "name": "Coleccionista Fan",
+            "color": "#F38B30",
+            "position": 25
+          },
+          {
+            "id": "1573513784805302282",
+            "name": "\uD83D\uDC9B QUETZAL DORADO \uD83D\uDC9B",
+            "color": "#FFCF00",
+            "position": 24
+          },
+          {
+            "id": "1573519267935297627",
+            "name": "\uD83E\uDE99 Fiebre de Dinero \uD83E\uDE99",
+            "color": "#FFEA75",
+            "position": 23
+          },
+          {
+            "id": "1468034180775547036",
+            "name": "Hunter Perma Mega",
+            "color": "#1BBF30",
+            "position": 22
+          },
+          {
+            "id": "1557060423717621830",
+            "name": "Hunter Johto",
+            "color": "#9C9B8D",
+            "position": 21
+          },
+          {
+            "id": "1557054757733142701",
+            "name": "Hunter Kanto",
+            "color": "#C01515",
+            "position": 20
+          },
+          {
+            "id": "1197631864823890000",
+            "name": "\uD83D\uDD25tier 3\uD83D\uDD25",
+            "color": "#987455",
+            "position": 12
+          },
+          {
+            "id": "1197631720690823330",
+            "name": "\uD83D\uDCA7tier 2\uD83D\uDCA7",
+            "color": "#33738B",
+            "position": 11
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/698163596626231399/2990bea02d8a17b0def98c00bd268379.png?size=512"
+      },
+      "attachments": [
+        {
+          "id": "1564762843243483228",
+          "url": "https://cdn.discordapp.com/attachments/1564762842576457840/1564762843243483228/Screenshot_2026-10-28-04-58-46-829_com.fastemulator.gba.jpg?ex=6b1685b5&is=6b153435&hm=2bedc1ec35b7c87dd4eec57cc8962f1fb0b4a1d07183fa4a71348155c6dbb309&",
+          "fileName": "Screenshot_2026-10-28-04-58-46-829_com.fastemulator.gba.jpg",
+          "fileSizeBytes": 174585
+        }
+      ],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [
+        {
+          "emoji": {
+            "id": "",
+            "name": "❤️",
+            "code": "heart",
+            "isAnimated": false,
+            "imageUrl": "https://cdn.jsdelivr.net/gh/twitter/twemoji@latest/assets/svg/2764.svg"
+          },
+          "count": 4,
+          "users": [
+            {
+              "id": "842784750246428672",
+              "name": "im_gonza_vel",
+              "discriminator": "0000",
+              "nickname": "✿ › Ꙇ’ຕ ɠoᥒⱬᥲ ʋᥱꙆ ~ ✦",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/842784750246428672/0e7501fe49f747784ff794a4ded43fc8.png?size=512"
+            },
+            {
+              "id": "1126540398404321321",
+              "name": "niiqiie",
+              "discriminator": "0000",
+              "nickname": "\uD83C\uDF53刀ﾉﾉゐﾉﾉ乇\uD83C\uDF53",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/1126540398404321321/2c2bcdd1eabcdce4b1354df9ff56b457.png?size=512"
+            },
+            {
+              "id": "1386198790087639100",
+              "name": "alex0123450.",
+              "discriminator": "0000",
+              "nickname": "791613",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/1386198790087639100/7d1e7fd68d62007220bc0f523f9b720b.png?size=512"
+            },
+            {
+              "id": "1555772294104748095",
+              "name": "mdoc0923_59583",
+              "discriminator": "0000",
+              "nickname": "Mdoc",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/1555772294104748095/1628fc11e7961d85181295493426b775.png?size=512"
+            }
+          ]
+        },
+        {
+          "emoji": {
+            "id": "978332246165573662",
+            "name": "DianceCorazon",
+            "code": "DianceCorazon",
+            "isAnimated": false,
+            "imageUrl": "https://cdn.discordapp.com/emojis/978332246165573662.png"
+          },
+          "count": 1,
+          "users": [
+            {
+              "id": "1331002486131130390",
+              "name": "benja001678",
+              "discriminator": "0000",
+              "nickname": "\uD83C\uDF84★Benja★\uD83C\uDF84",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/1331002486131130390/2592e62fcc0c5eae066307d9d8bb8069.png?size=512"
+            }
+          ]
+        }
+      ],
+      "mentions": [],
+      "inlineEmojis": []
+    },
+    {
+      "id": "1564762889527627906",
+      "type": "Default",
+      "timestamp": "2026-10-28T03:39:04.752+05:30",
+      "timestampEdited": null,
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "",
+      "author": {
+        "id": "698163596626231399",
+        "name": "hoanheroytb",
+        "discriminator": "0000",
+        "nickname": "Hoàn Hero",
+        "color": "#FFCF00",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "1196468311488221244",
+            "name": "\uD83C\uDF1Earceus\uD83C\uDF1E",
+            "color": "#FFCF00",
+            "position": 26
+          },
+          {
+            "id": "1570122776478617802",
+            "name": "Coleccionista Fan",
+            "color": "#F38B30",
+            "position": 25
+          },
+          {
+            "id": "1573513784805302282",
+            "name": "\uD83D\uDC9B QUETZAL DORADO \uD83D\uDC9B",
+            "color": "#FFCF00",
+            "position": 24
+          },
+          {
+            "id": "1573519267935297627",
+            "name": "\uD83E\uDE99 Fiebre de Dinero \uD83E\uDE99",
+            "color": "#FFEA75",
+            "position": 23
+          },
+          {
+            "id": "1468034180775547036",
+            "name": "Hunter Perma Mega",
+            "color": "#1BBF30",
+            "position": 22
+          },
+          {
+            "id": "1557060423717621830",
+            "name": "Hunter Johto",
+            "color": "#9C9B8D",
+            "position": 21
+          },
+          {
+            "id": "1557054757733142701",
+            "name": "Hunter Kanto",
+            "color": "#C01515",
+            "position": 20
+          },
+          {
+            "id": "1197631864823890000",
+            "name": "\uD83D\uDD25tier 3\uD83D\uDD25",
+            "color": "#987455",
+            "position": 12
+          },
+          {
+            "id": "1197631720690823330",
+            "name": "\uD83D\uDCA7tier 2\uD83D\uDCA7",
+            "color": "#33738B",
+            "position": 11
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/698163596626231399/2990bea02d8a17b0def98c00bd268379.png?size=512"
+      },
+      "attachments": [
+        {
+          "id": "1564762889158660247",
+          "url": "https://cdn.discordapp.com/attachments/1564762842576457840/1564762889158660247/Screenshot_2026-10-28-05-02-50-856_com.fastemulator.gba.jpg?ex=6b1685c0&is=6b153440&hm=93ac80c4d6c3d6dadeaad8a5a9a7ec357160be2ee850137c525628fb19ef3350&",
+          "fileName": "Screenshot_2026-10-28-05-02-50-856_com.fastemulator.gba.jpg",
+          "fileSizeBytes": 183909
+        }
+      ],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [],
+      "mentions": [],
+      "inlineEmojis": []
+    },
+    {
+      "id": "1564762917021421592",
+      "type": "Default",
+      "timestamp": "2026-10-28T03:39:11.307+05:30",
+      "timestampEdited": null,
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "",
+      "author": {
+        "id": "698163596626231399",
+        "name": "hoanheroytb",
+        "discriminator": "0000",
+        "nickname": "Hoàn Hero",
+        "color": "#FFCF00",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "1196468311488221244",
+            "name": "\uD83C\uDF1Earceus\uD83C\uDF1E",
+            "color": "#FFCF00",
+            "position": 26
+          },
+          {
+            "id": "1570122776478617802",
+            "name": "Coleccionista Fan",
+            "color": "#F38B30",
+            "position": 25
+          },
+          {
+            "id": "1573513784805302282",
+            "name": "\uD83D\uDC9B QUETZAL DORADO \uD83D\uDC9B",
+            "color": "#FFCF00",
+            "position": 24
+          },
+          {
+            "id": "1573519267935297627",
+            "name": "\uD83E\uDE99 Fiebre de Dinero \uD83E\uDE99",
+            "color": "#FFEA75",
+            "position": 23
+          },
+          {
+            "id": "1468034180775547036",
+            "name": "Hunter Perma Mega",
+            "color": "#1BBF30",
+            "position": 22
+          },
+          {
+            "id": "1557060423717621830",
+            "name": "Hunter Johto",
+            "color": "#9C9B8D",
+            "position": 21
+          },
+          {
+            "id": "1557054757733142701",
+            "name": "Hunter Kanto",
+            "color": "#C01515",
+            "position": 20
+          },
+          {
+            "id": "1197631864823890000",
+            "name": "\uD83D\uDD25tier 3\uD83D\uDD25",
+            "color": "#987455",
+            "position": 12
+          },
+          {
+            "id": "1197631720690823330",
+            "name": "\uD83D\uDCA7tier 2\uD83D\uDCA7",
+            "color": "#33738B",
+            "position": 11
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/698163596626231399/2990bea02d8a17b0def98c00bd268379.png?size=512"
+      },
+      "attachments": [
+        {
+          "id": "1564762916861911231",
+          "url": "https://cdn.discordapp.com/attachments/1564762842576457840/1564762916861911231/Screenshot_2026-10-28-05-06-00-222_com.fastemulator.gba.jpg?ex=6b1685c7&is=6b153447&hm=bc23fac67785c5cd0b2225c5f5fe2d303f9efea3f47b87b6189a7849384b27a3&",
+          "fileName": "Screenshot_2026-10-28-05-06-00-222_com.fastemulator.gba.jpg",
+          "fileSizeBytes": 212425
+        }
+      ],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [],
+      "mentions": [],
+      "inlineEmojis": []
+    }
+  ],
+  "messageCount": 3
+}

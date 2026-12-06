@@ -1,0 +1,776 @@
+{
+  "guild": {
+    "id": "977135636186288138",
+    "name": "Pokémon Quetzal",
+    "iconUrl": "https://cdn.discordapp.com/icons/977135636186288138/a_f8fa6f20a69475931fbdcbcf7d96f93c.gif?size=512"
+  },
+  "channel": {
+    "id": "1567286639036727316",
+    "type": "GuildPublicThread",
+    "categoryId": "1555413814021849208",
+    "category": "『\uD83D\uDCD6』legends-johto",
+    "name": "Leyendas Funestas",
+    "topic": null
+  },
+  "dateRange": {
+    "after": null,
+    "before": null
+  },
+  "exportedAt": "2026-12-06T22:10:10.8354105+05:30",
+  "messages": [
+    {
+      "id": "1567286639036727316",
+      "type": "Default",
+      "timestamp": "2026-11-04T02:47:33.524+05:30",
+      "timestampEdited": null,
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "",
+      "author": {
+        "id": "751523598300217355",
+        "name": "matih7867",
+        "discriminator": "0000",
+        "nickname": "\uD835\uDC74\uD835\uDC82\uD835\uDC95\uD835\uDC8A\uD835\uDC6F ❄️",
+        "color": "#BAA685",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "977756876911575130",
+            "name": "\uD83C\uDF1BMaestro de los sprites\uD83C\uDF1C",
+            "color": "#BAA685",
+            "position": 39
+          },
+          {
+            "id": "1342522176087003196",
+            "name": "Editor Youtube",
+            "color": "#7B33B6",
+            "position": 36
+          },
+          {
+            "id": "983089321382920232",
+            "name": "\uD83C\uDFA9Spriter\uD83C\uDFA9",
+            "color": "#907575",
+            "position": 28
+          },
+          {
+            "id": "1196468311488221244",
+            "name": "\uD83C\uDF1Earceus\uD83C\uDF1E",
+            "color": "#FFCF00",
+            "position": 26
+          },
+          {
+            "id": "1573513784805302282",
+            "name": "\uD83D\uDC9B QUETZAL DORADO \uD83D\uDC9B",
+            "color": "#FFCF00",
+            "position": 24
+          },
+          {
+            "id": "1468034180775547036",
+            "name": "Hunter Perma Mega",
+            "color": "#1BBF30",
+            "position": 22
+          },
+          {
+            "id": "1557060423717621830",
+            "name": "Hunter Johto",
+            "color": "#9C9B8D",
+            "position": 21
+          },
+          {
+            "id": "1557054757733142701",
+            "name": "Hunter Kanto",
+            "color": "#C01515",
+            "position": 20
+          },
+          {
+            "id": "1208225132754247740",
+            "name": "\uD83D\uDD2EMonotypes\uD83D\uDD2E",
+            "color": "#5B2877",
+            "position": 17
+          },
+          {
+            "id": "977268455403323432",
+            "name": "\uD83C\uDF41Veterano\uD83C\uDF41",
+            "color": "#464646",
+            "position": 15
+          },
+          {
+            "id": "1325158254426456115",
+            "name": "♏tier 5♏",
+            "color": "#FFEE00",
+            "position": 14
+          },
+          {
+            "id": "1220536839941783572",
+            "name": "\uD83E\uDDE7tier 4\uD83E\uDDE7",
+            "color": "#6B52B3",
+            "position": 13
+          },
+          {
+            "id": "1197631864823890000",
+            "name": "\uD83D\uDD25tier 3\uD83D\uDD25",
+            "color": "#987455",
+            "position": 12
+          },
+          {
+            "id": "1197631720690823330",
+            "name": "\uD83D\uDCA7tier 2\uD83D\uDCA7",
+            "color": "#33738B",
+            "position": 11
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          },
+          {
+            "id": "1350620899224588369",
+            "name": "Español",
+            "color": "#EFB400",
+            "position": 7
+          },
+          {
+            "id": "1350621057702166631",
+            "name": "English",
+            "color": "#59646C",
+            "position": 6
+          },
+          {
+            "id": "1350621183648993400",
+            "name": "Portugués",
+            "color": "#8EDB8E",
+            "position": 5
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/751523598300217355/fd179a690b50cf411edac963e6377f85.png?size=512"
+      },
+      "attachments": [
+        {
+          "id": "1567286639489720411",
+          "url": "https://cdn.discordapp.com/attachments/1567286639036727316/1567286639489720411/IMG_0bc773e4-c5d9-4981-a5f7-0d29b7ef61bb.jpg?ex=6b1679ad&is=6b15282d&hm=ab7c97e635e021d1f5cd1a33587aa689ae8212236be3a45fca80e0731931b8aa&",
+          "fileName": "IMG_0bc773e4-c5d9-4981-a5f7-0d29b7ef61bb.jpg",
+          "fileSizeBytes": 42912
+        }
+      ],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [],
+      "mentions": [],
+      "inlineEmojis": []
+    },
+    {
+      "id": "1567287291100012759",
+      "type": "Default",
+      "timestamp": "2026-11-04T02:50:08.988+05:30",
+      "timestampEdited": null,
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "------Wo-Chien------\n\n• Entrada Torre Campana, Ciudad Iris\n\n• Equipo compuesto por:\n1 Pokémon tipo Planta y Siniestro\n5 Pokémon tipo Siniestro\n(En ese orden)\n\n• El primer Pokémon debe tener equipado una Semilla Milagro",
+      "author": {
+        "id": "751523598300217355",
+        "name": "matih7867",
+        "discriminator": "0000",
+        "nickname": "\uD835\uDC74\uD835\uDC82\uD835\uDC95\uD835\uDC8A\uD835\uDC6F ❄️",
+        "color": "#BAA685",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "977756876911575130",
+            "name": "\uD83C\uDF1BMaestro de los sprites\uD83C\uDF1C",
+            "color": "#BAA685",
+            "position": 39
+          },
+          {
+            "id": "1342522176087003196",
+            "name": "Editor Youtube",
+            "color": "#7B33B6",
+            "position": 36
+          },
+          {
+            "id": "983089321382920232",
+            "name": "\uD83C\uDFA9Spriter\uD83C\uDFA9",
+            "color": "#907575",
+            "position": 28
+          },
+          {
+            "id": "1196468311488221244",
+            "name": "\uD83C\uDF1Earceus\uD83C\uDF1E",
+            "color": "#FFCF00",
+            "position": 26
+          },
+          {
+            "id": "1573513784805302282",
+            "name": "\uD83D\uDC9B QUETZAL DORADO \uD83D\uDC9B",
+            "color": "#FFCF00",
+            "position": 24
+          },
+          {
+            "id": "1468034180775547036",
+            "name": "Hunter Perma Mega",
+            "color": "#1BBF30",
+            "position": 22
+          },
+          {
+            "id": "1557060423717621830",
+            "name": "Hunter Johto",
+            "color": "#9C9B8D",
+            "position": 21
+          },
+          {
+            "id": "1557054757733142701",
+            "name": "Hunter Kanto",
+            "color": "#C01515",
+            "position": 20
+          },
+          {
+            "id": "1208225132754247740",
+            "name": "\uD83D\uDD2EMonotypes\uD83D\uDD2E",
+            "color": "#5B2877",
+            "position": 17
+          },
+          {
+            "id": "977268455403323432",
+            "name": "\uD83C\uDF41Veterano\uD83C\uDF41",
+            "color": "#464646",
+            "position": 15
+          },
+          {
+            "id": "1325158254426456115",
+            "name": "♏tier 5♏",
+            "color": "#FFEE00",
+            "position": 14
+          },
+          {
+            "id": "1220536839941783572",
+            "name": "\uD83E\uDDE7tier 4\uD83E\uDDE7",
+            "color": "#6B52B3",
+            "position": 13
+          },
+          {
+            "id": "1197631864823890000",
+            "name": "\uD83D\uDD25tier 3\uD83D\uDD25",
+            "color": "#987455",
+            "position": 12
+          },
+          {
+            "id": "1197631720690823330",
+            "name": "\uD83D\uDCA7tier 2\uD83D\uDCA7",
+            "color": "#33738B",
+            "position": 11
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          },
+          {
+            "id": "1350620899224588369",
+            "name": "Español",
+            "color": "#EFB400",
+            "position": 7
+          },
+          {
+            "id": "1350621057702166631",
+            "name": "English",
+            "color": "#59646C",
+            "position": 6
+          },
+          {
+            "id": "1350621183648993400",
+            "name": "Portugués",
+            "color": "#8EDB8E",
+            "position": 5
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/751523598300217355/fd179a690b50cf411edac963e6377f85.png?size=512"
+      },
+      "attachments": [
+        {
+          "id": "1567287289896501349",
+          "url": "https://cdn.discordapp.com/attachments/1567286639036727316/1567287289896501349/PokemonQuetzalEnglishAlpha9v1_1793739530978.png?ex=6b167a48&is=6b1528c8&hm=d1eae0253218c6af691f9485192ed3baeda80ee4f5575ba1e1311461d7296240&",
+          "fileName": "PokemonQuetzalEnglishAlpha9v1_1793739530978.png",
+          "fileSizeBytes": 13164
+        },
+        {
+          "id": "1567287290244497539",
+          "url": "https://cdn.discordapp.com/attachments/1567286639036727316/1567287290244497539/PokemonQuetzalEnglishAlpha9v1_1793740774130.png?ex=6b167a48&is=6b1528c8&hm=3fd77a3003ceb36990632b9e0a9852e98ce5ec4298c15d82d041aee7710fcc1a&",
+          "fileName": "PokemonQuetzalEnglishAlpha9v1_1793740774130.png",
+          "fileSizeBytes": 10022
+        },
+        {
+          "id": "1567287290844422355",
+          "url": "https://cdn.discordapp.com/attachments/1567286639036727316/1567287290844422355/PokemonQuetzalEnglishAlpha9v1_1793740097296.png?ex=6b167a48&is=6b1528c8&hm=26862e2529ead7fafcdf8260e8937082a7a6968fb3e233eeaaca5fea8543494e&",
+          "fileName": "PokemonQuetzalEnglishAlpha9v1_1793740097296.png",
+          "fileSizeBytes": 6390
+        }
+      ],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [],
+      "mentions": [],
+      "inlineEmojis": []
+    },
+    {
+      "id": "1567287625847668918",
+      "type": "Default",
+      "timestamp": "2026-11-04T02:51:28.798+05:30",
+      "timestampEdited": null,
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "------Chi-Yu------\n\n• Sonato Torre Quemada\n\n• Equipo compuesto por:\n1 Pokémon tipo Fuego y Siniestro\n5 Pokémon tipo Siniestro\n(En ese orden)\n\n• El primer Pokémon debe tener equipado un Carbón",
+      "author": {
+        "id": "751523598300217355",
+        "name": "matih7867",
+        "discriminator": "0000",
+        "nickname": "\uD835\uDC74\uD835\uDC82\uD835\uDC95\uD835\uDC8A\uD835\uDC6F ❄️",
+        "color": "#BAA685",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "977756876911575130",
+            "name": "\uD83C\uDF1BMaestro de los sprites\uD83C\uDF1C",
+            "color": "#BAA685",
+            "position": 39
+          },
+          {
+            "id": "1342522176087003196",
+            "name": "Editor Youtube",
+            "color": "#7B33B6",
+            "position": 36
+          },
+          {
+            "id": "983089321382920232",
+            "name": "\uD83C\uDFA9Spriter\uD83C\uDFA9",
+            "color": "#907575",
+            "position": 28
+          },
+          {
+            "id": "1196468311488221244",
+            "name": "\uD83C\uDF1Earceus\uD83C\uDF1E",
+            "color": "#FFCF00",
+            "position": 26
+          },
+          {
+            "id": "1573513784805302282",
+            "name": "\uD83D\uDC9B QUETZAL DORADO \uD83D\uDC9B",
+            "color": "#FFCF00",
+            "position": 24
+          },
+          {
+            "id": "1468034180775547036",
+            "name": "Hunter Perma Mega",
+            "color": "#1BBF30",
+            "position": 22
+          },
+          {
+            "id": "1557060423717621830",
+            "name": "Hunter Johto",
+            "color": "#9C9B8D",
+            "position": 21
+          },
+          {
+            "id": "1557054757733142701",
+            "name": "Hunter Kanto",
+            "color": "#C01515",
+            "position": 20
+          },
+          {
+            "id": "1208225132754247740",
+            "name": "\uD83D\uDD2EMonotypes\uD83D\uDD2E",
+            "color": "#5B2877",
+            "position": 17
+          },
+          {
+            "id": "977268455403323432",
+            "name": "\uD83C\uDF41Veterano\uD83C\uDF41",
+            "color": "#464646",
+            "position": 15
+          },
+          {
+            "id": "1325158254426456115",
+            "name": "♏tier 5♏",
+            "color": "#FFEE00",
+            "position": 14
+          },
+          {
+            "id": "1220536839941783572",
+            "name": "\uD83E\uDDE7tier 4\uD83E\uDDE7",
+            "color": "#6B52B3",
+            "position": 13
+          },
+          {
+            "id": "1197631864823890000",
+            "name": "\uD83D\uDD25tier 3\uD83D\uDD25",
+            "color": "#987455",
+            "position": 12
+          },
+          {
+            "id": "1197631720690823330",
+            "name": "\uD83D\uDCA7tier 2\uD83D\uDCA7",
+            "color": "#33738B",
+            "position": 11
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          },
+          {
+            "id": "1350620899224588369",
+            "name": "Español",
+            "color": "#EFB400",
+            "position": 7
+          },
+          {
+            "id": "1350621057702166631",
+            "name": "English",
+            "color": "#59646C",
+            "position": 6
+          },
+          {
+            "id": "1350621183648993400",
+            "name": "Portugués",
+            "color": "#8EDB8E",
+            "position": 5
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/751523598300217355/fd179a690b50cf411edac963e6377f85.png?size=512"
+      },
+      "attachments": [
+        {
+          "id": "1567287623834275870",
+          "url": "https://cdn.discordapp.com/attachments/1567286639036727316/1567287623834275870/PokemonQuetzalEnglishAlpha9v1_1793739505883.png?ex=6b167a98&is=6b152918&hm=d55698a67399c1b5b90cfdbdad7317ce4673300461a585d3038f17eb871ee2b2&",
+          "fileName": "PokemonQuetzalEnglishAlpha9v1_1793739505883.png",
+          "fileSizeBytes": 10260
+        },
+        {
+          "id": "1567287624350306314",
+          "url": "https://cdn.discordapp.com/attachments/1567286639036727316/1567287624350306314/PokemonQuetzalEnglishAlpha9v1_1793740872071.png?ex=6b167a98&is=6b152918&hm=73853b0956b4103bab6d25b21bdb5b5391ebff1d84e776e1fbdb84d81cfc90ad&",
+          "fileName": "PokemonQuetzalEnglishAlpha9v1_1793740872071.png",
+          "fileSizeBytes": 10148
+        },
+        {
+          "id": "1567287625298092082",
+          "url": "https://cdn.discordapp.com/attachments/1567286639036727316/1567287625298092082/PokemonQuetzalEnglishAlpha9v1_1793740098864.png?ex=6b167a98&is=6b152918&hm=d1b7cd946b2fc49319832b13a6eaee396f57aff5db66c9c04df349ae842d6058&",
+          "fileName": "PokemonQuetzalEnglishAlpha9v1_1793740098864.png",
+          "fileSizeBytes": 6476
+        }
+      ],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [],
+      "mentions": [],
+      "inlineEmojis": []
+    },
+    {
+      "id": "1567288278149890078",
+      "type": "Default",
+      "timestamp": "2026-11-04T02:54:04.319+05:30",
+      "timestampEdited": "2026-11-04T02:54:16.527+05:30",
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "------Chien-Pao------\n\n• Ruta Helada, Segundo Piso\n\n• Equipo compuesto por:\n1 Pokémon tipo Hielo y Siniestro\n5 Pokémon tipo Siniestro\n(En ese orden)\n\n• El primer Pokémon debe tener equipado un Hielo Perpetuo",
+      "author": {
+        "id": "751523598300217355",
+        "name": "matih7867",
+        "discriminator": "0000",
+        "nickname": "\uD835\uDC74\uD835\uDC82\uD835\uDC95\uD835\uDC8A\uD835\uDC6F ❄️",
+        "color": "#BAA685",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "977756876911575130",
+            "name": "\uD83C\uDF1BMaestro de los sprites\uD83C\uDF1C",
+            "color": "#BAA685",
+            "position": 39
+          },
+          {
+            "id": "1342522176087003196",
+            "name": "Editor Youtube",
+            "color": "#7B33B6",
+            "position": 36
+          },
+          {
+            "id": "983089321382920232",
+            "name": "\uD83C\uDFA9Spriter\uD83C\uDFA9",
+            "color": "#907575",
+            "position": 28
+          },
+          {
+            "id": "1196468311488221244",
+            "name": "\uD83C\uDF1Earceus\uD83C\uDF1E",
+            "color": "#FFCF00",
+            "position": 26
+          },
+          {
+            "id": "1573513784805302282",
+            "name": "\uD83D\uDC9B QUETZAL DORADO \uD83D\uDC9B",
+            "color": "#FFCF00",
+            "position": 24
+          },
+          {
+            "id": "1468034180775547036",
+            "name": "Hunter Perma Mega",
+            "color": "#1BBF30",
+            "position": 22
+          },
+          {
+            "id": "1557060423717621830",
+            "name": "Hunter Johto",
+            "color": "#9C9B8D",
+            "position": 21
+          },
+          {
+            "id": "1557054757733142701",
+            "name": "Hunter Kanto",
+            "color": "#C01515",
+            "position": 20
+          },
+          {
+            "id": "1208225132754247740",
+            "name": "\uD83D\uDD2EMonotypes\uD83D\uDD2E",
+            "color": "#5B2877",
+            "position": 17
+          },
+          {
+            "id": "977268455403323432",
+            "name": "\uD83C\uDF41Veterano\uD83C\uDF41",
+            "color": "#464646",
+            "position": 15
+          },
+          {
+            "id": "1325158254426456115",
+            "name": "♏tier 5♏",
+            "color": "#FFEE00",
+            "position": 14
+          },
+          {
+            "id": "1220536839941783572",
+            "name": "\uD83E\uDDE7tier 4\uD83E\uDDE7",
+            "color": "#6B52B3",
+            "position": 13
+          },
+          {
+            "id": "1197631864823890000",
+            "name": "\uD83D\uDD25tier 3\uD83D\uDD25",
+            "color": "#987455",
+            "position": 12
+          },
+          {
+            "id": "1197631720690823330",
+            "name": "\uD83D\uDCA7tier 2\uD83D\uDCA7",
+            "color": "#33738B",
+            "position": 11
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          },
+          {
+            "id": "1350620899224588369",
+            "name": "Español",
+            "color": "#EFB400",
+            "position": 7
+          },
+          {
+            "id": "1350621057702166631",
+            "name": "English",
+            "color": "#59646C",
+            "position": 6
+          },
+          {
+            "id": "1350621183648993400",
+            "name": "Portugués",
+            "color": "#8EDB8E",
+            "position": 5
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/751523598300217355/fd179a690b50cf411edac963e6377f85.png?size=512"
+      },
+      "attachments": [
+        {
+          "id": "1567288276073578696",
+          "url": "https://cdn.discordapp.com/attachments/1567286639036727316/1567288276073578696/PokemonQuetzalEnglishAlpha9v1_1793739601789.png?ex=6b167b33&is=6b1529b3&hm=c97be42f326cca68cf0d09c6bdfcf2b07be4a8ec68730e1936c989623d0da278&",
+          "fileName": "PokemonQuetzalEnglishAlpha9v1_1793739601789.png",
+          "fileSizeBytes": 11808
+        },
+        {
+          "id": "1567288276874698884",
+          "url": "https://cdn.discordapp.com/attachments/1567286639036727316/1567288276874698884/PokemonQuetzalEnglishAlpha9v1_1793740964515.png?ex=6b167b34&is=6b1529b4&hm=dc35c0d5226bebc7be54c4535f3340c1743abb2ea63cdcc6601bac183692c800&",
+          "fileName": "PokemonQuetzalEnglishAlpha9v1_1793740964515.png",
+          "fileSizeBytes": 9359
+        },
+        {
+          "id": "1567288277579599912",
+          "url": "https://cdn.discordapp.com/attachments/1567286639036727316/1567288277579599912/PokemonQuetzalEnglishAlpha9v1_1793740105289.png?ex=6b167b34&is=6b1529b4&hm=beb210f38c58669365f312915eea439fcdbb069e5bd09d50db109f6977a995a3&",
+          "fileName": "PokemonQuetzalEnglishAlpha9v1_1793740105289.png",
+          "fileSizeBytes": 6707
+        }
+      ],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [],
+      "mentions": [],
+      "inlineEmojis": []
+    },
+    {
+      "id": "1567289656175759461",
+      "type": "Default",
+      "timestamp": "2026-11-04T02:59:32.866+05:30",
+      "timestampEdited": null,
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "------Ting-Lu------\n\n• Monte Mortero\n\n• Equipo compuesto por:\n1 Pokémon tipo Tierra y Siniestro\n5 Pokémon tipo Siniestro\n(En ese orden)\n\n• El primer Pokémon debe tener equipado una Arena Fina",
+      "author": {
+        "id": "751523598300217355",
+        "name": "matih7867",
+        "discriminator": "0000",
+        "nickname": "\uD835\uDC74\uD835\uDC82\uD835\uDC95\uD835\uDC8A\uD835\uDC6F ❄️",
+        "color": "#BAA685",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "977756876911575130",
+            "name": "\uD83C\uDF1BMaestro de los sprites\uD83C\uDF1C",
+            "color": "#BAA685",
+            "position": 39
+          },
+          {
+            "id": "1342522176087003196",
+            "name": "Editor Youtube",
+            "color": "#7B33B6",
+            "position": 36
+          },
+          {
+            "id": "983089321382920232",
+            "name": "\uD83C\uDFA9Spriter\uD83C\uDFA9",
+            "color": "#907575",
+            "position": 28
+          },
+          {
+            "id": "1196468311488221244",
+            "name": "\uD83C\uDF1Earceus\uD83C\uDF1E",
+            "color": "#FFCF00",
+            "position": 26
+          },
+          {
+            "id": "1573513784805302282",
+            "name": "\uD83D\uDC9B QUETZAL DORADO \uD83D\uDC9B",
+            "color": "#FFCF00",
+            "position": 24
+          },
+          {
+            "id": "1468034180775547036",
+            "name": "Hunter Perma Mega",
+            "color": "#1BBF30",
+            "position": 22
+          },
+          {
+            "id": "1557060423717621830",
+            "name": "Hunter Johto",
+            "color": "#9C9B8D",
+            "position": 21
+          },
+          {
+            "id": "1557054757733142701",
+            "name": "Hunter Kanto",
+            "color": "#C01515",
+            "position": 20
+          },
+          {
+            "id": "1208225132754247740",
+            "name": "\uD83D\uDD2EMonotypes\uD83D\uDD2E",
+            "color": "#5B2877",
+            "position": 17
+          },
+          {
+            "id": "977268455403323432",
+            "name": "\uD83C\uDF41Veterano\uD83C\uDF41",
+            "color": "#464646",
+            "position": 15
+          },
+          {
+            "id": "1325158254426456115",
+            "name": "♏tier 5♏",
+            "color": "#FFEE00",
+            "position": 14
+          },
+          {
+            "id": "1220536839941783572",
+            "name": "\uD83E\uDDE7tier 4\uD83E\uDDE7",
+            "color": "#6B52B3",
+            "position": 13
+          },
+          {
+            "id": "1197631864823890000",
+            "name": "\uD83D\uDD25tier 3\uD83D\uDD25",
+            "color": "#987455",
+            "position": 12
+          },
+          {
+            "id": "1197631720690823330",
+            "name": "\uD83D\uDCA7tier 2\uD83D\uDCA7",
+            "color": "#33738B",
+            "position": 11
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          },
+          {
+            "id": "1350620899224588369",
+            "name": "Español",
+            "color": "#EFB400",
+            "position": 7
+          },
+          {
+            "id": "1350621057702166631",
+            "name": "English",
+            "color": "#59646C",
+            "position": 6
+          },
+          {
+            "id": "1350621183648993400",
+            "name": "Portugués",
+            "color": "#8EDB8E",
+            "position": 5
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/751523598300217355/fd179a690b50cf411edac963e6377f85.png?size=512"
+      },
+      "attachments": [
+        {
+          "id": "1567289654770671616",
+          "url": "https://cdn.discordapp.com/attachments/1567286639036727316/1567289654770671616/PokemonQuetzalEnglishAlpha9v1_1793739962078.png?ex=6b167c7c&is=6b152afc&hm=4d1977d70f79e76208b9a0d56ffed554270801577c9109822db6b6c2714046e1&",
+          "fileName": "PokemonQuetzalEnglishAlpha9v1_1793739962078.png",
+          "fileSizeBytes": 16749
+        },
+        {
+          "id": "1567289655211200702",
+          "url": "https://cdn.discordapp.com/attachments/1567286639036727316/1567289655211200702/PokemonQuetzalEnglishAlpha9v1_1793741210333.png?ex=6b167c7c&is=6b152afc&hm=fa781d087da58f887bedc041c70291a04c2a16873b2a28cab1d8311d2253f7fa&",
+          "fileName": "PokemonQuetzalEnglishAlpha9v1_1793741210333.png",
+          "fileSizeBytes": 10316
+        },
+        {
+          "id": "1567289655781490749",
+          "url": "https://cdn.discordapp.com/attachments/1567286639036727316/1567289655781490749/PokemonQuetzalEnglishAlpha9v1_1793740102591.png?ex=6b167c7c&is=6b152afc&hm=2b239ea0b90db634205fc301836b81102529124011def12a30b0ecff2f8a53b7&",
+          "fileName": "PokemonQuetzalEnglishAlpha9v1_1793740102591.png",
+          "fileSizeBytes": 6765
+        }
+      ],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [],
+      "mentions": [],
+      "inlineEmojis": []
+    }
+  ],
+  "messageCount": 5
+}

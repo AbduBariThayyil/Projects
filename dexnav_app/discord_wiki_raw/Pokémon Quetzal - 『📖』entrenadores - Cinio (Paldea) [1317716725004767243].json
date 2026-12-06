@@ -1,0 +1,166 @@
+{
+  "guild": {
+    "id": "977135636186288138",
+    "name": "Pokémon Quetzal",
+    "iconUrl": "https://cdn.discordapp.com/icons/977135636186288138/a_f8fa6f20a69475931fbdcbcf7d96f93c.gif?size=512"
+  },
+  "channel": {
+    "id": "1317716725004767243",
+    "type": "GuildPublicThread",
+    "categoryId": "1275892501609189377",
+    "category": "『\uD83D\uDCD6』entrenadores",
+    "name": "Cinio (Paldea)",
+    "topic": null
+  },
+  "dateRange": {
+    "after": null,
+    "before": null
+  },
+  "exportedAt": "2026-12-06T22:02:01.7776503+05:30",
+  "messages": [
+    {
+      "id": "1317716725004767243",
+      "type": "Default",
+      "timestamp": "2024-12-15T10:25:49.234+05:30",
+      "timestampEdited": null,
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": ":ball: Recompensa:\n:derehhappy: Gulpin Radiante.\n\n:mapa: Localización:\nEn Rustboro City, dentro de Devon S.A..\n\n:ball: Equipo:\nArcanine: :tfuego: \nFarigiraf: :tnormal: :tpsiquico: \nSwalot: :tveneno: \nMudsdale: :ttierra: \nSlowbro (Galar): :tveneno: :tpsiquico: \nVictreebel: :tplanta: :tveneno:",
+      "author": {
+        "id": "912094536203915324",
+        "name": "zero.12345678",
+        "discriminator": "0000",
+        "nickname": "Crown",
+        "color": "#BAA685",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "977756876911575130",
+            "name": "\uD83C\uDF1BMaestro de los sprites\uD83C\uDF1C",
+            "color": "#BAA685",
+            "position": 39
+          },
+          {
+            "id": "983089321382920232",
+            "name": "\uD83C\uDFA9Spriter\uD83C\uDFA9",
+            "color": "#907575",
+            "position": 28
+          },
+          {
+            "id": "977268455403323432",
+            "name": "\uD83C\uDF41Veterano\uD83C\uDF41",
+            "color": "#464646",
+            "position": 15
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/912094536203915324/c72a04e91f96600a0823d64c11dace3b.png?size=512"
+      },
+      "attachments": [
+        {
+          "id": "1317716725369667584",
+          "url": "https://cdn.discordapp.com/attachments/1317716725004767243/1317716725369667584/Screenshot_2024-12-13-17-37-58-389.jpg?ex=6b163c55&is=6b14ead5&hm=fae92bf0c0c5d4738b2b66683e0205b95feec12b02ff609b16720d9ef5649b69&",
+          "fileName": "Screenshot_2024-12-13-17-37-58-389.jpg",
+          "fileSizeBytes": 51837
+        }
+      ],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [
+        {
+          "emoji": {
+            "id": "",
+            "name": "\uD83D\uDC4D",
+            "code": "thumbsup",
+            "isAnimated": false,
+            "imageUrl": "https://cdn.jsdelivr.net/gh/twitter/twemoji@latest/assets/svg/1f44d.svg"
+          },
+          "count": 1,
+          "users": [
+            {
+              "id": "654351093572304907",
+              "name": "yoanthan",
+              "discriminator": "0000",
+              "nickname": "Yoanthan",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/embed/avatars/1.png"
+            }
+          ]
+        }
+      ],
+      "mentions": [],
+      "inlineEmojis": [
+        {
+          "id": "1275159953187012638",
+          "name": "ball",
+          "code": "ball",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1275159953187012638.png"
+        },
+        {
+          "id": "1247724131579854848",
+          "name": "derehhappy",
+          "code": "derehhappy",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1247724131579854848.png"
+        },
+        {
+          "id": "1275161273553916067",
+          "name": "mapa",
+          "code": "mapa",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1275161273553916067.png"
+        },
+        {
+          "id": "1231143124810858506",
+          "name": "tfuego",
+          "code": "tfuego",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1231143124810858506.png"
+        },
+        {
+          "id": "1231143264145379400",
+          "name": "tnormal",
+          "code": "tnormal",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1231143264145379400.png"
+        },
+        {
+          "id": "1231143346152673321",
+          "name": "tpsiquico",
+          "code": "tpsiquico",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1231143346152673321.png"
+        },
+        {
+          "id": "1231135821634076682",
+          "name": "tveneno",
+          "code": "tveneno",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1231135821634076682.png"
+        },
+        {
+          "id": "1231135688515391508",
+          "name": "ttierra",
+          "code": "ttierra",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1231135688515391508.png"
+        },
+        {
+          "id": "1231131303949242420",
+          "name": "tplanta",
+          "code": "tplanta",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1231131303949242420.png"
+        }
+      ]
+    }
+  ],
+  "messageCount": 1
+}

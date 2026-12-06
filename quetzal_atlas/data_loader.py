@@ -302,8 +302,28 @@ class AtlasRepository:
             self.wiki_cards = json.load(open(WIKI_DATA_PATH, encoding="utf-8")).get("cards", [])
 
         self.rom_item_sources, self.overworld_balls = _parse_rom_item_sources()
+        self._resolve_overworld_ball_maps()
         self._build_items_catalog()
         self._build_special_trainers()
+
+    def _resolve_overworld_ball_maps(self) -> None:
+        item_id_by_name = {it["name"].lower(): it["id"] for it in self.items}
+        map_lookup: Dict[tuple[str, str], tuple[int, int]] = {}
+        map_by_name: Dict[str, tuple[int, int]] = {}
+        for m in self.maps:
+            nm = re.sub(r"[^a-z0-9]", "", (m["name"] or "").lower())
+            reg = (m["region"] or "Hoenn").lower()
+            map_lookup.setdefault((nm, reg), (m["map_group"], m["map_num"]))
+            map_by_name.setdefault(nm, (m["map_group"], m["map_num"]))
+        for b in self.overworld_balls:
+            nm = re.sub(r"[^a-z0-9]", "", b["map_label"].lower())
+            reg = (b.get("region") or "Hoenn").lower()
+            mg_mn = map_lookup.get((nm, reg)) or map_by_name.get(nm)
+            if mg_mn:
+                b["mg"], b["mn"] = mg_mn
+            iid = item_id_by_name.get(b["item_name"].lower(), 1)
+            b["item_id"] = iid
+            b["sprite_id"] = resolve_item_sprite_id(iid, b["item_name"])
 
     def _build_items_catalog(self) -> None:
         wiki_item_sources: Dict[str, List[str]] = {}
@@ -336,47 +356,65 @@ class AtlasRepository:
             })
 
     def _build_special_trainers(self) -> None:
-        # Map trainer name -> trainers_full entries for trainer_id + npc_gfx_id
-        tr_lookup: Dict[str, Dict[str, Any]] = {}
-        for tf in self.trainers_full:
-            if tf.get("is_special"):
-                key = re.sub(r"[^a-z0-9]", "", (tf.get("name") or "").lower())
-                if key and key not in tr_lookup:
-                    tr_lookup[key] = tf
-
-        self.special_trainers: List[Dict[str, Any]] = []
+        # Optional reward lookup from wiki_cards (English-cleaned)
+        reward_by_key: Dict[str, str] = {}
         for c in self.wiki_cards:
             if c.get("section") != "Trainers":
                 continue
             tr = c.get("trainer") or {}
-            title = c["title"]
-            base_nm = re.sub(r"\([^)]*\)", "", title).strip()
+            base_nm = re.sub(r"\([^)]*\)", "", c["title"]).strip()
             k = re.sub(r"[^a-z0-9]", "", base_nm.lower())
-            matched = tr_lookup.get(k)
+            rw = _to_english(tr.get("reward") or "")
+            if k and rw and k not in reward_by_key:
+                reward_by_key[k] = rw
+
+        self.special_trainers: List[Dict[str, Any]] = []
+        seen_names: Set[tuple[str, int, int]] = set()
+        for tf in self.trainers_full:
+            if not tf.get("is_special"):
+                continue
+            nm = (tf.get("name") or "").strip()
+            mg = int(tf.get("map_group") or 0)
+            mn = int(tf.get("map_num") or 0)
+            dedup_key = (nm.lower(), mg, mn)
+            if dedup_key in seen_names:
+                continue
+            seen_names.add(dedup_key)
+
             team = []
-            for mon in tr.get("team", []):
+            for mon in json.loads(tf.get("party_json") or "[]"):
+                sid = int(mon.get("species_id") or 0)
+                sp = self.by_species_id.get(sid, {})
+                nat = sp.get("national_dex_num", sid)
                 team.append({
-                    "id": mon["id"],
-                    "nat": mon["national_dex_num"],
-                    "name": mon["name"],
-                    "type1": mon["type1"],
-                    "type2": mon["type2"],
-                    "sprite_id": resolve_pokemon_sprite_id(mon["id"], mon["national_dex_num"]),
+                    "id": sid,
+                    "nat": nat,
+                    "name": mon.get("species_name") or sp.get("name", f"#{sid}"),
+                    "level": int(mon.get("level") or 0),
+                    "item": mon.get("item") or "",
+                    "type1": sp.get("type1", "Normal"),
+                    "type2": sp.get("type2", "Normal"),
+                    "sprite_id": resolve_pokemon_sprite_id(sid, nat),
                 })
-            gfx_id = matched.get("npc_gfx_id", -1) if matched else -1
+
+            gfx_id = int(tf.get("object_gfx_id") or -1)
             has_npc = gfx_id >= 0 and os.path.exists(os.path.join(NPC_SPRITES_DIR, f"{gfx_id}.png"))
+            k_nm = re.sub(r"[^a-z0-9]", "", nm.lower())
+            loc_str = f"{tf.get('map_name', 'Unknown')} ({tf.get('region', 'Hoenn')})"
             self.special_trainers.append({
-                "name": title,
-                "title": title,
-                "trainer_id": matched.get("trainer_id") if matched else None,
+                "name": nm.title(),
+                "title": nm.title(),
+                "trainer_id": tf.get("trainer_id"),
                 "npc_gfx_id": gfx_id if has_npc else None,
                 "sprite": f"{gfx_id}.png" if has_npc else "",
-                "location": _to_english(tr.get("location") or ""),
-                "reward": _to_english(tr.get("reward") or ""),
+                "location": loc_str,
+                "map_group": mg,
+                "map_num": mn,
+                "x": int(tf.get("x") or 0),
+                "y": int(tf.get("y") or 0),
+                "level_max": int(tf.get("level_max") or 0),
+                "reward": reward_by_key.get(k_nm, "Special Trainer Battle / Story Event"),
                 "team": team,
-                "notes": tr.get("notes") or [],
-                "sprite_id": c.get("sprite_id"),
-                "sprite_nat": c.get("sprite_nat", 0),
             })
 
     def read_save_state(self, save_path: str = DEFAULT_SAV_PATH) -> Dict[str, Any]:

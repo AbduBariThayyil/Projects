@@ -1,0 +1,154 @@
+{
+  "guild": {
+    "id": "977135636186288138",
+    "name": "Pokémon Quetzal",
+    "iconUrl": "https://cdn.discordapp.com/icons/977135636186288138/a_f8fa6f20a69475931fbdcbcf7d96f93c.gif?size=512"
+  },
+  "channel": {
+    "id": "1275914694154129542",
+    "type": "GuildPublicThread",
+    "categoryId": "1275892501609189377",
+    "category": "『\uD83D\uDCD6』entrenadores",
+    "name": "Helena (Hoenn)",
+    "topic": null
+  },
+  "dateRange": {
+    "after": null,
+    "before": null
+  },
+  "exportedAt": "2026-12-06T22:06:07.2571071+05:30",
+  "messages": [
+    {
+      "id": "1275914694154129542",
+      "type": "Default",
+      "timestamp": "2024-08-22T01:59:28.435+05:30",
+      "timestampEdited": "2024-12-15T23:21:11.383+05:30",
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": ":ball: Recompensa:\n:derehbodrio: Pumpkaboo Radiante.\n\n:mapa: Localizacion:\nEn el segundo piso de MT.PYRE.\n\n:ball: Equipo:\nGengar: :tfantasma: :tveneno: \nDrifblim: :tfantasma: :tvolador: \nDusknoir: :tfantasma: \nMega Banette: :tfantasma: \nMimikyu: :tfantasma: :thada: \nMismagius: :tfantasma:",
+      "author": {
+        "id": "912094536203915324",
+        "name": "zero.12345678",
+        "discriminator": "0000",
+        "nickname": "Crown",
+        "color": "#BAA685",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "977756876911575130",
+            "name": "\uD83C\uDF1BMaestro de los sprites\uD83C\uDF1C",
+            "color": "#BAA685",
+            "position": 39
+          },
+          {
+            "id": "983089321382920232",
+            "name": "\uD83C\uDFA9Spriter\uD83C\uDFA9",
+            "color": "#907575",
+            "position": 28
+          },
+          {
+            "id": "977268455403323432",
+            "name": "\uD83C\uDF41Veterano\uD83C\uDF41",
+            "color": "#464646",
+            "position": 15
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/912094536203915324/c72a04e91f96600a0823d64c11dace3b.png?size=512"
+      },
+      "attachments": [
+        {
+          "id": "1275914694649188392",
+          "url": "https://cdn.discordapp.com/attachments/1275914694154129542/1275914694649188392/Screenshot_2024-08-19-20-54-24-570.jpg?ex=6b166e68&is=6b151ce8&hm=3f0a6c72aba065bdf09a02813c83b09a9de3aef8072073576cf4c51e9ccf7d9c&",
+          "fileName": "Screenshot_2024-08-19-20-54-24-570.jpg",
+          "fileSizeBytes": 105691
+        }
+      ],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [
+        {
+          "emoji": {
+            "id": "",
+            "name": "\uD83D\uDC4D",
+            "code": "thumbsup",
+            "isAnimated": false,
+            "imageUrl": "https://cdn.jsdelivr.net/gh/twitter/twemoji@latest/assets/svg/1f44d.svg"
+          },
+          "count": 2,
+          "users": [
+            {
+              "id": "654351093572304907",
+              "name": "yoanthan",
+              "discriminator": "0000",
+              "nickname": "Yoanthan",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/embed/avatars/1.png"
+            },
+            {
+              "id": "1167175195308589116",
+              "name": "dcl_pepinillos",
+              "discriminator": "0000",
+              "nickname": "-DCL-",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/1167175195308589116/ebd786deb887f52f6ff4a2f887800c26.png?size=512"
+            }
+          ]
+        }
+      ],
+      "mentions": [],
+      "inlineEmojis": [
+        {
+          "id": "1275159953187012638",
+          "name": "ball",
+          "code": "ball",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1275159953187012638.png"
+        },
+        {
+          "id": "1275161273553916067",
+          "name": "mapa",
+          "code": "mapa",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1275161273553916067.png"
+        },
+        {
+          "id": "1231143043739025438",
+          "name": "tfantasma",
+          "code": "tfantasma",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1231143043739025438.png"
+        },
+        {
+          "id": "1231135821634076682",
+          "name": "tveneno",
+          "code": "tveneno",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1231135821634076682.png"
+        },
+        {
+          "id": "1231135885609664512",
+          "name": "tvolador",
+          "code": "tvolador",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1231135885609664512.png"
+        },
+        {
+          "id": "1231135490003177483",
+          "name": "thada",
+          "code": "thada",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1231135490003177483.png"
+        }
+      ]
+    }
+  ],
+  "messageCount": 1
+}

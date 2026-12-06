@@ -19,7 +19,7 @@ def main():
 
     tool_call = payload.get("toolCall", {})
     tool_args = tool_call.get("args", {})
-    target_path_str = tool_args.get("Path", "")
+    target_path_str = tool_args.get("Path") or payload.get("tool_input", {}).get("file_path", "")
 
     if not target_path_str:
         print("{}")

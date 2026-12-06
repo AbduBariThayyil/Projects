@@ -1,0 +1,222 @@
+{
+  "guild": {
+    "id": "977135636186288138",
+    "name": "Pokémon Quetzal",
+    "iconUrl": "https://cdn.discordapp.com/icons/977135636186288138/a_f8fa6f20a69475931fbdcbcf7d96f93c.gif?size=512"
+  },
+  "channel": {
+    "id": "1564208172304961596",
+    "type": "GuildPublicThread",
+    "categoryId": "1555413681330720778",
+    "category": "『\uD83D\uDCD6』legends-kanto",
+    "name": "Meltan - Melmetal",
+    "topic": null
+  },
+  "dateRange": {
+    "after": null,
+    "before": null
+  },
+  "exportedAt": "2026-12-06T22:19:24.8099347+05:30",
+  "messages": [
+    {
+      "id": "1564208172304961596",
+      "type": "Default",
+      "timestamp": "2026-10-26T14:54:49.86+05:30",
+      "timestampEdited": "2026-10-27T03:03:04.51+05:30",
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "- **__Ubicación:__** \nLaboratorio del Profesor Oak \n- **__Equipo:__**\nEn 1 primer slot un Ditto\nEl resto 5 Pokemons tipo acero \n(Con que sean tipo acero esta bien y si son repetidos igual esta bien)",
+      "author": {
+        "id": "697318815733907456",
+        "name": "lk.gab.16",
+        "discriminator": "0000",
+        "nickname": "Gab",
+        "color": "#9C9B8D",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "1557060423717621830",
+            "name": "Hunter Johto",
+            "color": "#9C9B8D",
+            "position": 21
+          },
+          {
+            "id": "1557054757733142701",
+            "name": "Hunter Kanto",
+            "color": "#C01515",
+            "position": 20
+          },
+          {
+            "id": "1197631720690823330",
+            "name": "\uD83D\uDCA7tier 2\uD83D\uDCA7",
+            "color": "#33738B",
+            "position": 11
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/697318815733907456/bc068ca1ce0bcee66728e4328cd181da.png?size=512"
+      },
+      "attachments": [
+        {
+          "id": "1564208172850348032",
+          "url": "https://cdn.discordapp.com/attachments/1564208172304961596/1564208172850348032/PokemonQuetzalSpanishAlpha9v1_1793006217596.png?ex=6b167b61&is=6b1529e1&hm=39d70794c170f793b761572c8afeb00fd3bfb976d5be82356b5b1bb568d7636f&",
+          "fileName": "PokemonQuetzalSpanishAlpha9v1_1793006217596.png",
+          "fileSizeBytes": 7858
+        },
+        {
+          "id": "1564208173819367455",
+          "url": "https://cdn.discordapp.com/attachments/1564208172304961596/1564208173819367455/PokemonQuetzalSpanishAlpha9v1_1793006101098.png?ex=6b167b62&is=6b1529e2&hm=cdbab366cd880367369de54b7813ae9b3f7ee0a64430300a2972f5b86006fb3c&",
+          "fileName": "PokemonQuetzalSpanishAlpha9v1_1793006101098.png",
+          "fileSizeBytes": 7814
+        }
+      ],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [
+        {
+          "emoji": {
+            "id": "978332246165573662",
+            "name": "DianceCorazon",
+            "code": "DianceCorazon",
+            "isAnimated": false,
+            "imageUrl": "https://cdn.discordapp.com/emojis/978332246165573662.png"
+          },
+          "count": 9,
+          "users": [
+            {
+              "id": "698163596626231399",
+              "name": "hoanheroytb",
+              "discriminator": "0000",
+              "nickname": "Hoàn Hero",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/698163596626231399/2990bea02d8a17b0def98c00bd268379.png?size=512"
+            },
+            {
+              "id": "915053915240820756",
+              "name": "jao_programer",
+              "discriminator": "0000",
+              "nickname": "Jao_Programer",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/915053915240820756/fb2afd0c16385b1647ce772d8ba314c8.png?size=512"
+            },
+            {
+              "id": "984273927368998913",
+              "name": "perroguaton0785",
+              "discriminator": "0000",
+              "nickname": "\uD835\uDCDD\uD835\uDCEE\uD835\uDCFF\uD835\uDCEA",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/984273927368998913/8be93d8a86f457a5ebba3288d4147077.png?size=512"
+            },
+            {
+              "id": "1126540398404321321",
+              "name": "niiqiie",
+              "discriminator": "0000",
+              "nickname": "\uD83C\uDF53刀ﾉﾉゐﾉﾉ乇\uD83C\uDF53",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/1126540398404321321/2c2bcdd1eabcdce4b1354df9ff56b457.png?size=512"
+            },
+            {
+              "id": "1331002486131130390",
+              "name": "benja001678",
+              "discriminator": "0000",
+              "nickname": "\uD83C\uDF84★Benja★\uD83C\uDF84",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/1331002486131130390/2592e62fcc0c5eae066307d9d8bb8069.png?size=512"
+            },
+            {
+              "id": "1386198790087639100",
+              "name": "alex0123450.",
+              "discriminator": "0000",
+              "nickname": "791613",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/1386198790087639100/7d1e7fd68d62007220bc0f523f9b720b.png?size=512"
+            },
+            {
+              "id": "1412993945750999051",
+              "name": "santid0654",
+              "discriminator": "0000",
+              "nickname": "santid0654",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/1412993945750999051/56dddc25aadbff399530d0b78f6fdf3c.png?size=512"
+            },
+            {
+              "id": "1524508513030766702",
+              "name": "soy_hito",
+              "discriminator": "0000",
+              "nickname": "✮❭❱ HitoWea » \uD83C\uDF84",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/1524508513030766702/4dbc47b71f0ac1460f957bb102e3e7dc.png?size=512"
+            },
+            {
+              "id": "1555772294104748095",
+              "name": "mdoc0923_59583",
+              "discriminator": "0000",
+              "nickname": "Mdoc",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/1555772294104748095/1628fc11e7961d85181295493426b775.png?size=512"
+            }
+          ]
+        },
+        {
+          "emoji": {
+            "id": "1103867724112855140",
+            "name": "nobitches",
+            "code": "nobitches",
+            "isAnimated": false,
+            "imageUrl": "https://cdn.discordapp.com/emojis/1103867724112855140.png"
+          },
+          "count": 1,
+          "users": [
+            {
+              "id": "1005510023818002523",
+              "name": "gopless",
+              "discriminator": "0000",
+              "nickname": "ゴップ \uD83C\uDF84",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/1005510023818002523/ca5bdc1e577e27ac100ecdcb6eaef3f9.png?size=512"
+            }
+          ]
+        },
+        {
+          "emoji": {
+            "id": "",
+            "name": "❤️",
+            "code": "heart",
+            "isAnimated": false,
+            "imageUrl": "https://cdn.jsdelivr.net/gh/twitter/twemoji@latest/assets/svg/2764.svg"
+          },
+          "count": 1,
+          "users": [
+            {
+              "id": "831353604014211112",
+              "name": "joaqo_rm",
+              "discriminator": "0000",
+              "nickname": "Joaqoo",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/831353604014211112/3e9160607072e04405d692d51ad334d7.png?size=512"
+            }
+          ]
+        }
+      ],
+      "mentions": [],
+      "inlineEmojis": []
+    }
+  ],
+  "messageCount": 1
+}

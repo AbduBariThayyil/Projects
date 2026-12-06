@@ -1,0 +1,125 @@
+{
+  "guild": {
+    "id": "977135636186288138",
+    "name": "Pokémon Quetzal",
+    "iconUrl": "https://cdn.discordapp.com/icons/977135636186288138/a_f8fa6f20a69475931fbdcbcf7d96f93c.gif?size=512"
+  },
+  "channel": {
+    "id": "1558337381051015258",
+    "type": "GuildPublicThread",
+    "categoryId": "1555413681330720778",
+    "category": "『\uD83D\uDCD6』legends-kanto",
+    "name": "Tapu Koko",
+    "topic": null
+  },
+  "dateRange": {
+    "after": null,
+    "before": null
+  },
+  "exportedAt": "2026-12-06T22:23:37.1097782+05:30",
+  "messages": [
+    {
+      "id": "1558337381051015258",
+      "type": "Default",
+      "timestamp": "2026-10-10T10:06:24.151+05:30",
+      "timestampEdited": "2026-10-10T10:09:55.01+05:30",
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "• Cuidad Carmín / Gimnasio de Surge\n\n• Equipo de 6 Pokémon Eléctrico con un Movimiento tipo Hada.\n\n• Haber conseguido las 8 medallas.",
+      "author": {
+        "id": "1193913714236215350",
+        "name": "grobart_0",
+        "discriminator": "0000",
+        "nickname": "grobArt_\uD83C\uDF69",
+        "color": "#C01515",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "1557054757733142701",
+            "name": "Hunter Kanto",
+            "color": "#C01515",
+            "position": 20
+          },
+          {
+            "id": "1197631720690823330",
+            "name": "\uD83D\uDCA7tier 2\uD83D\uDCA7",
+            "color": "#33738B",
+            "position": 11
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/1193913714236215350/f8aba1b7d00bc59cfe510910eed31ebf.png?size=512"
+      },
+      "attachments": [
+        {
+          "id": "1558337381600591982",
+          "url": "https://cdn.discordapp.com/attachments/1558337381051015258/1558337381600591982/screenshot_20261009223347.png?ex=6b16e088&is=6b158f08&hm=14889404dcdba41dbb6d0875a1a85d27b59aa5cafd3e9c1c37feda30b5a060c9&",
+          "fileName": "screenshot_20261009223347.png",
+          "fileSizeBytes": 40767
+        }
+      ],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [
+        {
+          "emoji": {
+            "id": "1237829068674830496",
+            "name": "AyameHeart",
+            "code": "AyameHeart",
+            "isAnimated": false,
+            "imageUrl": "https://cdn.discordapp.com/emojis/1237829068674830496.png"
+          },
+          "count": 1,
+          "users": []
+        },
+        {
+          "emoji": {
+            "id": "",
+            "name": "✅",
+            "code": "white_check_mark",
+            "isAnimated": false,
+            "imageUrl": "https://cdn.jsdelivr.net/gh/twitter/twemoji@latest/assets/svg/2705.svg"
+          },
+          "count": 3,
+          "users": [
+            {
+              "id": "952186369571184640",
+              "name": "creeper164",
+              "discriminator": "0000",
+              "nickname": "Creeper 164",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/952186369571184640/1cece66f685cbfaf29d513f9c539a91f.png?size=512"
+            },
+            {
+              "id": "1126540398404321321",
+              "name": "niiqiie",
+              "discriminator": "0000",
+              "nickname": "\uD83C\uDF53刀ﾉﾉゐﾉﾉ乇\uD83C\uDF53",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/1126540398404321321/2c2bcdd1eabcdce4b1354df9ff56b457.png?size=512"
+            },
+            {
+              "id": "1412993945750999051",
+              "name": "santid0654",
+              "discriminator": "0000",
+              "nickname": "santid0654",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/1412993945750999051/56dddc25aadbff399530d0b78f6fdf3c.png?size=512"
+            }
+          ]
+        }
+      ],
+      "mentions": [],
+      "inlineEmojis": []
+    }
+  ],
+  "messageCount": 1
+}

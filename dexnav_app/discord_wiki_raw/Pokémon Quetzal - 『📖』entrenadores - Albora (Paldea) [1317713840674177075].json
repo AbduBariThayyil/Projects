@@ -1,0 +1,189 @@
+{
+  "guild": {
+    "id": "977135636186288138",
+    "name": "Pokémon Quetzal",
+    "iconUrl": "https://cdn.discordapp.com/icons/977135636186288138/a_f8fa6f20a69475931fbdcbcf7d96f93c.gif?size=512"
+  },
+  "channel": {
+    "id": "1317713840674177075",
+    "type": "GuildPublicThread",
+    "categoryId": "1275892501609189377",
+    "category": "『\uD83D\uDCD6』entrenadores",
+    "name": "Albora (Paldea)",
+    "topic": null
+  },
+  "dateRange": {
+    "after": null,
+    "before": null
+  },
+  "exportedAt": "2026-12-06T22:02:02.1062721+05:30",
+  "messages": [
+    {
+      "id": "1317713840674177075",
+      "type": "Default",
+      "timestamp": "2024-12-15T10:14:21.556+05:30",
+      "timestampEdited": "2025-03-01T23:59:13.239+05:30",
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": ":ball: Recompensa:\n:derehfeli: Great Tusk Radiante.\n\n:mapa: Localización:\nEn la Ruta 114, dentro de la casa del Fossil Maniac.\n\n:ball: Equipo:\nBrute Bonnet: :tplanta: :tsiniestro: \nScream Tail: :thada: :tpsiquico: \nRoaring Moon: :tdragon: :tsiniestro: \nFlutter Mane: :tfantasma: :thada: \nSlither Wing: :tbicho: :tlucha: \nKoraidon: :tlucha: :tdragon:",
+      "author": {
+        "id": "912094536203915324",
+        "name": "zero.12345678",
+        "discriminator": "0000",
+        "nickname": "Crown",
+        "color": "#BAA685",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "977756876911575130",
+            "name": "\uD83C\uDF1BMaestro de los sprites\uD83C\uDF1C",
+            "color": "#BAA685",
+            "position": 39
+          },
+          {
+            "id": "983089321382920232",
+            "name": "\uD83C\uDFA9Spriter\uD83C\uDFA9",
+            "color": "#907575",
+            "position": 28
+          },
+          {
+            "id": "977268455403323432",
+            "name": "\uD83C\uDF41Veterano\uD83C\uDF41",
+            "color": "#464646",
+            "position": 15
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/912094536203915324/c72a04e91f96600a0823d64c11dace3b.png?size=512"
+      },
+      "attachments": [
+        {
+          "id": "1317713840884027472",
+          "url": "https://cdn.discordapp.com/attachments/1317713840674177075/1317713840884027472/Screenshot_2024-12-13-19-15-21-926.jpg?ex=6b1639a5&is=6b14e825&hm=f627aacd23f24cc41ea48283bb36fe9f052491af6a2f3e17095f04fcc94f3763&",
+          "fileName": "Screenshot_2024-12-13-19-15-21-926.jpg",
+          "fileSizeBytes": 70123
+        }
+      ],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [
+        {
+          "emoji": {
+            "id": "",
+            "name": "\uD83D\uDC4D",
+            "code": "thumbsup",
+            "isAnimated": false,
+            "imageUrl": "https://cdn.jsdelivr.net/gh/twitter/twemoji@latest/assets/svg/1f44d.svg"
+          },
+          "count": 2,
+          "users": [
+            {
+              "id": "654351093572304907",
+              "name": "yoanthan",
+              "discriminator": "0000",
+              "nickname": "Yoanthan",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/embed/avatars/1.png"
+            },
+            {
+              "id": "1219715812504375497",
+              "name": "ffate_star_",
+              "discriminator": "0000",
+              "nickname": "FFateSTAR",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/1219715812504375497/614cddd2c26a1be3070f03fc2d0f685f.png?size=512"
+            }
+          ]
+        }
+      ],
+      "mentions": [],
+      "inlineEmojis": [
+        {
+          "id": "1275159953187012638",
+          "name": "ball",
+          "code": "ball",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1275159953187012638.png"
+        },
+        {
+          "id": "1332866895820492882",
+          "name": "derehfeli",
+          "code": "derehfeli",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1332866895820492882.png"
+        },
+        {
+          "id": "1275161273553916067",
+          "name": "mapa",
+          "code": "mapa",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1275161273553916067.png"
+        },
+        {
+          "id": "1231131303949242420",
+          "name": "tplanta",
+          "code": "tplanta",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1231131303949242420.png"
+        },
+        {
+          "id": "1231135626292891648",
+          "name": "tsiniestro",
+          "code": "tsiniestro",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1231135626292891648.png"
+        },
+        {
+          "id": "1231135490003177483",
+          "name": "thada",
+          "code": "thada",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1231135490003177483.png"
+        },
+        {
+          "id": "1231143346152673321",
+          "name": "tpsiquico",
+          "code": "tpsiquico",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1231143346152673321.png"
+        },
+        {
+          "id": "1231145413294428240",
+          "name": "tdragon",
+          "code": "tdragon",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1231145413294428240.png"
+        },
+        {
+          "id": "1231143043739025438",
+          "name": "tfantasma",
+          "code": "tfantasma",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1231143043739025438.png"
+        },
+        {
+          "id": "1231142933621768292",
+          "name": "tbicho",
+          "code": "tbicho",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1231142933621768292.png"
+        },
+        {
+          "id": "1231135562468163594",
+          "name": "tlucha",
+          "code": "tlucha",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1231135562468163594.png"
+        }
+      ]
+    }
+  ],
+  "messageCount": 1
+}

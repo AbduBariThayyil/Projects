@@ -1,0 +1,261 @@
+{
+  "guild": {
+    "id": "977135636186288138",
+    "name": "Pokémon Quetzal",
+    "iconUrl": "https://cdn.discordapp.com/icons/977135636186288138/a_f8fa6f20a69475931fbdcbcf7d96f93c.gif?size=512"
+  },
+  "channel": {
+    "id": "1563403581409730630",
+    "type": "GuildPublicThread",
+    "categoryId": "1555413681330720778",
+    "category": "『\uD83D\uDCD6』legends-kanto",
+    "name": "Palkia",
+    "topic": null
+  },
+  "dateRange": {
+    "after": null,
+    "before": null
+  },
+  "exportedAt": "2026-12-06T22:19:31.3158522+05:30",
+  "messages": [
+    {
+      "id": "1563403581409730630",
+      "type": "Default",
+      "timestamp": "2026-10-24T09:37:40.442+05:30",
+      "timestampEdited": null,
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "• Mt Moon\n\n• Equipo compuesto por:\n1 Pokémon tipo Dragón y Agua\n5 Pokémon tipo Dragón diferentes\n(Todos deben tener aprendido un movimiento tipo Agua)",
+      "author": {
+        "id": "751523598300217355",
+        "name": "matih7867",
+        "discriminator": "0000",
+        "nickname": "\uD835\uDC74\uD835\uDC82\uD835\uDC95\uD835\uDC8A\uD835\uDC6F ❄️",
+        "color": "#BAA685",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "977756876911575130",
+            "name": "\uD83C\uDF1BMaestro de los sprites\uD83C\uDF1C",
+            "color": "#BAA685",
+            "position": 39
+          },
+          {
+            "id": "1342522176087003196",
+            "name": "Editor Youtube",
+            "color": "#7B33B6",
+            "position": 36
+          },
+          {
+            "id": "983089321382920232",
+            "name": "\uD83C\uDFA9Spriter\uD83C\uDFA9",
+            "color": "#907575",
+            "position": 28
+          },
+          {
+            "id": "1196468311488221244",
+            "name": "\uD83C\uDF1Earceus\uD83C\uDF1E",
+            "color": "#FFCF00",
+            "position": 26
+          },
+          {
+            "id": "1573513784805302282",
+            "name": "\uD83D\uDC9B QUETZAL DORADO \uD83D\uDC9B",
+            "color": "#FFCF00",
+            "position": 24
+          },
+          {
+            "id": "1468034180775547036",
+            "name": "Hunter Perma Mega",
+            "color": "#1BBF30",
+            "position": 22
+          },
+          {
+            "id": "1557060423717621830",
+            "name": "Hunter Johto",
+            "color": "#9C9B8D",
+            "position": 21
+          },
+          {
+            "id": "1557054757733142701",
+            "name": "Hunter Kanto",
+            "color": "#C01515",
+            "position": 20
+          },
+          {
+            "id": "1208225132754247740",
+            "name": "\uD83D\uDD2EMonotypes\uD83D\uDD2E",
+            "color": "#5B2877",
+            "position": 17
+          },
+          {
+            "id": "977268455403323432",
+            "name": "\uD83C\uDF41Veterano\uD83C\uDF41",
+            "color": "#464646",
+            "position": 15
+          },
+          {
+            "id": "1325158254426456115",
+            "name": "♏tier 5♏",
+            "color": "#FFEE00",
+            "position": 14
+          },
+          {
+            "id": "1220536839941783572",
+            "name": "\uD83E\uDDE7tier 4\uD83E\uDDE7",
+            "color": "#6B52B3",
+            "position": 13
+          },
+          {
+            "id": "1197631864823890000",
+            "name": "\uD83D\uDD25tier 3\uD83D\uDD25",
+            "color": "#987455",
+            "position": 12
+          },
+          {
+            "id": "1197631720690823330",
+            "name": "\uD83D\uDCA7tier 2\uD83D\uDCA7",
+            "color": "#33738B",
+            "position": 11
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          },
+          {
+            "id": "1350620899224588369",
+            "name": "Español",
+            "color": "#EFB400",
+            "position": 7
+          },
+          {
+            "id": "1350621057702166631",
+            "name": "English",
+            "color": "#59646C",
+            "position": 6
+          },
+          {
+            "id": "1350621183648993400",
+            "name": "Portugués",
+            "color": "#8EDB8E",
+            "position": 5
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/751523598300217355/fd179a690b50cf411edac963e6377f85.png?size=512"
+      },
+      "attachments": [
+        {
+          "id": "1563403581703594045",
+          "url": "https://cdn.discordapp.com/attachments/1563403581409730630/1563403581703594045/PokemonQuetzalEnglishAlpha9v1_1792813288017.png?ex=6b16d9cc&is=6b15884c&hm=f78b0a81fc86e9873962aed97448fcbf5ff2ffb99b00e1458bdfcedb66a73d55&",
+          "fileName": "PokemonQuetzalEnglishAlpha9v1_1792813288017.png",
+          "fileSizeBytes": 12956
+        }
+      ],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [
+        {
+          "emoji": {
+            "id": "",
+            "name": "❤️",
+            "code": "heart",
+            "isAnimated": false,
+            "imageUrl": "https://cdn.jsdelivr.net/gh/twitter/twemoji@latest/assets/svg/2764.svg"
+          },
+          "count": 6,
+          "users": [
+            {
+              "id": "770755388756590622",
+              "name": "martins_0lx",
+              "discriminator": "0000",
+              "nickname": "\uD83C\uDF84Martīsn™\uD83C\uDF84",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/770755388756590622/f2e7185e4ad23cad74a361b940d8e85e.png?size=512"
+            },
+            {
+              "id": "921505374434119701",
+              "name": "timtat55",
+              "discriminator": "0000",
+              "nickname": "timtat55",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/921505374434119701/cbe4d6a0b878ee912186070b2773d24f.png?size=512"
+            },
+            {
+              "id": "1126540398404321321",
+              "name": "niiqiie",
+              "discriminator": "0000",
+              "nickname": "\uD83C\uDF53刀ﾉﾉゐﾉﾉ乇\uD83C\uDF53",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/1126540398404321321/2c2bcdd1eabcdce4b1354df9ff56b457.png?size=512"
+            },
+            {
+              "id": "1369997528799383562",
+              "name": "zabtroll",
+              "discriminator": "0000",
+              "nickname": "Zabtroll",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/1369997528799383562/8477da9c6017192e9c6d8edeb7988863.png?size=512"
+            },
+            {
+              "id": "1386198790087639100",
+              "name": "alex0123450.",
+              "discriminator": "0000",
+              "nickname": "791613",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/1386198790087639100/7d1e7fd68d62007220bc0f523f9b720b.png?size=512"
+            },
+            {
+              "id": "1404795926660513843",
+              "name": "ronaldihno_crack_26171",
+              "discriminator": "0000",
+              "nickname": "ronaldihno_crack_26171",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/1404795926660513843/79ee349b6511e2000af8a32fb8a6974e.png?size=512"
+            }
+          ]
+        },
+        {
+          "emoji": {
+            "id": "1462691052543676587",
+            "name": "enefecto",
+            "code": "enefecto",
+            "isAnimated": false,
+            "imageUrl": "https://cdn.discordapp.com/emojis/1462691052543676587.png"
+          },
+          "count": 2,
+          "users": [
+            {
+              "id": "770755388756590622",
+              "name": "martins_0lx",
+              "discriminator": "0000",
+              "nickname": "\uD83C\uDF84Martīsn™\uD83C\uDF84",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/770755388756590622/f2e7185e4ad23cad74a361b940d8e85e.png?size=512"
+            },
+            {
+              "id": "1514067908710502481",
+              "name": "caio_ch23_22651",
+              "discriminator": "0000",
+              "nickname": "Caio",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/1514067908710502481/7b12a10d1b43ed6e8c6fb91fa58d6add.png?size=512"
+            }
+          ]
+        }
+      ],
+      "mentions": [],
+      "inlineEmojis": []
+    }
+  ],
+  "messageCount": 1
+}

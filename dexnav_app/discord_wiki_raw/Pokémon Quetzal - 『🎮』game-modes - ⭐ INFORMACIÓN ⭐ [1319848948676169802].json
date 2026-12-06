@@ -1,0 +1,471 @@
+{
+  "guild": {
+    "id": "977135636186288138",
+    "name": "Pokémon Quetzal",
+    "iconUrl": "https://cdn.discordapp.com/icons/977135636186288138/a_f8fa6f20a69475931fbdcbcf7d96f93c.gif?size=512"
+  },
+  "channel": {
+    "id": "1319848948676169802",
+    "type": "GuildPublicThread",
+    "categoryId": "1316840585876865187",
+    "category": "『\uD83C\uDFAE』game-modes",
+    "name": "⭐ INFORMACIÓN ⭐",
+    "topic": null
+  },
+  "dateRange": {
+    "after": null,
+    "before": null
+  },
+  "exportedAt": "2026-12-06T22:35:54.0140526+05:30",
+  "messages": [
+    {
+      "id": "1319848948676169802",
+      "type": "Default",
+      "timestamp": "2024-12-21T07:38:30.972+05:30",
+      "timestampEdited": "2024-12-21T07:38:56.499+05:30",
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "# \uD83D\uDCABRADIANTLOCKE\uD83D\uDCAB\n\uD83D\uDCDDParecería igual al shinylocke,pero tiene más añadidos",
+      "author": {
+        "id": "1058946382028886046",
+        "name": "shadow_miku.",
+        "discriminator": "0000",
+        "nickname": "⭐lolo⭐",
+        "color": "#FF5DD6",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "1205481670988529696",
+            "name": "Administrador",
+            "color": "#FF5DD6",
+            "position": 47
+          },
+          {
+            "id": "1166421339234652160",
+            "name": "\uD83D\uDC64Moderador\uD83D\uDC64",
+            "color": "#64A2B9",
+            "position": 41
+          },
+          {
+            "id": "977756876911575130",
+            "name": "\uD83C\uDF1BMaestro de los sprites\uD83C\uDF1C",
+            "color": "#BAA685",
+            "position": 39
+          },
+          {
+            "id": "1479532302676660394",
+            "name": "\uD83C\uDFA9Spriter Trainers\uD83C\uDFA9",
+            "color": "#CE415F",
+            "position": 30
+          },
+          {
+            "id": "983089321382920232",
+            "name": "\uD83C\uDFA9Spriter\uD83C\uDFA9",
+            "color": "#907575",
+            "position": 28
+          },
+          {
+            "id": "977268455403323432",
+            "name": "\uD83C\uDF41Veterano\uD83C\uDF41",
+            "color": "#464646",
+            "position": 15
+          },
+          {
+            "id": "1325158254426456115",
+            "name": "♏tier 5♏",
+            "color": "#FFEE00",
+            "position": 14
+          },
+          {
+            "id": "1220536839941783572",
+            "name": "\uD83E\uDDE7tier 4\uD83E\uDDE7",
+            "color": "#6B52B3",
+            "position": 13
+          },
+          {
+            "id": "1197631864823890000",
+            "name": "\uD83D\uDD25tier 3\uD83D\uDD25",
+            "color": "#987455",
+            "position": 12
+          },
+          {
+            "id": "1197631720690823330",
+            "name": "\uD83D\uDCA7tier 2\uD83D\uDCA7",
+            "color": "#33738B",
+            "position": 11
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/1058946382028886046/54e7d360037ea1d09e812eeeda52cf2a.png?size=512"
+      },
+      "attachments": [
+        {
+          "id": "1319848948424249436",
+          "url": "https://cdn.discordapp.com/attachments/1316840585876865187/1319848948424249436/211_sin_titulo_20241220210545.png?ex=6b16bdde&is=6b156c5e&hm=f6afe8bebc9c472f7299b97e5872e043400cbb83a86d3df2046606c185c881d2&",
+          "fileName": "211_sin_titulo_20241220210545.png",
+          "fileSizeBytes": 46824
+        }
+      ],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [],
+      "mentions": [],
+      "inlineEmojis": [
+        {
+          "id": "",
+          "name": "\uD83D\uDCAB",
+          "code": "dizzy",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.jsdelivr.net/gh/twitter/twemoji@latest/assets/svg/1f4ab.svg"
+        },
+        {
+          "id": "",
+          "name": "\uD83D\uDCDD",
+          "code": "pencil",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.jsdelivr.net/gh/twitter/twemoji@latest/assets/svg/1f4dd.svg"
+        }
+      ]
+    },
+    {
+      "id": "1319849186543407144",
+      "type": "Default",
+      "timestamp": "2024-12-21T07:39:27.684+05:30",
+      "timestampEdited": null,
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "\uD83D\uDCDDa continuación la configuración requerida para este modo de juego",
+      "author": {
+        "id": "1058946382028886046",
+        "name": "shadow_miku.",
+        "discriminator": "0000",
+        "nickname": "⭐lolo⭐",
+        "color": "#FF5DD6",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "1205481670988529696",
+            "name": "Administrador",
+            "color": "#FF5DD6",
+            "position": 47
+          },
+          {
+            "id": "1166421339234652160",
+            "name": "\uD83D\uDC64Moderador\uD83D\uDC64",
+            "color": "#64A2B9",
+            "position": 41
+          },
+          {
+            "id": "977756876911575130",
+            "name": "\uD83C\uDF1BMaestro de los sprites\uD83C\uDF1C",
+            "color": "#BAA685",
+            "position": 39
+          },
+          {
+            "id": "1479532302676660394",
+            "name": "\uD83C\uDFA9Spriter Trainers\uD83C\uDFA9",
+            "color": "#CE415F",
+            "position": 30
+          },
+          {
+            "id": "983089321382920232",
+            "name": "\uD83C\uDFA9Spriter\uD83C\uDFA9",
+            "color": "#907575",
+            "position": 28
+          },
+          {
+            "id": "977268455403323432",
+            "name": "\uD83C\uDF41Veterano\uD83C\uDF41",
+            "color": "#464646",
+            "position": 15
+          },
+          {
+            "id": "1325158254426456115",
+            "name": "♏tier 5♏",
+            "color": "#FFEE00",
+            "position": 14
+          },
+          {
+            "id": "1220536839941783572",
+            "name": "\uD83E\uDDE7tier 4\uD83E\uDDE7",
+            "color": "#6B52B3",
+            "position": 13
+          },
+          {
+            "id": "1197631864823890000",
+            "name": "\uD83D\uDD25tier 3\uD83D\uDD25",
+            "color": "#987455",
+            "position": 12
+          },
+          {
+            "id": "1197631720690823330",
+            "name": "\uD83D\uDCA7tier 2\uD83D\uDCA7",
+            "color": "#33738B",
+            "position": 11
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/1058946382028886046/54e7d360037ea1d09e812eeeda52cf2a.png?size=512"
+      },
+      "attachments": [],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [],
+      "mentions": [],
+      "inlineEmojis": [
+        {
+          "id": "",
+          "name": "\uD83D\uDCDD",
+          "code": "pencil",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.jsdelivr.net/gh/twitter/twemoji@latest/assets/svg/1f4dd.svg"
+        }
+      ]
+    },
+    {
+      "id": "1319849309977579520",
+      "type": "Default",
+      "timestamp": "2024-12-21T07:39:57.113+05:30",
+      "timestampEdited": null,
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "",
+      "author": {
+        "id": "1058946382028886046",
+        "name": "shadow_miku.",
+        "discriminator": "0000",
+        "nickname": "⭐lolo⭐",
+        "color": "#FF5DD6",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "1205481670988529696",
+            "name": "Administrador",
+            "color": "#FF5DD6",
+            "position": 47
+          },
+          {
+            "id": "1166421339234652160",
+            "name": "\uD83D\uDC64Moderador\uD83D\uDC64",
+            "color": "#64A2B9",
+            "position": 41
+          },
+          {
+            "id": "977756876911575130",
+            "name": "\uD83C\uDF1BMaestro de los sprites\uD83C\uDF1C",
+            "color": "#BAA685",
+            "position": 39
+          },
+          {
+            "id": "1479532302676660394",
+            "name": "\uD83C\uDFA9Spriter Trainers\uD83C\uDFA9",
+            "color": "#CE415F",
+            "position": 30
+          },
+          {
+            "id": "983089321382920232",
+            "name": "\uD83C\uDFA9Spriter\uD83C\uDFA9",
+            "color": "#907575",
+            "position": 28
+          },
+          {
+            "id": "977268455403323432",
+            "name": "\uD83C\uDF41Veterano\uD83C\uDF41",
+            "color": "#464646",
+            "position": 15
+          },
+          {
+            "id": "1325158254426456115",
+            "name": "♏tier 5♏",
+            "color": "#FFEE00",
+            "position": 14
+          },
+          {
+            "id": "1220536839941783572",
+            "name": "\uD83E\uDDE7tier 4\uD83E\uDDE7",
+            "color": "#6B52B3",
+            "position": 13
+          },
+          {
+            "id": "1197631864823890000",
+            "name": "\uD83D\uDD25tier 3\uD83D\uDD25",
+            "color": "#987455",
+            "position": 12
+          },
+          {
+            "id": "1197631720690823330",
+            "name": "\uD83D\uDCA7tier 2\uD83D\uDCA7",
+            "color": "#33738B",
+            "position": 11
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/1058946382028886046/54e7d360037ea1d09e812eeeda52cf2a.png?size=512"
+      },
+      "attachments": [
+        {
+          "id": "1319849309155364955",
+          "url": "https://cdn.discordapp.com/attachments/1319848948676169802/1319849309155364955/PokemonQuetzalSpanishAlpha8v0oldsav_1734746129469.png?ex=6b16be34&is=6b156cb4&hm=b923599fa2dacd1ce76dd19f27b4143087f9e410cbe8a7db04ab98883fb97c5b&",
+          "fileName": "PokemonQuetzalSpanishAlpha8v0oldsav_1734746129469.png",
+          "fileSizeBytes": 4154
+        },
+        {
+          "id": "1319849309390377101",
+          "url": "https://cdn.discordapp.com/attachments/1319848948676169802/1319849309390377101/PokemonQuetzalSpanishAlpha8v0oldsav_1734746142791.png?ex=6b16be34&is=6b156cb4&hm=546fcf0843e1ba13b36781d2c3961d6c960f28fe1fb92c59bb42774dc9f4aa47&",
+          "fileName": "PokemonQuetzalSpanishAlpha8v0oldsav_1734746142791.png",
+          "fileSizeBytes": 4243
+        },
+        {
+          "id": "1319849309583179786",
+          "url": "https://cdn.discordapp.com/attachments/1319848948676169802/1319849309583179786/PokemonQuetzalSpanishAlpha8v0oldsav_1734746158020.png?ex=6b16be35&is=6b156cb5&hm=598f9554c35e34d2b0160c9bee90508b26074637bec1c48a8b555fb8ac47e546&",
+          "fileName": "PokemonQuetzalSpanishAlpha8v0oldsav_1734746158020.png",
+          "fileSizeBytes": 3846
+        },
+        {
+          "id": "1319849309784768683",
+          "url": "https://cdn.discordapp.com/attachments/1319848948676169802/1319849309784768683/PokemonQuetzalSpanishAlpha8v0oldsav_1734746213174.png?ex=6b16be35&is=6b156cb5&hm=ac1d5a4835e10f7c95cb9cb72f317edaeed7fd15a8f33ba622259da3767d8225&",
+          "fileName": "PokemonQuetzalSpanishAlpha8v0oldsav_1734746213174.png",
+          "fileSizeBytes": 4066
+        }
+      ],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [],
+      "mentions": [],
+      "inlineEmojis": []
+    },
+    {
+      "id": "1319849341053042729",
+      "type": "Default",
+      "timestamp": "2024-12-21T07:40:04.522+05:30",
+      "timestampEdited": null,
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "",
+      "author": {
+        "id": "1058946382028886046",
+        "name": "shadow_miku.",
+        "discriminator": "0000",
+        "nickname": "⭐lolo⭐",
+        "color": "#FF5DD6",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "1205481670988529696",
+            "name": "Administrador",
+            "color": "#FF5DD6",
+            "position": 47
+          },
+          {
+            "id": "1166421339234652160",
+            "name": "\uD83D\uDC64Moderador\uD83D\uDC64",
+            "color": "#64A2B9",
+            "position": 41
+          },
+          {
+            "id": "977756876911575130",
+            "name": "\uD83C\uDF1BMaestro de los sprites\uD83C\uDF1C",
+            "color": "#BAA685",
+            "position": 39
+          },
+          {
+            "id": "1479532302676660394",
+            "name": "\uD83C\uDFA9Spriter Trainers\uD83C\uDFA9",
+            "color": "#CE415F",
+            "position": 30
+          },
+          {
+            "id": "983089321382920232",
+            "name": "\uD83C\uDFA9Spriter\uD83C\uDFA9",
+            "color": "#907575",
+            "position": 28
+          },
+          {
+            "id": "977268455403323432",
+            "name": "\uD83C\uDF41Veterano\uD83C\uDF41",
+            "color": "#464646",
+            "position": 15
+          },
+          {
+            "id": "1325158254426456115",
+            "name": "♏tier 5♏",
+            "color": "#FFEE00",
+            "position": 14
+          },
+          {
+            "id": "1220536839941783572",
+            "name": "\uD83E\uDDE7tier 4\uD83E\uDDE7",
+            "color": "#6B52B3",
+            "position": 13
+          },
+          {
+            "id": "1197631864823890000",
+            "name": "\uD83D\uDD25tier 3\uD83D\uDD25",
+            "color": "#987455",
+            "position": 12
+          },
+          {
+            "id": "1197631720690823330",
+            "name": "\uD83D\uDCA7tier 2\uD83D\uDCA7",
+            "color": "#33738B",
+            "position": 11
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/1058946382028886046/54e7d360037ea1d09e812eeeda52cf2a.png?size=512"
+      },
+      "attachments": [
+        {
+          "id": "1319849340147204207",
+          "url": "https://cdn.discordapp.com/attachments/1319848948676169802/1319849340147204207/PokemonQuetzalSpanishAlpha8v0oldsav_1734746217703.png?ex=6b16be3c&is=6b156cbc&hm=7bb622a85fb000641d34aa5335acfc85efad856743791b76d1b136d2c5899603&",
+          "fileName": "PokemonQuetzalSpanishAlpha8v0oldsav_1734746217703.png",
+          "fileSizeBytes": 3709
+        },
+        {
+          "id": "1319849340373831701",
+          "url": "https://cdn.discordapp.com/attachments/1319848948676169802/1319849340373831701/PokemonQuetzalSpanishAlpha8v0oldsav_1734746222720.png?ex=6b16be3c&is=6b156cbc&hm=aff605618b256ce68a9a68a91b571fa0ca76040422f7a9b5f569f2aeb88c0985&",
+          "fileName": "PokemonQuetzalSpanishAlpha8v0oldsav_1734746222720.png",
+          "fileSizeBytes": 4047
+        },
+        {
+          "id": "1319849340587610225",
+          "url": "https://cdn.discordapp.com/attachments/1319848948676169802/1319849340587610225/PokemonQuetzalSpanishAlpha8v0oldsav_1734746231409.png?ex=6b16be3c&is=6b156cbc&hm=677958ecc4a9900b8283449222ace3cf4dd4fc95cd614d66ab2ad03e798cc564&",
+          "fileName": "PokemonQuetzalSpanishAlpha8v0oldsav_1734746231409.png",
+          "fileSizeBytes": 4282
+        },
+        {
+          "id": "1319849340797194351",
+          "url": "https://cdn.discordapp.com/attachments/1319848948676169802/1319849340797194351/PokemonQuetzalSpanishAlpha8v0oldsav_1734746234725.png?ex=6b16be3c&is=6b156cbc&hm=3220f394c4fa93d75fe320d362313830f59e59edb75bf7796bc726e0e8265f66&",
+          "fileName": "PokemonQuetzalSpanishAlpha8v0oldsav_1734746234725.png",
+          "fileSizeBytes": 4185
+        }
+      ],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [],
+      "mentions": [],
+      "inlineEmojis": []
+    }
+  ],
+  "messageCount": 4
+}

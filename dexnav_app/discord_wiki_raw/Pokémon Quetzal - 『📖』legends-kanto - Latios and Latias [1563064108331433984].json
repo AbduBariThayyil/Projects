@@ -1,0 +1,377 @@
+{
+  "guild": {
+    "id": "977135636186288138",
+    "name": "Pokémon Quetzal",
+    "iconUrl": "https://cdn.discordapp.com/icons/977135636186288138/a_f8fa6f20a69475931fbdcbcf7d96f93c.gif?size=512"
+  },
+  "channel": {
+    "id": "1563064108331433984",
+    "type": "GuildPublicThread",
+    "categoryId": "1555413681330720778",
+    "category": "『\uD83D\uDCD6』legends-kanto",
+    "name": "Latios and Latias",
+    "topic": null
+  },
+  "dateRange": {
+    "after": null,
+    "before": null
+  },
+  "exportedAt": "2026-12-06T22:19:33.5049209+05:30",
+  "messages": [
+    {
+      "id": "1563064108331433984",
+      "type": "Default",
+      "timestamp": "2026-10-23T11:08:43.753+05:30",
+      "timestampEdited": "2026-10-23T11:09:19.478+05:30",
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "LATIOS\n**__Ubicación:__** Ruta 21\nPersonaje chico ♂️\n6 Pokémon Machos ♂️ \n\nDebes de tocar la Pokéflauta estando en la Ruta.\n\nLATIAS\n**__Ubicación:__** Ruta 21\nPersonaje chica ♀️\n6 Pokémon hembras ♀️\n\nDebes de tocar la Pokéflauta estando en la Ruta.",
+      "author": {
+        "id": "698163596626231399",
+        "name": "hoanheroytb",
+        "discriminator": "0000",
+        "nickname": "Hoàn Hero",
+        "color": "#FFCF00",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "1196468311488221244",
+            "name": "\uD83C\uDF1Earceus\uD83C\uDF1E",
+            "color": "#FFCF00",
+            "position": 26
+          },
+          {
+            "id": "1570122776478617802",
+            "name": "Coleccionista Fan",
+            "color": "#F38B30",
+            "position": 25
+          },
+          {
+            "id": "1573513784805302282",
+            "name": "\uD83D\uDC9B QUETZAL DORADO \uD83D\uDC9B",
+            "color": "#FFCF00",
+            "position": 24
+          },
+          {
+            "id": "1573519267935297627",
+            "name": "\uD83E\uDE99 Fiebre de Dinero \uD83E\uDE99",
+            "color": "#FFEA75",
+            "position": 23
+          },
+          {
+            "id": "1468034180775547036",
+            "name": "Hunter Perma Mega",
+            "color": "#1BBF30",
+            "position": 22
+          },
+          {
+            "id": "1557060423717621830",
+            "name": "Hunter Johto",
+            "color": "#9C9B8D",
+            "position": 21
+          },
+          {
+            "id": "1557054757733142701",
+            "name": "Hunter Kanto",
+            "color": "#C01515",
+            "position": 20
+          },
+          {
+            "id": "1197631864823890000",
+            "name": "\uD83D\uDD25tier 3\uD83D\uDD25",
+            "color": "#987455",
+            "position": 12
+          },
+          {
+            "id": "1197631720690823330",
+            "name": "\uD83D\uDCA7tier 2\uD83D\uDCA7",
+            "color": "#33738B",
+            "position": 11
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/698163596626231399/2990bea02d8a17b0def98c00bd268379.png?size=512"
+      },
+      "attachments": [
+        {
+          "id": "1563064258332205126",
+          "url": "https://cdn.discordapp.com/attachments/1563064108331433984/1563064258332205126/images_2.jpg?ex=6b164687&is=6b14f507&hm=356aeb224f6bb74eaf8c11cd32435d217ae7627ef1d44260d5ecb14f88348057&",
+          "fileName": "images_2.jpg",
+          "fileSizeBytes": 33132
+        },
+        {
+          "id": "1563064259011940432",
+          "url": "https://cdn.discordapp.com/attachments/1563064108331433984/1563064259011940432/PokemonQuetzalEnglishAlpha9v1_1792728639133.png?ex=6b164687&is=6b14f507&hm=fef79e5bcb18c2e3d477d04f3f0b1b271d814bf3e24bc50a52e0fb1aada87686&",
+          "fileName": "PokemonQuetzalEnglishAlpha9v1_1792728639133.png",
+          "fileSizeBytes": 8481
+        },
+        {
+          "id": "1563064259397550131",
+          "url": "https://cdn.discordapp.com/attachments/1563064108331433984/1563064259397550131/PokemonQuetzalEnglishAlpha9v1_1792728649893.png?ex=6b164687&is=6b14f507&hm=376d44a19e704e5683562db887a77d0ce3a06559f9b4b6068aa7b3d436c2a1a1&",
+          "fileName": "PokemonQuetzalEnglishAlpha9v1_1792728649893.png",
+          "fileSizeBytes": 9253
+        }
+      ],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [
+        {
+          "emoji": {
+            "id": "1237829068674830496",
+            "name": "AyameHeart",
+            "code": "AyameHeart",
+            "isAnimated": false,
+            "imageUrl": "https://cdn.discordapp.com/emojis/1237829068674830496.png"
+          },
+          "count": 1,
+          "users": []
+        },
+        {
+          "emoji": {
+            "id": "1278796952032510002",
+            "name": "AAAAAAA",
+            "code": "AAAAAAA",
+            "isAnimated": false,
+            "imageUrl": "https://cdn.discordapp.com/emojis/1278796952032510002.png"
+          },
+          "count": 6,
+          "users": [
+            {
+              "id": "869022570354196510",
+              "name": "exuberant_fox_37611",
+              "discriminator": "0000",
+              "nickname": "HDenis06 \uD83C\uDDF8\uD83C\uDDFB",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/869022570354196510/177b3fac4a4b0eb7e130ea8d74d32084.png?size=512"
+            },
+            {
+              "id": "937706383837642834",
+              "name": "moenrheb10",
+              "discriminator": "0000",
+              "nickname": "Midori",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/937706383837642834/c01b7867c452e8b90475ff855890c015.png?size=512"
+            },
+            {
+              "id": "1126540398404321321",
+              "name": "niiqiie",
+              "discriminator": "0000",
+              "nickname": "\uD83C\uDF53刀ﾉﾉゐﾉﾉ乇\uD83C\uDF53",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/1126540398404321321/2c2bcdd1eabcdce4b1354df9ff56b457.png?size=512"
+            },
+            {
+              "id": "1386198790087639100",
+              "name": "alex0123450.",
+              "discriminator": "0000",
+              "nickname": "791613",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/1386198790087639100/7d1e7fd68d62007220bc0f523f9b720b.png?size=512"
+            },
+            {
+              "id": "1536023896539537509",
+              "name": "abraham002449",
+              "discriminator": "0000",
+              "nickname": "Abraham",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/1536023896539537509/a37e3fe4dbf0a37793428672cfc75feb.png?size=512"
+            },
+            {
+              "id": "1555772294104748095",
+              "name": "mdoc0923_59583",
+              "discriminator": "0000",
+              "nickname": "Mdoc",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/1555772294104748095/1628fc11e7961d85181295493426b775.png?size=512"
+            }
+          ]
+        },
+        {
+          "emoji": {
+            "id": "977266130647404574",
+            "name": "EeveeCool",
+            "code": "EeveeCool",
+            "isAnimated": false,
+            "imageUrl": "https://cdn.discordapp.com/emojis/977266130647404574.png"
+          },
+          "count": 1,
+          "users": [
+            {
+              "id": "985758878677471273",
+              "name": "kunikida9501",
+              "discriminator": "0000",
+              "nickname": "Rojo",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/985758878677471273/fa0d23e129b86c286a3366c43d0fdc3a.png?size=512"
+            }
+          ]
+        },
+        {
+          "emoji": {
+            "id": "",
+            "name": "✅",
+            "code": "white_check_mark",
+            "isAnimated": false,
+            "imageUrl": "https://cdn.jsdelivr.net/gh/twitter/twemoji@latest/assets/svg/2705.svg"
+          },
+          "count": 1,
+          "users": [
+            {
+              "id": "907306967477932105",
+              "name": "tamer._.",
+              "discriminator": "0000",
+              "nickname": "Tamer",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/907306967477932105/011c79d87e346b06cbf6e1bb80fdf201.png?size=512"
+            }
+          ]
+        }
+      ],
+      "mentions": [],
+      "inlineEmojis": []
+    },
+    {
+      "id": "1563210905800413195",
+      "type": "Default",
+      "timestamp": "2026-10-23T20:52:02.997+05:30",
+      "timestampEdited": "2026-10-23T20:52:30.338+05:30",
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "English Translation \n\nLATIOS\n**__Location:__** Route 21\n- Player : Boy ♂️\n- 6 Pokémon Male ♂️ \n\nUse Poke Flute in Route 21\n\nLATIAS\n**__Location:__** Route 21\n- Player : Girl ♀️\n- 6 Pokémon Female ♀️\n\nUse Poke Flute in Route 21",
+      "author": {
+        "id": "698163596626231399",
+        "name": "hoanheroytb",
+        "discriminator": "0000",
+        "nickname": "Hoàn Hero",
+        "color": "#FFCF00",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "1196468311488221244",
+            "name": "\uD83C\uDF1Earceus\uD83C\uDF1E",
+            "color": "#FFCF00",
+            "position": 26
+          },
+          {
+            "id": "1570122776478617802",
+            "name": "Coleccionista Fan",
+            "color": "#F38B30",
+            "position": 25
+          },
+          {
+            "id": "1573513784805302282",
+            "name": "\uD83D\uDC9B QUETZAL DORADO \uD83D\uDC9B",
+            "color": "#FFCF00",
+            "position": 24
+          },
+          {
+            "id": "1573519267935297627",
+            "name": "\uD83E\uDE99 Fiebre de Dinero \uD83E\uDE99",
+            "color": "#FFEA75",
+            "position": 23
+          },
+          {
+            "id": "1468034180775547036",
+            "name": "Hunter Perma Mega",
+            "color": "#1BBF30",
+            "position": 22
+          },
+          {
+            "id": "1557060423717621830",
+            "name": "Hunter Johto",
+            "color": "#9C9B8D",
+            "position": 21
+          },
+          {
+            "id": "1557054757733142701",
+            "name": "Hunter Kanto",
+            "color": "#C01515",
+            "position": 20
+          },
+          {
+            "id": "1197631864823890000",
+            "name": "\uD83D\uDD25tier 3\uD83D\uDD25",
+            "color": "#987455",
+            "position": 12
+          },
+          {
+            "id": "1197631720690823330",
+            "name": "\uD83D\uDCA7tier 2\uD83D\uDCA7",
+            "color": "#33738B",
+            "position": 11
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/698163596626231399/2990bea02d8a17b0def98c00bd268379.png?size=512"
+      },
+      "attachments": [],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [
+        {
+          "emoji": {
+            "id": "",
+            "name": "\uD83D\uDC4D",
+            "code": "thumbsup",
+            "isAnimated": false,
+            "imageUrl": "https://cdn.jsdelivr.net/gh/twitter/twemoji@latest/assets/svg/1f44d.svg"
+          },
+          "count": 1,
+          "users": [
+            {
+              "id": "1126540398404321321",
+              "name": "niiqiie",
+              "discriminator": "0000",
+              "nickname": "\uD83C\uDF53刀ﾉﾉゐﾉﾉ乇\uD83C\uDF53",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/1126540398404321321/2c2bcdd1eabcdce4b1354df9ff56b457.png?size=512"
+            }
+          ]
+        },
+        {
+          "emoji": {
+            "id": "",
+            "name": "❤️",
+            "code": "heart",
+            "isAnimated": false,
+            "imageUrl": "https://cdn.jsdelivr.net/gh/twitter/twemoji@latest/assets/svg/2764.svg"
+          },
+          "count": 1,
+          "users": [
+            {
+              "id": "1101903939626078308",
+              "name": "ratsds",
+              "discriminator": "0000",
+              "nickname": "Ratt",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/1101903939626078308/741c492f402647f37298731837081522.png?size=512"
+            }
+          ]
+        }
+      ],
+      "mentions": [],
+      "inlineEmojis": []
+    }
+  ],
+  "messageCount": 2
+}

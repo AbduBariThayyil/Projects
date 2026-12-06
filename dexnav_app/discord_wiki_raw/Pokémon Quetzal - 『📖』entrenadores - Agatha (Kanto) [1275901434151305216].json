@@ -1,0 +1,144 @@
+{
+  "guild": {
+    "id": "977135636186288138",
+    "name": "Pokémon Quetzal",
+    "iconUrl": "https://cdn.discordapp.com/icons/977135636186288138/a_f8fa6f20a69475931fbdcbcf7d96f93c.gif?size=512"
+  },
+  "channel": {
+    "id": "1275901434151305216",
+    "type": "GuildPublicThread",
+    "categoryId": "1275892501609189377",
+    "category": "『\uD83D\uDCD6』entrenadores",
+    "name": "Agatha (Kanto)",
+    "topic": null
+  },
+  "dateRange": {
+    "after": null,
+    "before": null
+  },
+  "exportedAt": "2026-12-06T22:06:10.5623118+05:30",
+  "messages": [
+    {
+      "id": "1275901434151305216",
+      "type": "Default",
+      "timestamp": "2024-08-22T01:06:47.004+05:30",
+      "timestampEdited": null,
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": ":ball: Recompensa:\n:derehbodrio: Gastly Radiante.\n\n:mapa: Localizacion:\nEn MT.PYRE.\n\n:ball: Equipo:\nMimikyu: :tfantasma: :thada: \nMarowak (alola): :tfuego: :tfantasma: \nMega Gengar: :tfantasma: :tveneno: \nDragapult: :tdragon: :tfantasma: \nFlutterMane: :tfantasma: :thada: \nAnnihilape: :tlucha: :tfantasma:",
+      "author": {
+        "id": "912094536203915324",
+        "name": "zero.12345678",
+        "discriminator": "0000",
+        "nickname": "Crown",
+        "color": "#BAA685",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "977756876911575130",
+            "name": "\uD83C\uDF1BMaestro de los sprites\uD83C\uDF1C",
+            "color": "#BAA685",
+            "position": 39
+          },
+          {
+            "id": "983089321382920232",
+            "name": "\uD83C\uDFA9Spriter\uD83C\uDFA9",
+            "color": "#907575",
+            "position": 28
+          },
+          {
+            "id": "977268455403323432",
+            "name": "\uD83C\uDF41Veterano\uD83C\uDF41",
+            "color": "#464646",
+            "position": 15
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/912094536203915324/c72a04e91f96600a0823d64c11dace3b.png?size=512"
+      },
+      "attachments": [
+        {
+          "id": "1275901434692501664",
+          "url": "https://cdn.discordapp.com/attachments/1275901434151305216/1275901434692501664/Screenshot_2024-08-19-19-52-25-169.jpg?ex=6b16620f&is=6b15108f&hm=039d3429b4a87f4a8b89ee273c03faa360c9e3e3a514aba75f4b3f22d42aa971&",
+          "fileName": "Screenshot_2024-08-19-19-52-25-169.jpg",
+          "fileSizeBytes": 90917
+        }
+      ],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [],
+      "mentions": [],
+      "inlineEmojis": [
+        {
+          "id": "1275159953187012638",
+          "name": "ball",
+          "code": "ball",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1275159953187012638.png"
+        },
+        {
+          "id": "1247708063041978419",
+          "name": "derehbodrio",
+          "code": "derehbodrio",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1247708063041978419.png"
+        },
+        {
+          "id": "1275161273553916067",
+          "name": "mapa",
+          "code": "mapa",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1275161273553916067.png"
+        },
+        {
+          "id": "1231143043739025438",
+          "name": "tfantasma",
+          "code": "tfantasma",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1231143043739025438.png"
+        },
+        {
+          "id": "1231135490003177483",
+          "name": "thada",
+          "code": "thada",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1231135490003177483.png"
+        },
+        {
+          "id": "1231143124810858506",
+          "name": "tfuego",
+          "code": "tfuego",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1231143124810858506.png"
+        },
+        {
+          "id": "1231135821634076682",
+          "name": "tveneno",
+          "code": "tveneno",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1231135821634076682.png"
+        },
+        {
+          "id": "1231145413294428240",
+          "name": "tdragon",
+          "code": "tdragon",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1231145413294428240.png"
+        },
+        {
+          "id": "1231135562468163594",
+          "name": "tlucha",
+          "code": "tlucha",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1231135562468163594.png"
+        }
+      ]
+    }
+  ],
+  "messageCount": 1
+}

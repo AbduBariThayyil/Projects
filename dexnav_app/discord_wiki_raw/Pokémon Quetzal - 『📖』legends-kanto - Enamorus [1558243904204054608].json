@@ -1,0 +1,105 @@
+{
+  "guild": {
+    "id": "977135636186288138",
+    "name": "Pokémon Quetzal",
+    "iconUrl": "https://cdn.discordapp.com/icons/977135636186288138/a_f8fa6f20a69475931fbdcbcf7d96f93c.gif?size=512"
+  },
+  "channel": {
+    "id": "1558243904204054608",
+    "type": "GuildPublicThread",
+    "categoryId": "1555413681330720778",
+    "category": "『\uD83D\uDCD6』legends-kanto",
+    "name": "Enamorus",
+    "topic": null
+  },
+  "dateRange": {
+    "after": null,
+    "before": null
+  },
+  "exportedAt": "2026-12-06T22:24:34.8777136+05:30",
+  "messages": [
+    {
+      "id": "1558243904204054608",
+      "type": "Default",
+      "timestamp": "2026-10-10T03:54:57.534+05:30",
+      "timestampEdited": "2026-10-10T10:07:25.94+05:30",
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "• Ruta 25 / Casa de Bill\n\n• Equipo conformado por un Pokémon tipo Hada/Volador + 5 Pokémon tipo hada\n\n• Haber conseguido las 8 medallas",
+      "author": {
+        "id": "1193913714236215350",
+        "name": "grobart_0",
+        "discriminator": "0000",
+        "nickname": "grobArt_\uD83C\uDF69",
+        "color": "#C01515",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "1557054757733142701",
+            "name": "Hunter Kanto",
+            "color": "#C01515",
+            "position": 20
+          },
+          {
+            "id": "1197631720690823330",
+            "name": "\uD83D\uDCA7tier 2\uD83D\uDCA7",
+            "color": "#33738B",
+            "position": 11
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/1193913714236215350/f8aba1b7d00bc59cfe510910eed31ebf.png?size=512"
+      },
+      "attachments": [
+        {
+          "id": "1558243904514691254",
+          "url": "https://cdn.discordapp.com/attachments/1558243904204054608/1558243904514691254/screenshot_20261009161027.png?ex=6b168979&is=6b1537f9&hm=8b43222728c4ab620fd45a306f7c5b4e4bea797586e9faba3b84ea502b31150a&",
+          "fileName": "screenshot_20261009161027.png",
+          "fileSizeBytes": 39165
+        }
+      ],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [
+        {
+          "emoji": {
+            "id": "977415897163628635",
+            "name": "pqwe",
+            "code": "pqwe",
+            "isAnimated": false,
+            "imageUrl": "https://cdn.discordapp.com/emojis/977415897163628635.png"
+          },
+          "count": 2,
+          "users": [
+            {
+              "id": "762081426895667240",
+              "name": "wtexz",
+              "discriminator": "0000",
+              "nickname": "ᴡʜɪᴛᴇxᴢ",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/762081426895667240/d8d54e9e47d5562355005796b58bbc1b.png?size=512"
+            },
+            {
+              "id": "1199397800669085717",
+              "name": "hatsu_hiroto",
+              "discriminator": "0000",
+              "nickname": "jk_.s1lv4zx",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/1199397800669085717/29fa200af81cb0c6b01e558c3f9cd237.png?size=512"
+            }
+          ]
+        }
+      ],
+      "mentions": [],
+      "inlineEmojis": []
+    }
+  ],
+  "messageCount": 1
+}

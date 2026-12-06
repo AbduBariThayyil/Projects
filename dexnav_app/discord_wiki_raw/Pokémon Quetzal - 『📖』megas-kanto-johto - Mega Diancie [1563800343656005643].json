@@ -1,0 +1,122 @@
+{
+  "guild": {
+    "id": "977135636186288138",
+    "name": "Pokémon Quetzal",
+    "iconUrl": "https://cdn.discordapp.com/icons/977135636186288138/a_f8fa6f20a69475931fbdcbcf7d96f93c.gif?size=512"
+  },
+  "channel": {
+    "id": "1563800343656005643",
+    "type": "GuildPublicThread",
+    "categoryId": "1557581524940095598",
+    "category": "『\uD83D\uDCD6』megas-kanto-johto",
+    "name": "Mega Diancie",
+    "topic": null
+  },
+  "dateRange": {
+    "after": null,
+    "before": null
+  },
+  "exportedAt": "2026-12-06T22:28:48.6937441+05:30",
+  "messages": [
+    {
+      "id": "1563800343656005643",
+      "type": "Default",
+      "timestamp": "2026-10-25T11:54:15.933+05:30",
+      "timestampEdited": null,
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "Location : Route 47 Cave",
+      "author": {
+        "id": "698163596626231399",
+        "name": "hoanheroytb",
+        "discriminator": "0000",
+        "nickname": "Hoàn Hero",
+        "color": "#FFCF00",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "1196468311488221244",
+            "name": "\uD83C\uDF1Earceus\uD83C\uDF1E",
+            "color": "#FFCF00",
+            "position": 26
+          },
+          {
+            "id": "1570122776478617802",
+            "name": "Coleccionista Fan",
+            "color": "#F38B30",
+            "position": 25
+          },
+          {
+            "id": "1573513784805302282",
+            "name": "\uD83D\uDC9B QUETZAL DORADO \uD83D\uDC9B",
+            "color": "#FFCF00",
+            "position": 24
+          },
+          {
+            "id": "1573519267935297627",
+            "name": "\uD83E\uDE99 Fiebre de Dinero \uD83E\uDE99",
+            "color": "#FFEA75",
+            "position": 23
+          },
+          {
+            "id": "1468034180775547036",
+            "name": "Hunter Perma Mega",
+            "color": "#1BBF30",
+            "position": 22
+          },
+          {
+            "id": "1557060423717621830",
+            "name": "Hunter Johto",
+            "color": "#9C9B8D",
+            "position": 21
+          },
+          {
+            "id": "1557054757733142701",
+            "name": "Hunter Kanto",
+            "color": "#C01515",
+            "position": 20
+          },
+          {
+            "id": "1197631864823890000",
+            "name": "\uD83D\uDD25tier 3\uD83D\uDD25",
+            "color": "#987455",
+            "position": 12
+          },
+          {
+            "id": "1197631720690823330",
+            "name": "\uD83D\uDCA7tier 2\uD83D\uDCA7",
+            "color": "#33738B",
+            "position": 11
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/698163596626231399/2990bea02d8a17b0def98c00bd268379.png?size=512"
+      },
+      "attachments": [
+        {
+          "id": "1563800343928639549",
+          "url": "https://cdn.discordapp.com/attachments/1563800343656005643/1563800343928639549/Screenshot_2026-10-25-13-14-20-690_com.fastemulator.gba.jpg?ex=6b16510f&is=6b14ff8f&hm=ac72d629b91389e566af9394f25b5bdf9e6733718d26da70dccacd7ad3373b53&",
+          "fileName": "Screenshot_2026-10-25-13-14-20-690_com.fastemulator.gba.jpg",
+          "fileSizeBytes": 159431
+        },
+        {
+          "id": "1563800344377692180",
+          "url": "https://cdn.discordapp.com/attachments/1563800343656005643/1563800344377692180/Screenshot_2026-10-25-13-16-55-321_com.fastemulator.gba.jpg?ex=6b165110&is=6b14ff90&hm=6c0622ef456cc35756877e82971cd213ea67e82d33ce4de9043da847caee98cb&",
+          "fileName": "Screenshot_2026-10-25-13-16-55-321_com.fastemulator.gba.jpg",
+          "fileSizeBytes": 142726
+        }
+      ],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [],
+      "mentions": [],
+      "inlineEmojis": []
+    }
+  ],
+  "messageCount": 1
+}

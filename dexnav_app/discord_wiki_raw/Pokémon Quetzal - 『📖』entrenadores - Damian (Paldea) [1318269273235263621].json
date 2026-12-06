@@ -1,0 +1,322 @@
+{
+  "guild": {
+    "id": "977135636186288138",
+    "name": "Pokémon Quetzal",
+    "iconUrl": "https://cdn.discordapp.com/icons/977135636186288138/a_f8fa6f20a69475931fbdcbcf7d96f93c.gif?size=512"
+  },
+  "channel": {
+    "id": "1318269273235263621",
+    "type": "GuildPublicThread",
+    "categoryId": "1275892501609189377",
+    "category": "『\uD83D\uDCD6』entrenadores",
+    "name": "Damian (Paldea)",
+    "topic": null
+  },
+  "dateRange": {
+    "after": null,
+    "before": null
+  },
+  "exportedAt": "2026-12-06T21:59:02.3496218+05:30",
+  "messages": [
+    {
+      "id": "1318269273235263621",
+      "type": "Default",
+      "timestamp": "2024-12-16T23:01:26.998+05:30",
+      "timestampEdited": null,
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": ":ball: Recompensa:\n:derehhappy: Maschiff Radiante.\n\n:mapa: Localización:\nEn la Zona Zafari.\n\n:ball: Equipo:\nGarganacl: :troca: \nScovillian: :tplanta: :tfuego: \nMabostiff: :tsiniestro: \nToedcruel: :ttierra: :tplanta: \nCloyster: :tagua: :thielo: \nGreedent: :tnormal:\n\nMuchas gracias a @Ｓｈｉｒｏｚ y al @Eltoad por ayudarme en Juntar la Informacion :sadjotchua:",
+      "author": {
+        "id": "912094536203915324",
+        "name": "zero.12345678",
+        "discriminator": "0000",
+        "nickname": "Crown",
+        "color": "#BAA685",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "977756876911575130",
+            "name": "\uD83C\uDF1BMaestro de los sprites\uD83C\uDF1C",
+            "color": "#BAA685",
+            "position": 39
+          },
+          {
+            "id": "983089321382920232",
+            "name": "\uD83C\uDFA9Spriter\uD83C\uDFA9",
+            "color": "#907575",
+            "position": 28
+          },
+          {
+            "id": "977268455403323432",
+            "name": "\uD83C\uDF41Veterano\uD83C\uDF41",
+            "color": "#464646",
+            "position": 15
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/912094536203915324/c72a04e91f96600a0823d64c11dace3b.png?size=512"
+      },
+      "attachments": [
+        {
+          "id": "1318269273944363028",
+          "url": "https://cdn.discordapp.com/attachments/1318269273235263621/1318269273944363028/Screenshot_2024-12-15-16-44-33-614.jpg?ex=6b1644af&is=6b14f32f&hm=d579a577e0e8e432eadf0b155ac747827ae683084a23d3b465f3e77e6532ac4c&",
+          "fileName": "Screenshot_2024-12-15-16-44-33-614.jpg",
+          "fileSizeBytes": 102893
+        }
+      ],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [
+        {
+          "emoji": {
+            "id": "",
+            "name": "\uD83C\uDDE9",
+            "code": "regional_indicator_d",
+            "isAnimated": false,
+            "imageUrl": "https://cdn.jsdelivr.net/gh/twitter/twemoji@latest/assets/svg/1f1e9.svg"
+          },
+          "count": 2,
+          "users": [
+            {
+              "id": "830276804484530176",
+              "name": "eltoad_low",
+              "discriminator": "0000",
+              "nickname": "Eltoad",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/830276804484530176/427d4554f0de507bc52151b4f936e002.png?size=512"
+            },
+            {
+              "id": "1201924451927851019",
+              "name": "moeda0348",
+              "discriminator": "0000",
+              "nickname": "Ｓｈｉｒｏｚ",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/1201924451927851019/16f88e6a85777c8649412589792a79b6.png?size=512"
+            }
+          ]
+        },
+        {
+          "emoji": {
+            "id": "",
+            "name": "\uD83C\uDDF3",
+            "code": "regional_indicator_n",
+            "isAnimated": false,
+            "imageUrl": "https://cdn.jsdelivr.net/gh/twitter/twemoji@latest/assets/svg/1f1f3.svg"
+          },
+          "count": 2,
+          "users": [
+            {
+              "id": "830276804484530176",
+              "name": "eltoad_low",
+              "discriminator": "0000",
+              "nickname": "Eltoad",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/830276804484530176/427d4554f0de507bc52151b4f936e002.png?size=512"
+            },
+            {
+              "id": "1201924451927851019",
+              "name": "moeda0348",
+              "discriminator": "0000",
+              "nickname": "Ｓｈｉｒｏｚ",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/1201924451927851019/16f88e6a85777c8649412589792a79b6.png?size=512"
+            }
+          ]
+        },
+        {
+          "emoji": {
+            "id": "1117574297779703929",
+            "name": "carman",
+            "code": "carman",
+            "isAnimated": false,
+            "imageUrl": "https://cdn.discordapp.com/emojis/1117574297779703929.png"
+          },
+          "count": 7,
+          "users": [
+            {
+              "id": "654351093572304907",
+              "name": "yoanthan",
+              "discriminator": "0000",
+              "nickname": "Yoanthan",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/embed/avatars/1.png"
+            },
+            {
+              "id": "737170345404006420",
+              "name": "nameless98pe",
+              "discriminator": "0000",
+              "nickname": "Nameless",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/737170345404006420/a063d1589639092aee39cd63301776b0.png?size=512"
+            },
+            {
+              "id": "830276804484530176",
+              "name": "eltoad_low",
+              "discriminator": "0000",
+              "nickname": "Eltoad",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/830276804484530176/427d4554f0de507bc52151b4f936e002.png?size=512"
+            },
+            {
+              "id": "1197935329919901819",
+              "name": "elperuano0012_87624",
+              "discriminator": "0000",
+              "nickname": "ouɐnɹǝdןƎ",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/1197935329919901819/d2e3c220c36959de5cae6896cdc4af06.png?size=512"
+            },
+            {
+              "id": "1201924451927851019",
+              "name": "moeda0348",
+              "discriminator": "0000",
+              "nickname": "Ｓｈｉｒｏｚ",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/1201924451927851019/16f88e6a85777c8649412589792a79b6.png?size=512"
+            },
+            {
+              "id": "1229046893435293777",
+              "name": "deleted_user_bf619ea7ab7a",
+              "discriminator": "0000",
+              "nickname": "deleted_user_bf619ea7ab7a",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/embed/avatars/4.png"
+            },
+            {
+              "id": "1248014810130550826",
+              "name": "adrian089451",
+              "discriminator": "0000",
+              "nickname": "Adrian\uD83C\uDFAE\uD83D\uDC7E",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/1248014810130550826/05972285e6d4d95aaeb37ef13c0515ec.png?size=512"
+            }
+          ]
+        }
+      ],
+      "mentions": [
+        {
+          "id": "830276804484530176",
+          "name": "eltoad_low",
+          "discriminator": "0000",
+          "nickname": "Eltoad",
+          "color": null,
+          "isBot": false,
+          "roles": [],
+          "avatarUrl": "https://cdn.discordapp.com/avatars/830276804484530176/427d4554f0de507bc52151b4f936e002.png?size=512"
+        },
+        {
+          "id": "1201924451927851019",
+          "name": "moeda0348",
+          "discriminator": "0000",
+          "nickname": "Ｓｈｉｒｏｚ",
+          "color": null,
+          "isBot": false,
+          "roles": [],
+          "avatarUrl": "https://cdn.discordapp.com/avatars/1201924451927851019/16f88e6a85777c8649412589792a79b6.png?size=512"
+        }
+      ],
+      "inlineEmojis": [
+        {
+          "id": "1275159953187012638",
+          "name": "ball",
+          "code": "ball",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1275159953187012638.png"
+        },
+        {
+          "id": "1247724131579854848",
+          "name": "derehhappy",
+          "code": "derehhappy",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1247724131579854848.png"
+        },
+        {
+          "id": "1275161273553916067",
+          "name": "mapa",
+          "code": "mapa",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1275161273553916067.png"
+        },
+        {
+          "id": "1231143421721444433",
+          "name": "troca",
+          "code": "troca",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1231143421721444433.png"
+        },
+        {
+          "id": "1231131303949242420",
+          "name": "tplanta",
+          "code": "tplanta",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1231131303949242420.png"
+        },
+        {
+          "id": "1231143124810858506",
+          "name": "tfuego",
+          "code": "tfuego",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1231143124810858506.png"
+        },
+        {
+          "id": "1231135626292891648",
+          "name": "tsiniestro",
+          "code": "tsiniestro",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1231135626292891648.png"
+        },
+        {
+          "id": "1231135688515391508",
+          "name": "ttierra",
+          "code": "ttierra",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1231135688515391508.png"
+        },
+        {
+          "id": "1231142881117605939",
+          "name": "tagua",
+          "code": "tagua",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1231142881117605939.png"
+        },
+        {
+          "id": "1231143189663055955",
+          "name": "thielo",
+          "code": "thielo",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1231143189663055955.png"
+        },
+        {
+          "id": "1231143264145379400",
+          "name": "tnormal",
+          "code": "tnormal",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1231143264145379400.png"
+        },
+        {
+          "id": "1174139887600009296",
+          "name": "sadjotchua",
+          "code": "sadjotchua",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.discordapp.com/emojis/1174139887600009296.png"
+        }
+      ]
+    }
+  ],
+  "messageCount": 1
+}

@@ -1,0 +1,403 @@
+{
+  "guild": {
+    "id": "977135636186288138",
+    "name": "Pokémon Quetzal",
+    "iconUrl": "https://cdn.discordapp.com/icons/977135636186288138/a_f8fa6f20a69475931fbdcbcf7d96f93c.gif?size=512"
+  },
+  "channel": {
+    "id": "1563331209684062338",
+    "type": "GuildPublicThread",
+    "categoryId": "1555413814021849208",
+    "category": "『\uD83D\uDCD6』legends-johto",
+    "name": "Ogerpon",
+    "topic": null
+  },
+  "dateRange": {
+    "after": null,
+    "before": null
+  },
+  "exportedAt": "2026-12-06T22:11:19.6884538+05:30",
+  "messages": [
+    {
+      "id": "1563331209684062338",
+      "type": "Default",
+      "timestamp": "2026-10-24T04:50:05.678+05:30",
+      "timestampEdited": null,
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "**__Ubicación:__** Ruta 29\n**__Equipo:__**\n— 1 Pokémon Fuego\n— 1 Pokémon Agua\n— 1 Pokémon Roca \n— 3 Pokémon Planta\n\nPueden estar en cualquier orden y repetirse los Pokémon.",
+      "author": {
+        "id": "842784750246428672",
+        "name": "im_gonza_vel",
+        "discriminator": "0000",
+        "nickname": "✿ › Ꙇ’ຕ ɠoᥒⱬᥲ ʋᥱꙆ ~ ✦",
+        "color": "#64A2B9",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "1166421339234652160",
+            "name": "\uD83D\uDC64Moderador\uD83D\uDC64",
+            "color": "#64A2B9",
+            "position": 41
+          },
+          {
+            "id": "1479859599917187346",
+            "name": "⚒️Helper⚒️",
+            "color": null,
+            "position": 27
+          },
+          {
+            "id": "1570122776478617802",
+            "name": "Coleccionista Fan",
+            "color": "#F38B30",
+            "position": 25
+          },
+          {
+            "id": "1573513784805302282",
+            "name": "\uD83D\uDC9B QUETZAL DORADO \uD83D\uDC9B",
+            "color": "#FFCF00",
+            "position": 24
+          },
+          {
+            "id": "1468034180775547036",
+            "name": "Hunter Perma Mega",
+            "color": "#1BBF30",
+            "position": 22
+          },
+          {
+            "id": "1557060423717621830",
+            "name": "Hunter Johto",
+            "color": "#9C9B8D",
+            "position": 21
+          },
+          {
+            "id": "1557054757733142701",
+            "name": "Hunter Kanto",
+            "color": "#C01515",
+            "position": 20
+          },
+          {
+            "id": "1208225132754247740",
+            "name": "\uD83D\uDD2EMonotypes\uD83D\uDD2E",
+            "color": "#5B2877",
+            "position": 17
+          },
+          {
+            "id": "977268455403323432",
+            "name": "\uD83C\uDF41Veterano\uD83C\uDF41",
+            "color": "#464646",
+            "position": 15
+          },
+          {
+            "id": "1325158254426456115",
+            "name": "♏tier 5♏",
+            "color": "#FFEE00",
+            "position": 14
+          },
+          {
+            "id": "1220536839941783572",
+            "name": "\uD83E\uDDE7tier 4\uD83E\uDDE7",
+            "color": "#6B52B3",
+            "position": 13
+          },
+          {
+            "id": "1197631864823890000",
+            "name": "\uD83D\uDD25tier 3\uD83D\uDD25",
+            "color": "#987455",
+            "position": 12
+          },
+          {
+            "id": "1197631720690823330",
+            "name": "\uD83D\uDCA7tier 2\uD83D\uDCA7",
+            "color": "#33738B",
+            "position": 11
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          },
+          {
+            "id": "1350620899224588369",
+            "name": "Español",
+            "color": "#EFB400",
+            "position": 7
+          },
+          {
+            "id": "1350621057702166631",
+            "name": "English",
+            "color": "#59646C",
+            "position": 6
+          },
+          {
+            "id": "1350621183648993400",
+            "name": "Portugués",
+            "color": "#8EDB8E",
+            "position": 5
+          },
+          {
+            "id": "1425535727759786195",
+            "name": "Incense",
+            "color": "#F1C40F",
+            "position": 4
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/842784750246428672/0e7501fe49f747784ff794a4ded43fc8.png?size=512"
+      },
+      "attachments": [
+        {
+          "id": "1563331209889579038",
+          "url": "https://cdn.discordapp.com/attachments/1563331209684062338/1563331209889579038/PokemonQuetzalSpanishAlpha9v1_1792797440449.png?ex=6b169665&is=6b1544e5&hm=80b01392aebb63cd550247cebf01e1e1a412f67014145aebfca60ee80d004a14&",
+          "fileName": "PokemonQuetzalSpanishAlpha9v1_1792797440449.png",
+          "fileSizeBytes": 10436
+        },
+        {
+          "id": "1563331210359607366",
+          "url": "https://cdn.discordapp.com/attachments/1563331209684062338/1563331210359607366/PokemonQuetzalSpanishAlpha9v1_1792797434269.png?ex=6b169665&is=6b1544e5&hm=8eec83272add38979667268ed4838102c3a7f04f391fc1f8e09e9fdacf71010f&",
+          "fileName": "PokemonQuetzalSpanishAlpha9v1_1792797434269.png",
+          "fileSizeBytes": 5340
+        }
+      ],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [
+        {
+          "emoji": {
+            "id": "1318624313657655346",
+            "name": "mevengowe",
+            "code": "mevengowe",
+            "isAnimated": false,
+            "imageUrl": "https://cdn.discordapp.com/emojis/1318624313657655346.png"
+          },
+          "count": 1,
+          "users": [
+            {
+              "id": "698163596626231399",
+              "name": "hoanheroytb",
+              "discriminator": "0000",
+              "nickname": "Hoàn Hero",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/698163596626231399/2990bea02d8a17b0def98c00bd268379.png?size=512"
+            }
+          ]
+        },
+        {
+          "emoji": {
+            "id": "",
+            "name": "❤️",
+            "code": "heart",
+            "isAnimated": false,
+            "imageUrl": "https://cdn.jsdelivr.net/gh/twitter/twemoji@latest/assets/svg/2764.svg"
+          },
+          "count": 1,
+          "users": [
+            {
+              "id": "1318718507713564795",
+              "name": "forzaarabe925262",
+              "discriminator": "0000",
+              "nickname": "Zed",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/1318718507713564795/4235a54aedf24a16b805b144b11cfd19.png?size=512"
+            }
+          ]
+        }
+      ],
+      "mentions": [],
+      "inlineEmojis": []
+    },
+    {
+      "id": "1563331869771304980",
+      "type": "Default",
+      "timestamp": "2026-10-24T04:52:43.055+05:30",
+      "timestampEdited": null,
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "Las máscaras, para cambiar los tipos de Ogerpon, las puedes comprar en el 3er piso del centro comercial de Ciudad Trigal",
+      "author": {
+        "id": "842784750246428672",
+        "name": "im_gonza_vel",
+        "discriminator": "0000",
+        "nickname": "✿ › Ꙇ’ຕ ɠoᥒⱬᥲ ʋᥱꙆ ~ ✦",
+        "color": "#64A2B9",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "1166421339234652160",
+            "name": "\uD83D\uDC64Moderador\uD83D\uDC64",
+            "color": "#64A2B9",
+            "position": 41
+          },
+          {
+            "id": "1479859599917187346",
+            "name": "⚒️Helper⚒️",
+            "color": null,
+            "position": 27
+          },
+          {
+            "id": "1570122776478617802",
+            "name": "Coleccionista Fan",
+            "color": "#F38B30",
+            "position": 25
+          },
+          {
+            "id": "1573513784805302282",
+            "name": "\uD83D\uDC9B QUETZAL DORADO \uD83D\uDC9B",
+            "color": "#FFCF00",
+            "position": 24
+          },
+          {
+            "id": "1468034180775547036",
+            "name": "Hunter Perma Mega",
+            "color": "#1BBF30",
+            "position": 22
+          },
+          {
+            "id": "1557060423717621830",
+            "name": "Hunter Johto",
+            "color": "#9C9B8D",
+            "position": 21
+          },
+          {
+            "id": "1557054757733142701",
+            "name": "Hunter Kanto",
+            "color": "#C01515",
+            "position": 20
+          },
+          {
+            "id": "1208225132754247740",
+            "name": "\uD83D\uDD2EMonotypes\uD83D\uDD2E",
+            "color": "#5B2877",
+            "position": 17
+          },
+          {
+            "id": "977268455403323432",
+            "name": "\uD83C\uDF41Veterano\uD83C\uDF41",
+            "color": "#464646",
+            "position": 15
+          },
+          {
+            "id": "1325158254426456115",
+            "name": "♏tier 5♏",
+            "color": "#FFEE00",
+            "position": 14
+          },
+          {
+            "id": "1220536839941783572",
+            "name": "\uD83E\uDDE7tier 4\uD83E\uDDE7",
+            "color": "#6B52B3",
+            "position": 13
+          },
+          {
+            "id": "1197631864823890000",
+            "name": "\uD83D\uDD25tier 3\uD83D\uDD25",
+            "color": "#987455",
+            "position": 12
+          },
+          {
+            "id": "1197631720690823330",
+            "name": "\uD83D\uDCA7tier 2\uD83D\uDCA7",
+            "color": "#33738B",
+            "position": 11
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          },
+          {
+            "id": "1350620899224588369",
+            "name": "Español",
+            "color": "#EFB400",
+            "position": 7
+          },
+          {
+            "id": "1350621057702166631",
+            "name": "English",
+            "color": "#59646C",
+            "position": 6
+          },
+          {
+            "id": "1350621183648993400",
+            "name": "Portugués",
+            "color": "#8EDB8E",
+            "position": 5
+          },
+          {
+            "id": "1425535727759786195",
+            "name": "Incense",
+            "color": "#F1C40F",
+            "position": 4
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/842784750246428672/0e7501fe49f747784ff794a4ded43fc8.png?size=512"
+      },
+      "attachments": [
+        {
+          "id": "1563331868454031390",
+          "url": "https://cdn.discordapp.com/attachments/1563331209684062338/1563331868454031390/PokemonQuetzalSpanishAlpha9v1_1792797651548.png?ex=6b169702&is=6b154582&hm=1b2e5b5e5adb0d34b55a19d5952787901917adb2bd3309e4ff256ba601b60c61&",
+          "fileName": "PokemonQuetzalSpanishAlpha9v1_1792797651548.png",
+          "fileSizeBytes": 7747
+        },
+        {
+          "id": "1563331868764545084",
+          "url": "https://cdn.discordapp.com/attachments/1563331209684062338/1563331868764545084/PokemonQuetzalSpanishAlpha9v1_1792797702347.png?ex=6b169702&is=6b154582&hm=28a40373ef694e30088ba61e7f22a014189e5900300f28509589429378778d08&",
+          "fileName": "PokemonQuetzalSpanishAlpha9v1_1792797702347.png",
+          "fileSizeBytes": 6995
+        },
+        {
+          "id": "1563331869099950190",
+          "url": "https://cdn.discordapp.com/attachments/1563331209684062338/1563331869099950190/PokemonQuetzalSpanishAlpha9v1_1792797716740.png?ex=6b169702&is=6b154582&hm=9b8e74f4f3462f616bc1ccc431fe4d34b309ce7a14cade72b117b01f497f6063&",
+          "fileName": "PokemonQuetzalSpanishAlpha9v1_1792797716740.png",
+          "fileSizeBytes": 7566
+        },
+        {
+          "id": "1563331869456597052",
+          "url": "https://cdn.discordapp.com/attachments/1563331209684062338/1563331869456597052/PokemonQuetzalSpanishAlpha9v1_1792797656112.png?ex=6b169702&is=6b154582&hm=8a87a5603e4ecd88d589c43232f5ec868088367e6c4556a1a740cb3c4d10819e&",
+          "fileName": "PokemonQuetzalSpanishAlpha9v1_1792797656112.png",
+          "fileSizeBytes": 5390
+        }
+      ],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [
+        {
+          "emoji": {
+            "id": "1278808748626018304",
+            "name": "xd",
+            "code": "xd",
+            "isAnimated": false,
+            "imageUrl": "https://cdn.discordapp.com/emojis/1278808748626018304.png"
+          },
+          "count": 2,
+          "users": [
+            {
+              "id": "698163596626231399",
+              "name": "hoanheroytb",
+              "discriminator": "0000",
+              "nickname": "Hoàn Hero",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/698163596626231399/2990bea02d8a17b0def98c00bd268379.png?size=512"
+            },
+            {
+              "id": "1041058367965249556",
+              "name": "negi_sama",
+              "discriminator": "0000",
+              "nickname": "⛄\uD835\uDE7D\uD835\uDE74\uD835\uDE76\uD835\uDE78 \uD835\uDE7D\uD835\uDE70\uD835\uDE85\uD835\uDE78\uD835\uDE73\uD835\uDE74\uD835\uDE7D̃\uD835\uDE70☃️",
+              "color": null,
+              "isBot": false,
+              "avatarUrl": "https://cdn.discordapp.com/avatars/1041058367965249556/48577575f825e3e5a8181096b40e4489.png?size=512"
+            }
+          ]
+        }
+      ],
+      "mentions": [],
+      "inlineEmojis": []
+    }
+  ],
+  "messageCount": 2
+}

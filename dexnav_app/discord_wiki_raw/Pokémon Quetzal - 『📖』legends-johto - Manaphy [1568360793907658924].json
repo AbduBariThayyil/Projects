@@ -1,0 +1,92 @@
+{
+  "guild": {
+    "id": "977135636186288138",
+    "name": "Pokémon Quetzal",
+    "iconUrl": "https://cdn.discordapp.com/icons/977135636186288138/a_f8fa6f20a69475931fbdcbcf7d96f93c.gif?size=512"
+  },
+  "channel": {
+    "id": "1568360793907658924",
+    "type": "GuildPublicThread",
+    "categoryId": "1555413814021849208",
+    "category": "『\uD83D\uDCD6』legends-johto",
+    "name": "Manaphy",
+    "topic": null
+  },
+  "dateRange": {
+    "after": null,
+    "before": null
+  },
+  "exportedAt": "2026-12-06T22:08:06.6443581+05:30",
+  "messages": [
+    {
+      "id": "1568360793907658924",
+      "type": "Default",
+      "timestamp": "2026-11-07T01:55:52.002+05:30",
+      "timestampEdited": null,
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "**__Ubicación:__** Ruta 41: Isla Remolino \n**__Equipo:__**\n\n• 6 Pokémon de tipo agua\n\n• En tu cajas de huevos debe de haber un huevo tipo agua",
+      "author": {
+        "id": "1566583171108176103",
+        "name": "leon7648965",
+        "discriminator": "0000",
+        "nickname": "Rebel",
+        "color": null,
+        "isBot": false,
+        "roles": [],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/1566583171108176103/1adb313ff3a2c4325f4d9042ce1686f8.png?size=512"
+      },
+      "attachments": [
+        {
+          "id": "1568360794410983495",
+          "url": "https://cdn.discordapp.com/attachments/1568360793907658924/1568360794410983495/Screenshot_20261105_134717_My_Boy.jpg?ex=6b166d90&is=6b151c10&hm=43574a4ef768a3397aac8c16e5cbe804b18cec1304d7ef414cb1b426700b3b90&",
+          "fileName": "Screenshot_20261105_134717_My_Boy.jpg",
+          "fileSizeBytes": 83470
+        },
+        {
+          "id": "1568360794930946239",
+          "url": "https://cdn.discordapp.com/attachments/1568360793907658924/1568360794930946239/Screenshot_20261105_122358_My_Boy.jpg?ex=6b166d90&is=6b151c10&hm=1942d7bed4cf215883d46263eed06ffada35d47092531a4ea4474f8578df0c2f&",
+          "fileName": "Screenshot_20261105_122358_My_Boy.jpg",
+          "fileSizeBytes": 98027
+        }
+      ],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [],
+      "mentions": [],
+      "inlineEmojis": []
+    },
+    {
+      "id": "1570516593048424600",
+      "type": "Reply",
+      "timestamp": "2026-11-13T00:42:14.57+05:30",
+      "timestampEdited": null,
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "(Los pokes se pueden repetir)",
+      "author": {
+        "id": "1566583171108176103",
+        "name": "leon7648965",
+        "discriminator": "0000",
+        "nickname": "Rebel",
+        "color": null,
+        "isBot": false,
+        "roles": [],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/1566583171108176103/1adb313ff3a2c4325f4d9042ce1686f8.png?size=512"
+      },
+      "attachments": [],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [],
+      "mentions": [],
+      "reference": {
+        "type": "Default",
+        "messageId": "1568360793907658924",
+        "channelId": "1568360793907658924",
+        "guildId": "977135636186288138"
+      },
+      "inlineEmojis": []
+    }
+  ],
+  "messageCount": 2
+}

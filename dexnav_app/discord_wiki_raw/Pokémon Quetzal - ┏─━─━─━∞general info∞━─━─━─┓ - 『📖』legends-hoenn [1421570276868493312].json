@@ -1,0 +1,209 @@
+{
+  "guild": {
+    "id": "977135636186288138",
+    "name": "Pokémon Quetzal",
+    "iconUrl": "https://cdn.discordapp.com/icons/977135636186288138/a_f8fa6f20a69475931fbdcbcf7d96f93c.gif?size=512"
+  },
+  "channel": {
+    "id": "1421570276868493312",
+    "type": "GuildTextChat",
+    "categoryId": "977172692279115836",
+    "category": "┏─━─━─━∞general info∞━─━─━─┓",
+    "name": "『\uD83D\uDCD6』legends-hoenn",
+    "topic": null
+  },
+  "dateRange": {
+    "after": null,
+    "before": null
+  },
+  "exportedAt": "2026-12-06T21:56:48.6940266+05:30",
+  "messages": [
+    {
+      "id": "1421570900339200072",
+      "type": "Default",
+      "timestamp": "2025-09-28T00:25:14.151+05:30",
+      "timestampEdited": "2025-09-28T00:27:25.529+05:30",
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "\uD83C\uDDEA\uD83C\uDDF8 \uD83C\uDDEA\uD83C\uDDF8 \uD83C\uDDEA\uD83C\uDDF8 ESPAÑOL: https://pokemonquetzal.app/es/info/legendaries",
+      "author": {
+        "id": "623816538532610058",
+        "name": "tenmarh",
+        "discriminator": "0000",
+        "nickname": "Tenma",
+        "color": "#D4843D",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "977136079574536232",
+            "name": "Creador del juego",
+            "color": "#D4843D",
+            "position": 54
+          },
+          {
+            "id": "1365170845198061679",
+            "name": "Owner",
+            "color": "#C27C0E",
+            "position": 53
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/623816538532610058/f2b20c0c91fe7fba3d0fb66a007eaf11.png?size=512"
+      },
+      "attachments": [],
+      "embeds": [
+        {
+          "title": "Legendarios | Pokémon Quetzal - Sitio Web Oficial",
+          "url": "https://pokemonquetzal.app/es/info/legendaries",
+          "timestamp": null,
+          "description": "El único sitio web oficial de Pokémon Quetzal. Descarga la última versión de forma segura.",
+          "thumbnail": {
+            "url": "https://images-ext-1.discordapp.net/external/IkD7DQm0RPHL2kgiCg6BJ-Sx7eHRZWSfxFbGljunmJ8/https/pokemonquetzal.app/_astro/quetzal.qNR2mSTd.jpg",
+            "canonicalUrl": "https://pokemonquetzal.app/_astro/quetzal.qNR2mSTd.jpg",
+            "width": 2063,
+            "height": 1080
+          },
+          "images": [],
+          "fields": [],
+          "inlineEmojis": []
+        }
+      ],
+      "stickers": [],
+      "reactions": [],
+      "mentions": [],
+      "inlineEmojis": [
+        {
+          "id": "",
+          "name": "\uD83C\uDDEA\uD83C\uDDF8",
+          "code": "flag_es",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.jsdelivr.net/gh/twitter/twemoji@latest/assets/svg/1f1ea-1f1f8.svg"
+        }
+      ]
+    },
+    {
+      "id": "1421570989963083827",
+      "type": "Default",
+      "timestamp": "2025-09-28T00:25:35.519+05:30",
+      "timestampEdited": "2025-09-28T00:27:42.079+05:30",
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "\uD83C\uDDFA\uD83C\uDDF8 \uD83C\uDDFA\uD83C\uDDF8 \uD83C\uDDFA\uD83C\uDDF8 ENGLISH: https://pokemonquetzal.app/en/info/legendaries",
+      "author": {
+        "id": "623816538532610058",
+        "name": "tenmarh",
+        "discriminator": "0000",
+        "nickname": "Tenma",
+        "color": "#D4843D",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "977136079574536232",
+            "name": "Creador del juego",
+            "color": "#D4843D",
+            "position": 54
+          },
+          {
+            "id": "1365170845198061679",
+            "name": "Owner",
+            "color": "#C27C0E",
+            "position": 53
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/623816538532610058/f2b20c0c91fe7fba3d0fb66a007eaf11.png?size=512"
+      },
+      "attachments": [],
+      "embeds": [
+        {
+          "title": "Legendaries | Pokémon Quetzal - Official Website",
+          "url": "https://pokemonquetzal.app/en/info/legendaries",
+          "timestamp": null,
+          "description": "The only official website for Pokémon Quetzal. Download the latest version safely.",
+          "thumbnail": {
+            "url": "https://images-ext-1.discordapp.net/external/IkD7DQm0RPHL2kgiCg6BJ-Sx7eHRZWSfxFbGljunmJ8/https/pokemonquetzal.app/_astro/quetzal.qNR2mSTd.jpg",
+            "canonicalUrl": "https://pokemonquetzal.app/_astro/quetzal.qNR2mSTd.jpg",
+            "width": 2063,
+            "height": 1080
+          },
+          "images": [],
+          "fields": [],
+          "inlineEmojis": []
+        }
+      ],
+      "stickers": [],
+      "reactions": [],
+      "mentions": [],
+      "inlineEmojis": [
+        {
+          "id": "",
+          "name": "\uD83C\uDDFA\uD83C\uDDF8",
+          "code": "flag_us",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.jsdelivr.net/gh/twitter/twemoji@latest/assets/svg/1f1fa-1f1f8.svg"
+        }
+      ]
+    },
+    {
+      "id": "1421571100034207856",
+      "type": "Default",
+      "timestamp": "2025-09-28T00:26:01.762+05:30",
+      "timestampEdited": "2025-09-28T00:27:57.675+05:30",
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "\uD83C\uDDE7\uD83C\uDDF7 \uD83C\uDDE7\uD83C\uDDF7 \uD83C\uDDE7\uD83C\uDDF7 PT-BR: https://pokemonquetzal.app/pt-br/info/legendaries",
+      "author": {
+        "id": "623816538532610058",
+        "name": "tenmarh",
+        "discriminator": "0000",
+        "nickname": "Tenma",
+        "color": "#D4843D",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "977136079574536232",
+            "name": "Creador del juego",
+            "color": "#D4843D",
+            "position": 54
+          },
+          {
+            "id": "1365170845198061679",
+            "name": "Owner",
+            "color": "#C27C0E",
+            "position": 53
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/623816538532610058/f2b20c0c91fe7fba3d0fb66a007eaf11.png?size=512"
+      },
+      "attachments": [],
+      "embeds": [
+        {
+          "title": "Lendários | Pokémon Quetzal - Site Oficial",
+          "url": "https://pokemonquetzal.app/pt-br/info/legendaries",
+          "timestamp": null,
+          "description": "O único site oficial do Pokémon Quetzal. Baixe a versão mais recente com segurança.",
+          "thumbnail": {
+            "url": "https://images-ext-1.discordapp.net/external/IkD7DQm0RPHL2kgiCg6BJ-Sx7eHRZWSfxFbGljunmJ8/https/pokemonquetzal.app/_astro/quetzal.qNR2mSTd.jpg",
+            "canonicalUrl": "https://pokemonquetzal.app/_astro/quetzal.qNR2mSTd.jpg",
+            "width": 2063,
+            "height": 1080
+          },
+          "images": [],
+          "fields": [],
+          "inlineEmojis": []
+        }
+      ],
+      "stickers": [],
+      "reactions": [],
+      "mentions": [],
+      "inlineEmojis": [
+        {
+          "id": "",
+          "name": "\uD83C\uDDE7\uD83C\uDDF7",
+          "code": "flag_br",
+          "isAnimated": false,
+          "imageUrl": "https://cdn.jsdelivr.net/gh/twitter/twemoji@latest/assets/svg/1f1e7-1f1f7.svg"
+        }
+      ]
+    }
+  ],
+  "messageCount": 3
+}

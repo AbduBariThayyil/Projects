@@ -1,0 +1,74 @@
+{
+  "guild": {
+    "id": "977135636186288138",
+    "name": "Pokémon Quetzal",
+    "iconUrl": "https://cdn.discordapp.com/icons/977135636186288138/a_f8fa6f20a69475931fbdcbcf7d96f93c.gif?size=512"
+  },
+  "channel": {
+    "id": "1558330599381401714",
+    "type": "GuildPublicThread",
+    "categoryId": "1555413681330720778",
+    "category": "『\uD83D\uDCD6』legends-kanto",
+    "name": "Tapu Lele",
+    "topic": null
+  },
+  "dateRange": {
+    "after": null,
+    "before": null
+  },
+  "exportedAt": "2026-12-06T22:23:41.2007017+05:30",
+  "messages": [
+    {
+      "id": "1558330599381401714",
+      "type": "Default",
+      "timestamp": "2026-10-10T09:39:27.275+05:30",
+      "timestampEdited": "2026-10-10T10:06:58.98+05:30",
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "• Ciudad Azafrán.\n\n• Equipo de 6 Pokémon tipo Psíquico con un Movimiento tipo Hada.\n\n• Haber conseguido las 8 Medallas.",
+      "author": {
+        "id": "1193913714236215350",
+        "name": "grobart_0",
+        "discriminator": "0000",
+        "nickname": "grobArt_\uD83C\uDF69",
+        "color": "#C01515",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "1557054757733142701",
+            "name": "Hunter Kanto",
+            "color": "#C01515",
+            "position": 20
+          },
+          {
+            "id": "1197631720690823330",
+            "name": "\uD83D\uDCA7tier 2\uD83D\uDCA7",
+            "color": "#33738B",
+            "position": 11
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/1193913714236215350/f8aba1b7d00bc59cfe510910eed31ebf.png?size=512"
+      },
+      "attachments": [
+        {
+          "id": "1558330599826268273",
+          "url": "https://cdn.discordapp.com/attachments/1558330599381401714/1558330599826268273/screenshot_20261009220213.png?ex=6b16da37&is=6b1588b7&hm=41a87e4a84a135ef3df41e40468fd30d4873ac51e8aacb5ce1ee25b263cbdcd8&",
+          "fileName": "screenshot_20261009220213.png",
+          "fileSizeBytes": 54281
+        }
+      ],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [],
+      "mentions": [],
+      "inlineEmojis": []
+    }
+  ],
+  "messageCount": 1
+}

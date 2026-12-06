@@ -1,0 +1,182 @@
+{
+  "guild": {
+    "id": "977135636186288138",
+    "name": "Pokémon Quetzal",
+    "iconUrl": "https://cdn.discordapp.com/icons/977135636186288138/a_f8fa6f20a69475931fbdcbcf7d96f93c.gif?size=512"
+  },
+  "channel": {
+    "id": "1555445440214732852",
+    "type": "GuildPublicThread",
+    "categoryId": "1555413814021849208",
+    "category": "『\uD83D\uDCD6』legends-johto",
+    "name": "Miraidon",
+    "topic": null
+  },
+  "dateRange": {
+    "after": null,
+    "before": null
+  },
+  "exportedAt": "2026-12-06T22:16:20.2682977+05:30",
+  "messages": [
+    {
+      "id": "1555445440214732852",
+      "type": "Default",
+      "timestamp": "2026-10-02T10:34:51.726+05:30",
+      "timestampEdited": null,
+      "callEndedTimestamp": null,
+      "isPinned": false,
+      "content": "# INTRODUCCIÓN/VIAJE AL FUTURO\nUna vez completas la Liga tienes la posibilidad de hacer viajes al pasado/futuro con Celebi. En este caso, necesitas ir al futuro con Bill. \n\n- **__Requisitos Previos:__** Regalarle un Magearna Vetusto a Bill.\n- **__Ubicación:__** Ciudad Trigal, en la casa de Bill // Goldenrod City, Bill's House\n- **__Jugador:__** Celebi\n\n-# Puedes cambiar de personaje a Pokémon yendo a: **Menu > Opciones > Jugador > Pokémon**\n\n# MIRAIDON\n Si ya completaste la historia: Habla con Bill para volver al futuro (Necesitas llevar a Celebi en el equipo)\n\n- **__Ubicacion:__** Estación de Ciudad Trigal // Goldenrod City Station\n  - -# ES IMPORTANTE QUE SEA EN EL FUTURO\n- **__Equipo:__** Celebi + 5 Pokémon Paradoja Futuro",
+      "author": {
+        "id": "842784750246428672",
+        "name": "im_gonza_vel",
+        "discriminator": "0000",
+        "nickname": "✿ › Ꙇ’ຕ ɠoᥒⱬᥲ ʋᥱꙆ ~ ✦",
+        "color": "#64A2B9",
+        "isBot": false,
+        "roles": [
+          {
+            "id": "1166421339234652160",
+            "name": "\uD83D\uDC64Moderador\uD83D\uDC64",
+            "color": "#64A2B9",
+            "position": 41
+          },
+          {
+            "id": "1479859599917187346",
+            "name": "⚒️Helper⚒️",
+            "color": null,
+            "position": 27
+          },
+          {
+            "id": "1570122776478617802",
+            "name": "Coleccionista Fan",
+            "color": "#F38B30",
+            "position": 25
+          },
+          {
+            "id": "1573513784805302282",
+            "name": "\uD83D\uDC9B QUETZAL DORADO \uD83D\uDC9B",
+            "color": "#FFCF00",
+            "position": 24
+          },
+          {
+            "id": "1468034180775547036",
+            "name": "Hunter Perma Mega",
+            "color": "#1BBF30",
+            "position": 22
+          },
+          {
+            "id": "1557060423717621830",
+            "name": "Hunter Johto",
+            "color": "#9C9B8D",
+            "position": 21
+          },
+          {
+            "id": "1557054757733142701",
+            "name": "Hunter Kanto",
+            "color": "#C01515",
+            "position": 20
+          },
+          {
+            "id": "1208225132754247740",
+            "name": "\uD83D\uDD2EMonotypes\uD83D\uDD2E",
+            "color": "#5B2877",
+            "position": 17
+          },
+          {
+            "id": "977268455403323432",
+            "name": "\uD83C\uDF41Veterano\uD83C\uDF41",
+            "color": "#464646",
+            "position": 15
+          },
+          {
+            "id": "1325158254426456115",
+            "name": "♏tier 5♏",
+            "color": "#FFEE00",
+            "position": 14
+          },
+          {
+            "id": "1220536839941783572",
+            "name": "\uD83E\uDDE7tier 4\uD83E\uDDE7",
+            "color": "#6B52B3",
+            "position": 13
+          },
+          {
+            "id": "1197631864823890000",
+            "name": "\uD83D\uDD25tier 3\uD83D\uDD25",
+            "color": "#987455",
+            "position": 12
+          },
+          {
+            "id": "1197631720690823330",
+            "name": "\uD83D\uDCA7tier 2\uD83D\uDCA7",
+            "color": "#33738B",
+            "position": 11
+          },
+          {
+            "id": "1197631594253516831",
+            "name": "\uD83C\uDF31tier 1\uD83C\uDF31",
+            "color": "#45B38D",
+            "position": 10
+          },
+          {
+            "id": "1350620899224588369",
+            "name": "Español",
+            "color": "#EFB400",
+            "position": 7
+          },
+          {
+            "id": "1350621057702166631",
+            "name": "English",
+            "color": "#59646C",
+            "position": 6
+          },
+          {
+            "id": "1350621183648993400",
+            "name": "Portugués",
+            "color": "#8EDB8E",
+            "position": 5
+          },
+          {
+            "id": "1425535727759786195",
+            "name": "Incense",
+            "color": "#F1C40F",
+            "position": 4
+          }
+        ],
+        "avatarUrl": "https://cdn.discordapp.com/avatars/842784750246428672/0e7501fe49f747784ff794a4ded43fc8.png?size=512"
+      },
+      "attachments": [
+        {
+          "id": "1555445440449609779",
+          "url": "https://cdn.discordapp.com/attachments/1555445440214732852/1555445440449609779/PokemonQuetzalSpanishAlpha9v0_1790897692438.png?backend=b2&ex=6b163e73&is=6b14ecf3&hm=52a5d008a99637b00ec0b61b1f3c22764a1d711a306148681b7c02b7f438be59&",
+          "fileName": "PokemonQuetzalSpanishAlpha9v0_1790897692438.png",
+          "fileSizeBytes": 6998
+        },
+        {
+          "id": "1555445442144116746",
+          "url": "https://cdn.discordapp.com/attachments/1555445440214732852/1555445442144116746/PokemonQuetzalSpanishAlpha9v0_1790897787619.png?backend=b2&ex=6b163e74&is=6b14ecf4&hm=35c834f34c8db024efe1c2eaa56acd9a71ca46fd5a2ac0181006f4021bfa0727&",
+          "fileName": "PokemonQuetzalSpanishAlpha9v0_1790897787619.png",
+          "fileSizeBytes": 9502
+        },
+        {
+          "id": "1555445442702082099",
+          "url": "https://cdn.discordapp.com/attachments/1555445440214732852/1555445442702082099/PokemonQuetzalSpanishAlpha9v0_1790917479458.png?backend=b2&ex=6b163e74&is=6b14ecf4&hm=28ce467b76708d4457d0b8d3a96d51b86ccd3b6d932f5080f95e0794ef464b13&",
+          "fileName": "PokemonQuetzalSpanishAlpha9v0_1790917479458.png",
+          "fileSizeBytes": 6777
+        },
+        {
+          "id": "1555445443272642571",
+          "url": "https://cdn.discordapp.com/attachments/1555445440214732852/1555445443272642571/PokemonQuetzalSpanishAlpha9v0_1790906717586.png?backend=b2&ex=6b163e74&is=6b14ecf4&hm=414a733e5479b67a42759444603d7c3db1cd7d0fb5b0230a621fbe9b1082a067&",
+          "fileName": "PokemonQuetzalSpanishAlpha9v0_1790906717586.png",
+          "fileSizeBytes": 7369
+        }
+      ],
+      "embeds": [],
+      "stickers": [],
+      "reactions": [],
+      "mentions": [],
+      "inlineEmojis": []
+    }
+  ],
+  "messageCount": 1
+}
