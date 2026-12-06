@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quetzal Atlas — ROM &amp; Save Companion</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header + Navigation -->
+    <header class="topbar glass">
+      <div class="brand">
+        <div class="brand-orb">QA</div>
+        <div>
+          <div class="brand-title">Quetzal Atlas</div>
+          <div class="brand-sub">ROM-Verified Encyclopedia &amp; Save Companion</div>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" id="nav-tabs">
+        <button class="nav-btn active" data-tab="pokedex">Pokédex</button>
+        <button class="nav-btn" data-tab="trainers">Trainers</button>
+        <button class="nav-btn" data-tab="items">Items</button>
+        <button class="nav-btn" data-tab="mechanics">Mechanics</button>
+        <button class="nav-btn" data-tab="map">Map</button>
+        <button class="nav-btn" data-tab="save">Save Editor</button>
+      </nav>
+
+      <div class="telemetry" id="telemetry">
+        <span class="tele-pill" id="tele-player">Trainer: —</span>
+        <span class="tele-pill tele-emerald" id="tele-dex">Dex: —</span>
+        <span class="tele-pill tele-amber" id="tele-eggs">Eggs: —</span>
+        <span class="tele-pill tele-violet" id="tele-megas">Megas: —</span>
+        <button class="icon-btn" id="btn-refresh-save" title="Reload .sav">↻</button>
+      </div>
+    </header>
+
+    <!-- Main Content Views -->
+    <main class="workspace">
+      <!-- 1. POKÉDEX -->
+      <section class="tab-panel active" id="tab-pokedex">
+        <div class="split-layout">
+          <aside class="sidebar glass">
+            <input type="search" id="dex-search" class="search-box" placeholder="Search #Dex, Name, Type, Location..." />
+            <div class="filter-row">
+              <select id="dex-gen" class="select-box">
+                <option value="all">All Generations</option>
+                <option value="1">Gen 1 · Kanto (#1–151)</option>
+                <option value="2">Gen 2 · Johto (#152–251)</option>
+                <option value="3">Gen 3 · Hoenn (#252–386)</option>
+                <option value="4">Gen 4 · Sinnoh (#387–493)</option>
+                <option value="5">Gen 5 · Unova (#494–649)</option>
+                <option value="6">Gen 6 · Kalos (#650–721)</option>
+                <option value="7">Gen 7 · Alola (#722–809)</option>
+                <option value="8">Gen 8 · Galar (#810–905)</option>
+                <option value="9">Gen 9 · Paldea (#906–1025)</option>
+                <option value="10">Gen 10 (#1026–1034)</option>
+              </select>
+              <select id="dex-type" class="select-box">
+                <option value="all">All Types</option>
+              </select>
+            </div>
+            <div class="pill-group" id="dex-cat-pills">
+              <button class="pill active" data-cat="all">All</button>
+              <button class="pill" data-cat="normal">Normal</button>
+              <button class="pill" data-cat="legendary">Legendaries</button>
+              <button class="pill" data-cat="mega">Megas</button>
+            </div>
+            <div class="pill-group" id="dex-status-pills">
+              <button class="pill active" data-st="all">All</button>
+              <button class="pill" data-st="missing">Missing</button>
+              <button class="pill" data-st="held">In Box/Party</button>
+              <button class="pill" data-st="caught">Caught</button>
+            </div>
+            <div class="count-label" id="dex-count">Loading Pokédex...</div>
+            <div class="card-list" id="dex-list"></div>
+          </aside>
+          <div class="detail-pane" id="dex-detail">
+            <div class="empty-state">Select a Pokémon to view locations, forms, stats &amp; requirements.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. TRAINERS -->
+      <section class="tab-panel" id="tab-trainers">
+        <div class="toolbar glass">
+          <input type="search" id="tr-search" class="search-box" placeholder="Search Trainer, Location, Reward Item, or Team Pokémon..." />
+          <div class="pill-group" id="tr-status-pills">
+            <button class="pill active" data-st="all">All</button>
+            <button class="pill" data-st="undefeated">Undefeated</button>
+            <button class="pill" data-st="defeated">Defeated</button>
+          </div>
+          <div class="count-label" id="tr-count">0 trainers</div>
+        </div>
+        <div class="grid-cards" id="tr-grid"></div>
+      </section>
+
+      <!-- 3. ITEMS -->
+      <section class="tab-panel" id="tab-items">
+        <div class="toolbar glass">
+          <input type="search" id="item-search" class="search-box" placeholder="Search Item name or Obtain location..." />
+          <select id="item-cat" class="select-box"></select>
+          <label class="toggle-chip">
+            <input type="checkbox" id="item-obtain-only" />
+            <span>Has Obtain Info</span>
+          </label>
+          <div class="count-label" id="item-count">0 items</div>
+        </div>
+        <div class="grid-cards item-grid" id="item-grid"></div>
+      </section>
+
+      <!-- 4. MECHANICS -->
+      <section class="tab-panel" id="tab-mechanics">
+        <div class="toolbar glass">
+          <div class="pill-group" id="mech-sub-pills">
+            <button class="pill active" data-sub="gimmicks">Mechanics &amp; Gimmicks</button>
+            <button class="pill" data-sub="modes">Game Modes (12)</button>
+            <button class="pill" data-sub="megas">Permanent Megas (99)</button>
+            <button class="pill" data-sub="shiny">Shiny &amp; Radiant Odds</button>
+            <button class="pill" data-sub="evos">Special Evolutions</button>
+          </div>
+          <input type="search" id="mech-search" class="search-box" placeholder="Filter mechanics, megas, evolutions..." />
+        </div>
+        <div class="mech-content" id="mech-content"></div>
+      </section>
+
+      <!-- 5. MAP -->
+      <section class="tab-panel" id="tab-map">
+        <div class="toolbar glass">
+          <input type="search" id="map-search" class="search-box" placeholder="Jump to map, Legendary, or Item Ball..." />
+          <select id="map-region" class="select-box">
+            <option value="Hoenn">Hoenn Overworld (1:1)</option>
+            <option value="Kanto">Kanto (1:1)</option>
+            <option value="Johto">Johto (1:1)</option>
+            <option value="All">All Maps &amp; Interiors</option>
+          </select>
+          <label class="toggle-chip"><input type="checkbox" id="map-chk-boss" checked /> <span>Legendaries / Bosses</span></label>
+          <label class="toggle-chip"><input type="checkbox" id="map-chk-balls" /> <span>Item Balls (524)</span></label>
+          <button class="pill" id="map-reset-btn">Reset Zoom</button>
+        </div>
+        <div class="map-wrap">
+          <canvas id="world-canvas"></canvas>
+          <div class="map-inspector glass hidden" id="map-inspector"></div>
+        </div>
+      </section>
+
+      <!-- 6. SAVE EDITOR -->
+      <section class="tab-panel" id="tab-save">
+        <div class="toolbar glass">
+          <div class="pill-group" id="save-sub-pills">
+            <button class="pill active" data-sub="party">Party</button>
+            <button class="pill" data-sub="bag">Bag &amp; Items</button>
+            <button class="pill" data-sub="boxes">PC Boxes</button>
+            <button class="pill" data-sub="trainer">Trainer Info</button>
+          </div>
+          <span class="save-banner">Auto-backups to <code>.sav.bak</code> · Reset ROM → Continue after saving</span>
+          <span class="save-toast" id="save-toast"></span>
+        </div>
+        <div class="save-content" id="save-content"></div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
