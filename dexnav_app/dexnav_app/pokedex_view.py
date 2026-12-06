@@ -4,11 +4,11 @@ import sqlite3
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from PySide6.QtCore import (
-    QAbstractListModel, QModelIndex, QSize, Qt, Signal
+    QAbstractListModel, QElapsedTimer, QEvent, QModelIndex, QSize, Qt, Signal
 )
-from PySide6.QtGui import QColor, QIcon
+from PySide6.QtGui import QColor, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
+    QApplication, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
     QLineEdit, QListView, QProgressBar, QPushButton, QScrollArea,
     QSplitter, QTabWidget, QVBoxLayout, QWidget, QTableWidget, QTableWidgetItem,
     QHeaderView, QAbstractItemView, QSpinBox, QCheckBox
@@ -113,6 +113,9 @@ class PokedexTrackerView(QWidget):
         self._sticky_cards: Dict[str, StickyCardWindow] = {}
         self._current_leg: Optional[Dict[str, Any]] = None
         self._current_mega: Optional[Dict[str, Any]] = None
+        self._click_timer = QElapsedTimer()
+        self._last_click_row = -1
+        self._click_count = 0
         self._ro_conn = sqlite3.connect(f"file:{self.db_path}?mode=ro", uri=True, timeout=10.0)
         self._obtainability_cache: Dict[int, Tuple[Any, Any, Any, Any]] = {}
 
@@ -326,6 +329,9 @@ class PokedexTrackerView(QWidget):
         self.list_view.setUniformItemSizes(True)
         self.list_view.setSpacing(2)
         self.list_view.selectionModel().currentChanged.connect(self._on_row_selected)
+        self.list_view.viewport().installEventFilter(self)
+        self._pin_shortcut = QShortcut(QKeySequence("P"), self)
+        self._pin_shortcut.activated.connect(self._on_pin_shortcut)
         left_layout.addWidget(self.list_view, 1)
 
         splitter.addWidget(left_panel)
@@ -1082,6 +1088,35 @@ class PokedexTrackerView(QWidget):
         loc = getattr(self, "_current_leg_loc", "")
         if loc:
             self.open_on_map.emit(loc)
+
+    def _on_pin_shortcut(self) -> None:
+        if isinstance(QApplication.focusWidget(), QLineEdit):
+            return
+        self._pin_current_card()
+
+    def _pin_current_card(self) -> None:
+        if self._current_leg is not None:
+            self._pin_legendary_card()
+        elif self._current_mega is not None:
+            self._pin_mega_card()
+
+    def eventFilter(self, obj, event) -> bool:
+        if obj is self.list_view.viewport() and event.type() in (QEvent.MouseButtonPress, QEvent.MouseButtonDblClick):
+            if event.button() == Qt.LeftButton:
+                idx = self.list_view.indexAt(event.position().toPoint())
+                row = idx.row() if idx.isValid() else -1
+                if row >= 0:
+                    if row == self._last_click_row and self._click_timer.isValid() and self._click_timer.elapsed() < 650:
+                        self._click_count += 1
+                    else:
+                        self._click_count = 1
+                        self._last_click_row = row
+                    self._click_timer.restart()
+                    if self._click_count >= 3:
+                        self._click_count = 0
+                        self.list_view.setCurrentIndex(idx)
+                        self._pin_current_card()
+        return super().eventFilter(obj, event)
 
     def _pin_legendary_card(self) -> None:
         leg = self._current_leg

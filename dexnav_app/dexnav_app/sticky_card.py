@@ -3,7 +3,7 @@
 import re
 from typing import Any, Dict, Optional
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QPoint, Qt, Signal
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -53,94 +53,96 @@ class StickyCardWindow(QWidget):
         self.kind = kind  # "legendary" or "mega"
         self.nat_dex = nat_dex
         self.flag_id = flag_id
+        self._drag_offset: Optional[QPoint] = None
 
-        self.setWindowFlags(Qt.Dialog | Qt.WindowStaysOnTopHint)
+        self.setWindowFlags(Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
         self.setAttribute(Qt.WA_DeleteOnClose, True)
         self.setWindowTitle(f"DexNav · {title}")
         self.setStyleSheet(APP_STYLESHEET)
-        self.setMinimumWidth(340)
-        self.setMaximumWidth(440)
+        self.setFixedWidth(440)
+        self.setCursor(Qt.OpenHandCursor)
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(10, 10, 10, 10)
-        root.setSpacing(8)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
 
         card = QFrame()
         card.setObjectName("PanelCard")
-        lay = QVBoxLayout(card)
-        lay.setContentsMargins(12, 12, 12, 12)
-        lay.setSpacing(8)
-
-        # Header: Sprite + Title + Status Pill
-        hdr = QHBoxLayout()
-        hdr.setSpacing(10)
+        card.setStyleSheet(
+            "QFrame#PanelCard { background-color: #12151E; border: 1px solid #F7B277; border-radius: 8px; }"
+        )
+        outer = QHBoxLayout(card)
+        outer.setContentsMargins(8, 6, 8, 6)
+        outer.setSpacing(8)
 
         sprite_lbl = QLabel()
-        sprite_lbl.setFixedSize(48, 48)
+        sprite_lbl.setFixedSize(38, 38)
         sprite_lbl.setAlignment(Qt.AlignCenter)
         sprite_lbl.setStyleSheet(
-            "background-color: #0D1017; border: 1px solid #262C3E; border-radius: 8px;"
+            "background-color: #0D1017; border: 1px solid #262C3E; border-radius: 6px;"
         )
-        pm = get_sprite_pixmap(species_id, size=44)
+        pm = get_sprite_pixmap(species_id, size=34)
         if pm is not None:
             sprite_lbl.setPixmap(pm)
-        hdr.addWidget(sprite_lbl)
+        outer.addWidget(sprite_lbl, 0, Qt.AlignTop)
 
-        title_col = QVBoxLayout()
-        title_col.setSpacing(3)
+        body = QVBoxLayout()
+        body.setContentsMargins(0, 0, 0, 0)
+        body.setSpacing(3)
+
+        # Compact top bar: Title + Status + Map / Pin / Close
+        hdr = QHBoxLayout()
+        hdr.setSpacing(6)
         title_lbl = QLabel(title)
-        title_lbl.setWordWrap(True)
-        title_lbl.setStyleSheet("font-size: 14px; font-weight: 700; color: #F7B277;")
-        title_col.addWidget(title_lbl)
+        title_lbl.setStyleSheet("font-size: 12px; font-weight: 700; color: #F7B277;")
+        hdr.addWidget(title_lbl)
 
         self.status_lbl = QLabel()
-        self.status_lbl.setFixedHeight(20)
-        title_col.addWidget(self.status_lbl, 0, Qt.AlignLeft)
-        hdr.addLayout(title_col, 1)
-        lay.addLayout(hdr)
+        self.status_lbl.setFixedHeight(18)
+        hdr.addWidget(self.status_lbl)
+        hdr.addStretch(1)
 
-        # Location
-        loc_lbl = QLabel(f"<b>Location:</b> {location_text}")
-        loc_lbl.setWordWrap(True)
-        loc_lbl.setStyleSheet("color: #38BDF8; font-size: 12px;")
-        lay.addWidget(loc_lbl)
-
-        # Party
-        party_lbl = QLabel(f"<b>Party:</b> {party_text}")
-        party_lbl.setWordWrap(True)
-        party_lbl.setStyleSheet("color: #FCD34D; font-size: 12px;")
-        lay.addWidget(party_lbl)
-
-        # Requirements
-        req_lbl = QLabel(f"<b>Requirements:</b> {requirements_text}")
-        req_lbl.setWordWrap(True)
-        req_lbl.setStyleSheet("color: #E5E7EB; font-size: 12px;")
-        lay.addWidget(req_lbl)
-
-        # Footer actions
-        foot = QHBoxLayout()
-        foot.setSpacing(6)
-
-        map_btn = QPushButton("Show on Map ↗")
-        map_btn.setStyleSheet("padding: 4px 10px; font-size: 11px;")
+        btn_ss = "padding: 2px 6px; font-size: 10px; border-radius: 4px;"
+        map_btn = QPushButton("Map ↗")
+        map_btn.setCursor(Qt.PointingHandCursor)
+        map_btn.setStyleSheet(btn_ss)
         map_btn.clicked.connect(self.open_map_requested.emit)
-        foot.addWidget(map_btn)
+        hdr.addWidget(map_btn)
 
-        foot.addStretch(1)
-
-        self.pin_btn = QPushButton("On Top")
+        self.pin_btn = QPushButton("📌")
+        self.pin_btn.setToolTip("Keep on top")
         self.pin_btn.setCheckable(True)
         self.pin_btn.setChecked(True)
-        self.pin_btn.setStyleSheet("padding: 4px 10px; font-size: 11px;")
+        self.pin_btn.setCursor(Qt.PointingHandCursor)
+        self.pin_btn.setStyleSheet(btn_ss)
         self.pin_btn.toggled.connect(self._toggle_on_top)
-        foot.addWidget(self.pin_btn)
+        hdr.addWidget(self.pin_btn)
 
-        close_btn = QPushButton("Close")
-        close_btn.setStyleSheet("padding: 4px 10px; font-size: 11px;")
+        close_btn = QPushButton("✕")
+        close_btn.setToolTip("Close")
+        close_btn.setCursor(Qt.PointingHandCursor)
+        close_btn.setStyleSheet(btn_ss)
         close_btn.clicked.connect(self.close)
-        foot.addWidget(close_btn)
+        hdr.addWidget(close_btn)
+        body.addLayout(hdr)
 
-        lay.addLayout(foot)
+        # Compact Location + Party line
+        loc_party_lbl = QLabel(
+            f"<span style='color:#38BDF8;'><b>Loc:</b> {location_text}</span>"
+            f" <span style='color:#4B5563;'>·</span> "
+            f"<span style='color:#FCD34D;'><b>Party:</b> {party_text}</span>"
+        )
+        loc_party_lbl.setWordWrap(True)
+        loc_party_lbl.setStyleSheet("font-size: 11px;")
+        body.addWidget(loc_party_lbl)
+
+        # Compact Requirements line
+        req_lbl = QLabel(f"<span style='color:#CBD5E1;'><b>Req:</b> {requirements_text}</span>")
+        req_lbl.setWordWrap(True)
+        req_lbl.setStyleSheet("font-size: 10px;")
+        body.addWidget(req_lbl)
+
+        outer.addLayout(body, 1)
         root.addWidget(card)
 
         self.update_status(is_completed)
@@ -166,3 +168,26 @@ class StickyCardWindow(QWidget):
     def _toggle_on_top(self, checked: bool) -> None:
         self.setWindowFlag(Qt.WindowStaysOnTopHint, checked)
         self.show()
+
+    def mousePressEvent(self, event) -> None:
+        if event.button() == Qt.LeftButton:
+            self._drag_offset = event.globalPosition().toPoint() - self.frameGeometry().topLeft()
+            self.setCursor(Qt.ClosedHandCursor)
+            event.accept()
+        else:
+            super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event) -> None:
+        if self._drag_offset is not None and (event.buttons() & Qt.LeftButton):
+            self.move(event.globalPosition().toPoint() - self._drag_offset)
+            event.accept()
+        else:
+            super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:
+        if event.button() == Qt.LeftButton:
+            self._drag_offset = None
+            self.setCursor(Qt.OpenHandCursor)
+            event.accept()
+        else:
+            super().mouseReleaseEvent(event)
