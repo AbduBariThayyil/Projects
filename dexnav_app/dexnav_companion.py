@@ -12,7 +12,7 @@ import sqlite3
 import sys
 from typing import Optional
 
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QThread, QTimer
 from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
@@ -73,6 +73,17 @@ def _draw_vector_icon(kind: str, active: bool = False) -> QIcon:
     return icon
 
 
+class _PrewarmThread(QThread):
+    """Pre-import heavy tab modules off the UI thread after startup."""
+
+    def run(self) -> None:
+        try:
+            from .dexnav_app import map_view as _mv  # noqa: F401
+            from .dexnav_app import save_editor_view as _sv  # noqa: F401
+        except Exception:
+            pass
+
+
 class DexNavCompanionApp(QMainWindow):
     """Main DexNav window with Left Vertical Icon Rail and zero top clutter."""
 
@@ -100,6 +111,8 @@ class DexNavCompanionApp(QMainWindow):
         self.sync_controller = SaveSyncController(save_path=save_path, db_path=db_path, parent=self)
         self.sync_controller.snapshot_updated.connect(self._on_snapshot_updated)
         self.sync_controller.refresh_now(force=True)
+        self._prewarm_thread = _PrewarmThread(self)
+        QTimer.singleShot(100, self._prewarm_thread.start)
 
     def _build_ui(self) -> None:
         central = QWidget()
@@ -217,9 +230,12 @@ class DexNavCompanionApp(QMainWindow):
             self._map_view = MapTrainersBossesView(db_path=self.db_path)
             self._map_view.open_in_pokedex.connect(self._open_species_in_pokedex)
             self._map_view.set_snapshot(self.snapshot)
+            was_current = self.stack.currentIndex() == 1
             self.stack.removeWidget(self._map_placeholder)
             self._map_placeholder.deleteLater()
             self.stack.insertWidget(1, self._map_view)
+            if was_current:
+                self.stack.setCurrentIndex(1)
         return self._map_view
 
     @property
@@ -228,9 +244,12 @@ class DexNavCompanionApp(QMainWindow):
             from .dexnav_app.save_editor_view import SaveEditorView
             self._save_editor_view = SaveEditorView(save_path=self.save_path, db_path=self.db_path)
             self._save_editor_view.save_written.connect(lambda: self.sync_controller.refresh_now(force=True))
+            was_current = self.stack.currentIndex() == 2
             self.stack.removeWidget(self._save_placeholder)
             self._save_placeholder.deleteLater()
             self.stack.insertWidget(2, self._save_editor_view)
+            if was_current:
+                self.stack.setCurrentIndex(2)
         return self._save_editor_view
 
     def switch_tab(self, index: int) -> None:
@@ -239,20 +258,26 @@ class DexNavCompanionApp(QMainWindow):
             btn.setChecked(idx == index)
         if index == 1 and self._map_view is None:
             QApplication.setOverrideCursor(Qt.WaitCursor)
-            QApplication.processEvents()
-            try:
-                _ = self.map_view
-                self.stack.setCurrentIndex(1)
-            finally:
-                QApplication.restoreOverrideCursor()
+            QTimer.singleShot(20, lambda: self._finish_lazy_tab(1))
         elif index == 2 and self._save_editor_view is None:
             QApplication.setOverrideCursor(Qt.WaitCursor)
-            QApplication.processEvents()
-            try:
+            QTimer.singleShot(20, lambda: self._finish_lazy_tab(2))
+
+    def closeEvent(self, event) -> None:
+        if hasattr(self, "_prewarm_thread") and self._prewarm_thread.isRunning():
+            self._prewarm_thread.wait(500)
+        super().closeEvent(event)
+
+    def _finish_lazy_tab(self, index: int) -> None:
+        try:
+            if index == 1 and self._map_view is None:
+                _ = self.map_view
+            elif index == 2 and self._save_editor_view is None:
                 _ = self.save_editor_view
-                self.stack.setCurrentIndex(2)
-            finally:
-                QApplication.restoreOverrideCursor()
+            if self.stack.currentIndex() == index:
+                self.stack.setCurrentIndex(index)
+        finally:
+            QApplication.restoreOverrideCursor()
 
     def _open_species_in_pokedex(self, species_id: int) -> None:
         self.switch_tab(0)

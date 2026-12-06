@@ -101,6 +101,9 @@ class SaveEditorView(QWidget):
         self._valid_bag_items = self.editor.get_all_valid_bag_items()
         self._party_cache: List[Dict[str, Any]] = []
         self._box_cache: Dict[tuple, Dict[str, Any]] = {}
+        self._bag_built = False
+        self._box_built = False
+        self._trainer_built = False
 
         self._build_ui()
         self.refresh_from_disk()
@@ -138,11 +141,47 @@ class SaveEditorView(QWidget):
         self._items_model.setParent(self)
         self._moves_model.setParent(self)
         self.subtabs.addTab(self._build_party_tab(), "Party Editor")
-        self.subtabs.addTab(self._build_bag_tab(), "Bag && Items")
-        self.subtabs.addTab(self._build_box_tab(), "PC Boxes")
-        self.subtabs.addTab(self._build_trainer_tab(), "Trainer")
+        self._bag_placeholder = QWidget()
+        self._box_placeholder = QWidget()
+        self._trainer_placeholder = QWidget()
+        self.subtabs.addTab(self._bag_placeholder, "Bag && Items")
+        self.subtabs.addTab(self._box_placeholder, "PC Boxes")
+        self.subtabs.addTab(self._trainer_placeholder, "Trainer")
+        self.subtabs.currentChanged.connect(self._on_subtab_changed)
         root.addWidget(self.subtabs, 1)
         root.addWidget(self.status_lbl)
+
+    def _on_subtab_changed(self, index: int) -> None:
+        if index == 1 and not self._bag_built:
+            self._bag_built = True
+            self.subtabs.blockSignals(True)
+            w = self._build_bag_tab()
+            self.subtabs.removeTab(1)
+            self._bag_placeholder.deleteLater()
+            self.subtabs.insertTab(1, w, "Bag && Items")
+            self.subtabs.setCurrentIndex(1)
+            self.subtabs.blockSignals(False)
+            self._load_bag_table()
+        elif index == 2 and not self._box_built:
+            self._box_built = True
+            self.subtabs.blockSignals(True)
+            w = self._build_box_tab()
+            self.subtabs.removeTab(2)
+            self._box_placeholder.deleteLater()
+            self.subtabs.insertTab(2, w, "PC Boxes")
+            self.subtabs.setCurrentIndex(2)
+            self.subtabs.blockSignals(False)
+            self._load_box_list()
+        elif index == 3 and not self._trainer_built:
+            self._trainer_built = True
+            self.subtabs.blockSignals(True)
+            w = self._build_trainer_tab()
+            self.subtabs.removeTab(3)
+            self._trainer_placeholder.deleteLater()
+            self.subtabs.insertTab(3, w, "Trainer")
+            self.subtabs.setCurrentIndex(3)
+            self.subtabs.blockSignals(False)
+            self._load_trainer_state()
 
     def _commit_save(self, message: str) -> None:
         chks = self.editor.save(create_backup=True)
@@ -154,9 +193,12 @@ class SaveEditorView(QWidget):
     def refresh_from_disk(self) -> None:
         self.editor.reload()
         self._load_party_list()
-        self._load_bag_table()
-        self._load_box_list()
-        self._load_trainer_state()
+        if self._bag_built:
+            self._load_bag_table()
+        if self._box_built:
+            self._load_box_list()
+        if self._trainer_built:
+            self._load_trainer_state()
 
     # ------------------------------------------------------------------
     # Tab 1: Party Editor
