@@ -29,6 +29,7 @@ typedef struct {
     SDL_Keycode key_quicksave;
     SDL_Keycode key_quickload;
     SDL_Keycode key_spam_mod;
+    SDL_Keycode key_hold_spam;
 
     /* Gamepad Button Mappings */
     SDL_GameControllerButton pad_a;

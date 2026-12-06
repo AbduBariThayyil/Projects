@@ -70,6 +70,7 @@ static SDL_Keycode* config_key_slot(GBAConfig* cfg, int idx) {
         case 12: return &cfg->key_quickload;
         case 13: return &cfg->key_hud;
         case 14: return &cfg->key_spam_mod;
+        case 15: return &cfg->key_hold_spam;
         default: return NULL;
     }
 }
@@ -80,18 +81,20 @@ static bool is_spam_mod_held(const GBAConfig* cfg) {
     return ks[SDL_GetScancodeFromKey(cfg->key_spam_mod)] != 0;
 }
 
-static bool is_hold_spam_active(void) {
+static bool is_hold_spam_active(const GBAConfig* cfg) {
     const Uint8* ks = SDL_GetKeyboardState(NULL);
-    return ks && ks[SDL_SCANCODE_LCTRL] != 0;
+    if (!ks || !cfg || cfg->key_hold_spam == SDLK_UNKNOWN) return false;
+    return ks[SDL_GetScancodeFromKey(cfg->key_hold_spam)] != 0;
 }
 
 static void sync_hud_controls(GBAHUDState* hud, GBAConfig* cfg) {
-    static const char* names[15] = {
+    static const char* names[16] = {
         "D-Pad Up", "D-Pad Down", "D-Pad Left", "D-Pad Right",
         "Button A", "Button B", "Shoulder L", "Shoulder R",
-        "Start", "Select", "Speed Toggle", "Quick Save", "Quick Load", "Overlay Toggle", "Spam Key"
+        "Start", "Select", "Speed Toggle", "Quick Save", "Quick Load", "Overlay Toggle",
+        "Spam Toggle", "Hold Spam"
     };
-    for (int i = 0; i < 15; i++) {
+    for (int i = 0; i < 16; i++) {
         hud->control_names[i] = names[i];
         SDL_Keycode* ptr = config_key_slot(cfg, i);
         const char* kn = ptr ? SDL_GetKeyName(*ptr) : "";
@@ -432,9 +435,9 @@ int main(int argc, char** argv) {
                                 if (k == SDLK_ESCAPE) {
                                     hud.controls_open = false;
                                 } else if (k == SDLK_UP || k == SDLK_w) {
-                                    hud.controls_selected = (hud.controls_selected - 1 + 15) % 15;
+                                    hud.controls_selected = (hud.controls_selected - 1 + 16) % 16;
                                 } else if (k == SDLK_DOWN || k == SDLK_s) {
-                                    hud.controls_selected = (hud.controls_selected + 1) % 15;
+                                    hud.controls_selected = (hud.controls_selected + 1) % 16;
                                 } else if (k == SDLK_RETURN || k == SDLK_SPACE) {
                                     hud.controls_waiting_key = true;
                                 }
@@ -924,43 +927,13 @@ int main(int argc, char** argv) {
             continue;
         }
 
-        /* Apply Auto-fire / Spam A & B alternating every 2 frames */
-        uint32_t active_keys = keys;
-        /* 4-way Last-Input-Priority: newest held D-Pad key overrides previous ones */
+        /* Apply 4-way Last-Input-Priority D-Pad */
+        uint32_t base_keys = keys;
         if (dpad_stack_len > 0) {
             uint32_t dpad_mask = (1u << GBA_KEY_UP) | (1u << GBA_KEY_DOWN) | (1u << GBA_KEY_LEFT) | (1u << GBA_KEY_RIGHT);
-            active_keys = (active_keys & ~dpad_mask) | (1u << dpad_stack[dpad_stack_len - 1]);
-        }
-        if (spam_keys_mask) {
-            if ((frame_count % 4) < 2) {
-                active_keys |= spam_keys_mask;
-            } else {
-                active_keys &= ~spam_keys_mask;
-            }
-        }
-        if (is_hold_spam_active()) {
-            uint32_t ablr = (1u << GBA_KEY_A) | (1u << GBA_KEY_B) | (1u << GBA_KEY_L) | (1u << GBA_KEY_R);
-            uint32_t held_ablr = active_keys & ablr;
-            if (held_ablr && (frame_count % 4) >= 2) {
-                active_keys &= ~held_ablr;
-            }
-        }
-        if (spam_a_active) {
-            if ((frame_count % 4) < 2) {
-                active_keys |= (1 << GBA_KEY_A);
-            } else {
-                active_keys &= ~(1 << GBA_KEY_A);
-            }
-        }
-        if (spam_b_active) {
-            if ((frame_count % 4) < 2) {
-                active_keys |= (1 << GBA_KEY_B);
-            } else {
-                active_keys &= ~(1 << GBA_KEY_B);
-            }
+            base_keys = (base_keys & ~dpad_mask) | (1u << dpad_stack[dpad_stack_len - 1]);
         }
 
-        gba_emulator_set_keys(emu, active_keys);
         hud.is_rewinding = rewind_hold;
         int batch = 1;
         if (!rewind_hold && gba_turbo_is_active(turbo) && turbo->multiplier >= 2 && turbo->multiplier <= 16) {
@@ -970,6 +943,7 @@ int main(int argc, char** argv) {
         }
 
         if (rewind_hold) {
+            gba_emulator_set_keys(emu, base_keys);
             if ((rewind_tick++ % 2) == 0) {
                 if (!gba_emulator_rewind_step(emu)) {
                     gba_hud_show_toast(&hud, "[REWIND BUFFER EMPTY]", (SDL_Color){ 203, 166, 247, 255 }, 1000);
@@ -979,7 +953,31 @@ int main(int argc, char** argv) {
             }
             frame_count++;
         } else {
+            bool hold_spam = is_hold_spam_active(&config);
+            uint32_t ablr = (1u << GBA_KEY_A) | (1u << GBA_KEY_B) | (1u << GBA_KEY_L) | (1u << GBA_KEY_R);
             for (int bf = 0; bf < batch; bf++) {
+                uint32_t f_idx = frame_count + (uint32_t)bf;
+                bool pulse_on = ((f_idx % 4) < 2);
+                uint32_t frame_keys = base_keys;
+                if (spam_keys_mask) {
+                    if (pulse_on) frame_keys |= spam_keys_mask;
+                    else frame_keys &= ~spam_keys_mask;
+                }
+                if (hold_spam) {
+                    uint32_t held_ablr = frame_keys & ablr;
+                    if (held_ablr && !pulse_on) {
+                        frame_keys &= ~held_ablr;
+                    }
+                }
+                if (spam_a_active) {
+                    if (pulse_on) frame_keys |= (1u << GBA_KEY_A);
+                    else frame_keys &= ~(1u << GBA_KEY_A);
+                }
+                if (spam_b_active) {
+                    if (pulse_on) frame_keys |= (1u << GBA_KEY_B);
+                    else frame_keys &= ~(1u << GBA_KEY_B);
+                }
+                gba_emulator_set_keys(emu, frame_keys);
                 gba_emulator_step_frame(emu);
             }
             frame_count += (uint32_t)batch;

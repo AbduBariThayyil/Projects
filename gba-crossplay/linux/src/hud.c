@@ -385,7 +385,7 @@ void gba_hud_draw(SDL_Renderer* renderer, int window_w, int window_h, const GBAH
         /* Controls Remap Sub-Panel */
         if (state->controls_open) {
             int cw = 540;
-            int ch = 486;
+            int ch = 512;
             int cx = (window_w - cw) / 2;
             int cy = (window_h - ch) / 2;
             SDL_Rect ccard = { cx, cy, cw, ch };
@@ -400,7 +400,7 @@ void gba_hud_draw(SDL_Renderer* renderer, int window_w, int window_h, const GBAH
 
             int rstart = cy + 52;
             int rline = 26;
-            for (int i = 0; i < 15; i++) {
+            for (int i = 0; i < 16; i++) {
                 int ry = rstart + i * rline;
                 bool sel = (i == state->controls_selected);
                 if (sel) {
