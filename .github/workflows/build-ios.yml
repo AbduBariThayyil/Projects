@@ -25,6 +25,7 @@ jobs:
             -DCMAKE_OSX_SYSROOT="$IOS_SDK" \
             -DCMAKE_OSX_ARCHITECTURES=arm64 \
             -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
+            -DCMAKE_C_FLAGS="-miphoneos-version-min=15.0" \
             -DBUILD_SHARED=OFF \
             -DBUILD_STATIC=ON \
             -DBUILD_QT=OFF \
@@ -32,6 +33,11 @@ jobs:
             -DBUILD_PYTHON=OFF \
             -DBUILD_LUA=OFF \
             -DBUILD_TEST=OFF \
+            -DUSE_EDITLINE=OFF \
+            -DUSE_DEBUGGERS=OFF \
+            -DUSE_GDB_STUB=OFF \
+            -DUSE_DISCORD_RPC=OFF \
+            -DUSE_EPOXY=OFF \
             -DUSE_LIBZIP=OFF \
             -DUSE_SQLITE3=OFF \
             -DUSE_FFMPEG=OFF \
