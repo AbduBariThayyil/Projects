@@ -1,6 +1,7 @@
 """Interactive 1-to-1 ROM world/interior map with authentic 16x16 tilesets, clickable warps, Auto-LOD sprites, and live save sync."""
 
 import json
+import os
 import sqlite3
 from typing import Any, Dict, List, Optional, Set, Tuple
 
@@ -26,6 +27,7 @@ from PySide6.QtWidgets import (
 
 from ..dexnav_save_sync import SaveSnapshot
 from ..dexnav_theme import (
+    ASSETS_MAP_TILES_DIR,
     DB_PATH,
     format_species_display_name,
     get_map_tile_pixmap,
@@ -274,7 +276,10 @@ class OneToOneMapCanvas(QWidget):
         self._world_bounds = QRectF(min_x, min_y, max_x - min_x, max_y - min_y)
 
         # Build lightweight fallback image only for maps lacking a cached 16x16 PNG
-        missing = [pm for pm in self._placed_maps if get_map_tile_pixmap(pm["map_group"], pm["map_num"]) is None]
+        missing = [
+            pm for pm in self._placed_maps
+            if not os.path.exists(os.path.join(ASSETS_MAP_TILES_DIR, f"{pm['map_group']}_{pm['map_num']}.png"))
+        ]
         if not missing:
             self._fallback_pixmap = None
             return

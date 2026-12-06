@@ -7,6 +7,7 @@ Sub-tabs: Party Editor | Bag & Items | PC Boxes | Trainer & Flags
 from typing import Any, Dict, List, Optional
 
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QStandardItem, QStandardItemModel
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -36,15 +37,36 @@ from ..dexnav_save_reader import DexNavSaveParser
 from ..dexnav_theme import DB_PATH, DEFAULT_ROM_PATH, DEFAULT_SAV_PATH, get_sprite_pixmap
 
 
-def _make_searchable_combo(items: List[tuple], include_none: bool = False, none_label: str = "(None)") -> QComboBox:
+def _build_combo_model(items: List[tuple], include_none: bool = False, none_label: str = "(None)") -> QStandardItemModel:
+    model = QStandardItemModel()
+    if include_none:
+        it = QStandardItem(none_label)
+        it.setData(0, Qt.UserRole)
+        model.appendRow(it)
+    for item_id, name in items:
+        it = QStandardItem(f"#{item_id} {name}")
+        it.setData(item_id, Qt.UserRole)
+        model.appendRow(it)
+    return model
+
+
+def _make_searchable_combo(
+    items: List[tuple] = None,
+    include_none: bool = False,
+    none_label: str = "(None)",
+    model: Optional[QStandardItemModel] = None,
+) -> QComboBox:
     combo = QComboBox()
     combo.setEditable(True)
     combo.setInsertPolicy(QComboBox.NoInsert)
     combo.setMinimumWidth(140)
-    if include_none:
-        combo.addItem(none_label, 0)
-    for item_id, name in items:
-        combo.addItem(f"#{item_id} {name}", item_id)
+    if model is not None:
+        combo.setModel(model)
+    else:
+        if include_none:
+            combo.addItem(none_label, 0)
+        for item_id, name in (items or []):
+            combo.addItem(f"#{item_id} {name}", item_id)
     completer = combo.completer()
     if completer:
         completer.setFilterMode(Qt.MatchContains)
@@ -109,6 +131,12 @@ class SaveEditorView(QWidget):
         self.status_lbl.setStyleSheet("color: #34D399; font-weight: 600; font-size: 12px;")
 
         self.subtabs = QTabWidget()
+        self._species_model = _build_combo_model(self._catalogs["pokemon"])
+        self._items_model = _build_combo_model(self._catalogs["items"], include_none=True)
+        self._moves_model = _build_combo_model(self._catalogs["moves"], include_none=True)
+        self._species_model.setParent(self)
+        self._items_model.setParent(self)
+        self._moves_model.setParent(self)
         self.subtabs.addTab(self._build_party_tab(), "Party Editor")
         self.subtabs.addTab(self._build_bag_tab(), "Bag && Items")
         self.subtabs.addTab(self._build_box_tab(), "PC Boxes")
@@ -171,14 +199,14 @@ class SaveEditorView(QWidget):
         self.party_sprite.setAlignment(Qt.AlignCenter)
         grid.addWidget(self.party_sprite, 0, 0, 2, 1)
 
-        self.p_species = _make_searchable_combo(self._catalogs["pokemon"])
+        self.p_species = _make_searchable_combo(model=self._species_model)
         self.p_nick = QLineEdit()
         self.p_nick.setMaxLength(10)
         self.p_level = QSpinBox()
         self.p_level.setRange(1, 100)
         self.p_exp = QSpinBox()
         self.p_exp.setRange(0, 2000000)
-        self.p_item = _make_searchable_combo(self._catalogs["items"], include_none=True)
+        self.p_item = _make_searchable_combo(model=self._items_model)
         self.p_ability = QComboBox()
         self.p_ability.addItems(["Slot 0 (Primary)", "Slot 1 (Secondary)", "Slot 2 (Hidden)"])
 
@@ -257,7 +285,7 @@ class SaveEditorView(QWidget):
         self.p_pp: List[QSpinBox] = []
         for j in range(4):
             mg.addWidget(QLabel(f"Move {j + 1}"), j + 1, 0)
-            mc = _make_searchable_combo(self._catalogs["moves"], include_none=True)
+            mc = _make_searchable_combo(model=self._moves_model)
             pp = QSpinBox()
             pp.setRange(0, 255)
             self.p_moves.append(mc)
@@ -530,13 +558,13 @@ class SaveEditorView(QWidget):
         self.box_sprite.setAlignment(Qt.AlignCenter)
         fg.addWidget(self.box_sprite, 0, 0, 2, 1)
 
-        self.b_species = _make_searchable_combo(self._catalogs["pokemon"])
+        self.b_species = _make_searchable_combo(model=self._species_model)
         self.b_species.currentIndexChanged.connect(self._update_box_sprite)
         self.b_nick = QLineEdit()
         self.b_nick.setMaxLength(10)
         self.b_exp = QSpinBox()
         self.b_exp.setRange(0, 1059860)
-        self.b_item = _make_searchable_combo(self._catalogs["items"], include_none=True)
+        self.b_item = _make_searchable_combo(model=self._items_model)
         self.b_nature = QComboBox()
         self.b_nature.addItems(NATURES)
         self.b_ability = QComboBox()
@@ -588,7 +616,7 @@ class SaveEditorView(QWidget):
         self.b_moves: List[QComboBox] = []
         for j in range(4):
             ig.addWidget(QLabel(f"Move {j + 1}"), j, 3)
-            mc = _make_searchable_combo(self._catalogs["moves"], include_none=True)
+            mc = _make_searchable_combo(model=self._moves_model)
             self.b_moves.append(mc)
             ig.addWidget(mc, j, 4)
         lay.addWidget(iv_card)
