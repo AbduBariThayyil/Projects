@@ -345,7 +345,7 @@ struct ContentView: View {
     }
 
     private func loadROM(url: URL) {
-        if EmulatorBridge.shared.loadROMAtPath(url.path) {
+        if EmulatorBridge.shared.loadROM(atPath: url.path) {
             loadedROMName = EmulatorBridge.shared.gameTitle
             EmulatorBridge.shared.startEmulation()
         } else {
