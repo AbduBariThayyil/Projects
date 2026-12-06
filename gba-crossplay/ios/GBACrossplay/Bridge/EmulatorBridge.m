@@ -60,12 +60,12 @@ struct IOSAVStream {
     dispatch_source_t _timerSource;
 
     /* UDP Discovery Beacon (when hosting) */
+@public
     pthread_t _beaconThread;
     volatile bool _beaconRunning;
     uint16_t _hostPort;
 
     /* AudioQueue PCM output */
-@public
     AudioQueueRef _audioQueue;
     AudioQueueBufferRef _audioBuffers[3];
     int16_t _audioRing[AUDIO_RING_CAPACITY * 2];
