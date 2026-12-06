@@ -38,6 +38,7 @@ void gba_config_load_defaults(GBAConfig* cfg) {
     cfg->key_hud = SDLK_o;
     cfg->key_quicksave = SDLK_q;
     cfg->key_quickload = SDLK_e;
+    cfg->key_spam_mod = SDLK_LSHIFT;
 
     /* Gamepad Defaults */
     cfg->pad_a = SDL_CONTROLLER_BUTTON_A;
@@ -94,7 +95,8 @@ bool gba_config_save_file(const GBAConfig* cfg, const char* path) {
     fprintf(fp, "key_spam_b=%s\n", SDL_GetKeyName(cfg->key_spam_b));
     fprintf(fp, "key_hud=%s\n", SDL_GetKeyName(cfg->key_hud));
     fprintf(fp, "key_quicksave=%s\n", SDL_GetKeyName(cfg->key_quicksave));
-    fprintf(fp, "key_quickload=%s\n\n", SDL_GetKeyName(cfg->key_quickload));
+    fprintf(fp, "key_quickload=%s\n", SDL_GetKeyName(cfg->key_quickload));
+    fprintf(fp, "key_spam_mod=%s\n\n", SDL_GetKeyName(cfg->key_spam_mod));
 
     fprintf(fp, "[Settings]\n");
     fprintf(fp, "turbo_multiplier=%u\n", cfg->turbo_multiplier);
@@ -153,6 +155,7 @@ bool gba_config_load_file(GBAConfig* cfg, const char* path) {
         else if (strcmp(key, "key_hud") == 0) cfg->key_hud = SDL_GetKeyFromName(val);
         else if (strcmp(key, "key_quicksave") == 0) cfg->key_quicksave = SDL_GetKeyFromName(val);
         else if (strcmp(key, "key_quickload") == 0) cfg->key_quickload = SDL_GetKeyFromName(val);
+        else if (strcmp(key, "key_spam_mod") == 0) cfg->key_spam_mod = SDL_GetKeyFromName(val);
         else if (strcmp(key, "turbo_multiplier") == 0) cfg->turbo_multiplier = (uint8_t)atoi(val);
         else if (strcmp(key, "dark_mode") == 0) cfg->dark_mode = (strcmp(val, "true") == 0 || strcmp(val, "1") == 0);
         else if (strcmp(key, "rewind_minutes") == 0) cfg->rewind_minutes = atoi(val);

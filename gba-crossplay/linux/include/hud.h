@@ -60,8 +60,8 @@ typedef struct {
     bool controls_open;
     int controls_selected;
     bool controls_waiting_key;
-    const char* control_names[14];
-    char control_keys[14][32];
+    const char* control_names[15];
+    char control_keys[15][32];
 } GBAHUDState;
 
 void gba_hud_init(GBAHUDState* state);

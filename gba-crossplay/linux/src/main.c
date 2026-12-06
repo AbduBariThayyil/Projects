@@ -68,17 +68,28 @@ static SDL_Keycode* config_key_slot(GBAConfig* cfg, int idx) {
         case 11: return &cfg->key_quicksave;
         case 12: return &cfg->key_quickload;
         case 13: return &cfg->key_hud;
+        case 14: return &cfg->key_spam_mod;
         default: return NULL;
     }
 }
 
+static bool is_spam_mod_held(const GBAConfig* cfg) {
+    const Uint8* ks = SDL_GetKeyboardState(NULL);
+    if (!ks || !cfg || cfg->key_spam_mod == SDLK_UNKNOWN) return false;
+    if (ks[SDL_GetScancodeFromKey(cfg->key_spam_mod)]) return true;
+    if (cfg->key_spam_mod == SDLK_LSHIFT && ks[SDL_SCANCODE_RSHIFT]) return true;
+    if (cfg->key_spam_mod == SDLK_LCTRL && ks[SDL_SCANCODE_RCTRL]) return true;
+    if (cfg->key_spam_mod == SDLK_LALT && ks[SDL_SCANCODE_RALT]) return true;
+    return false;
+}
+
 static void sync_hud_controls(GBAHUDState* hud, GBAConfig* cfg) {
-    static const char* names[14] = {
+    static const char* names[15] = {
         "D-Pad Up", "D-Pad Down", "D-Pad Left", "D-Pad Right",
         "Button A", "Button B", "Shoulder L", "Shoulder R",
-        "Start", "Select", "Speed Toggle", "Quick Save", "Quick Load", "Overlay Toggle"
+        "Start", "Select", "Speed Toggle", "Quick Save", "Quick Load", "Overlay Toggle", "Spam Key"
     };
-    for (int i = 0; i < 14; i++) {
+    for (int i = 0; i < 15; i++) {
         hud->control_names[i] = names[i];
         SDL_Keycode* ptr = config_key_slot(cfg, i);
         const char* kn = ptr ? SDL_GetKeyName(*ptr) : "";
@@ -415,9 +426,9 @@ int main(int argc, char** argv) {
                                 if (k == SDLK_ESCAPE) {
                                     hud.controls_open = false;
                                 } else if (k == SDLK_UP || k == SDLK_w) {
-                                    hud.controls_selected = (hud.controls_selected - 1 + 14) % 14;
+                                    hud.controls_selected = (hud.controls_selected - 1 + 15) % 15;
                                 } else if (k == SDLK_DOWN || k == SDLK_s) {
-                                    hud.controls_selected = (hud.controls_selected + 1) % 14;
+                                    hud.controls_selected = (hud.controls_selected + 1) % 15;
                                 } else if (k == SDLK_RETURN || k == SDLK_SPACE) {
                                     hud.controls_waiting_key = true;
                                 }
@@ -755,7 +766,7 @@ int main(int argc, char** argv) {
                     if (gba_bit >= 0) {
                         if (down) {
                             if (ev.key.repeat == 0) {
-                                if (ev.key.keysym.mod & KMOD_SHIFT) {
+                                if (is_spam_mod_held(&config)) {
                                     spam_keys_mask ^= (1u << gba_bit);
                                 } else {
                                     spam_keys_mask &= ~(1u << gba_bit);
