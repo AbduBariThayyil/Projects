@@ -102,11 +102,19 @@ _SPANISH_PREFIXES = (
     "en este apartado",
     "en este canal",
     "en esta sección",
+    "en esta seccion",
     "nesta secção",
+    "nesta seção",
+    "nesta secao",
     "neste canal",
+    "neste apartado",
     "a continuación",
+    "a continuacion",
     "aqui podras",
     "aquí podrás",
+    "nesse canal",
+    "nessa seção",
+    "nessa secao",
 )
 
 
@@ -566,7 +574,7 @@ class WikiView(QWidget):
                             cur_card = {
                                 "title": title,
                                 "section": section,
-                                "subtitle": ch_name,
+                                "subtitle": section,
                                 "messages": [m],
                                 "sprite_id": sp_id,
                                 "sprite_nat": sp_nat,
@@ -643,8 +651,13 @@ class WikiView(QWidget):
                         parts.append(txt)
                         if not preview:
                             for ln in txt.splitlines():
+                                if ln.strip().startswith("# "):
+                                    continue
                                 clean_ln = _strip_emojis_and_md(ln)
-                                if clean_ln and clean_ln.lower() != c["title"].lower():
+                                low_ln = clean_ln.lower()
+                                if any(low_ln.startswith(p) for p in _SPANISH_PREFIXES):
+                                    continue
+                                if clean_ln and low_ln != c["title"].lower():
                                     preview = clean_ln[:90]
                                     break
                 c["preview"] = preview or c["subtitle"]
