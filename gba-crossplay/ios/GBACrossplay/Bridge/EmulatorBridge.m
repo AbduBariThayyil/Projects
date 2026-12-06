@@ -939,7 +939,7 @@ static void* s_beacon_worker(void* arg) {
         }
     }
 
-    uint32_t frameDelayUs = gba_turbo_get_frame_us(&_turbo);
+    uint32_t frameDelayUs = (_rewindActive && _socketFd < 0) ? GBA_BASE_FRAME_US : gba_turbo_get_frame_us(&_turbo);
     if (frameDelayUs == 0) frameDelayUs = 2000; /* 2ms batch tick for MAX speed */
     if (_timerSource) {
         dispatch_source_set_timer(_timerSource,

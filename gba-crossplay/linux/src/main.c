@@ -871,7 +871,7 @@ int main(int argc, char** argv) {
             last_autosave_us = now;
         }
 
-        bool is_max_speed = (hud.is_turbo && hud.turbo_multiplier == GBA_SPEED_MAX);
+        bool is_max_speed = (!rewind_hold && hud.is_turbo && hud.turbo_multiplier == GBA_SPEED_MAX);
         if (!headless && renderer && texture && (!is_max_speed || (frame_count & 3) == 0)) {
             int win_w, win_h;
             SDL_GetWindowSize(window, &win_w, &win_h);
@@ -902,8 +902,8 @@ int main(int argc, char** argv) {
             SDL_RenderPresent(renderer);
         }
 
-        /* Timing: Lock to target frame time (0 = unbounded MAX speed) */
-        uint32_t target_delay = gba_turbo_get_frame_us(turbo);
+        /* Timing: Lock to target frame time (always base 60Hz pacing during rewind) */
+        uint32_t target_delay = rewind_hold ? GBA_BASE_FRAME_US : gba_turbo_get_frame_us(turbo);
         if (target_delay > 0) {
             uint64_t elapsed = get_time_us() - last_frame_time;
             if (elapsed < target_delay) {
