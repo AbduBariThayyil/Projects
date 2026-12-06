@@ -269,6 +269,10 @@ int main(int argc, char** argv) {
 
     GBAHUDState hud;
     gba_hud_init(&hud);
+    hud.rewind_minutes = config.rewind_minutes;
+    hud.rewind_interval_frames = config.rewind_interval_frames;
+    hud.save_interval_sec = config.save_interval_sec;
+    gba_emulator_configure_rewind(emu, config.rewind_minutes, config.rewind_interval_frames);
 
     if (is_multiplayer) {
         if (is_host) {
@@ -293,6 +297,7 @@ int main(int argc, char** argv) {
     bool turbo_toggle = false;
     bool rewind_hold = false;
     uint32_t rewind_tick = 0;
+    uint64_t last_autosave_us = get_time_us();
     bool spam_a_active = false;
     bool spam_b_active = false;
 
@@ -355,6 +360,32 @@ int main(int argc, char** argv) {
                                     hud.turbo_multiplier = (hud.turbo_multiplier <= 2) ? 4 : hud.turbo_multiplier - 1;
                                     if (turbo) turbo->multiplier = hud.turbo_multiplier;
                                 }
+                            } else if (hud.menu_selected == MENU_REWIND_LEN) {
+                                static const int mins[] = {0, 2, 5, 10, 15, 30};
+                                int idx = 3;
+                                for (int i = 0; i < 6; i++) if (mins[i] == config.rewind_minutes) idx = i;
+                                idx = (idx + 5) % 6;
+                                config.rewind_minutes = mins[idx];
+                                hud.rewind_minutes = config.rewind_minutes;
+                                gba_emulator_configure_rewind(emu, config.rewind_minutes, config.rewind_interval_frames);
+                                gba_config_save_file(&config, gba_config_get_default_path());
+                            } else if (hud.menu_selected == MENU_REWIND_STEP) {
+                                static const int steps[] = {5, 10, 15, 30, 60};
+                                int idx = 1;
+                                for (int i = 0; i < 5; i++) if (steps[i] == config.rewind_interval_frames) idx = i;
+                                idx = (idx + 4) % 5;
+                                config.rewind_interval_frames = steps[idx];
+                                hud.rewind_interval_frames = config.rewind_interval_frames;
+                                gba_emulator_configure_rewind(emu, config.rewind_minutes, config.rewind_interval_frames);
+                                gba_config_save_file(&config, gba_config_get_default_path());
+                            } else if (hud.menu_selected == MENU_SAVE_INTERVAL) {
+                                static const int sints[] = {0, 5, 10, 30, 60};
+                                int idx = 1;
+                                for (int i = 0; i < 5; i++) if (sints[i] == config.save_interval_sec) idx = i;
+                                idx = (idx + 4) % 5;
+                                config.save_interval_sec = sints[idx];
+                                hud.save_interval_sec = config.save_interval_sec;
+                                gba_config_save_file(&config, gba_config_get_default_path());
                             }
                         } else if (k == SDLK_RIGHT || k == SDLK_d) {
                             if (hud.menu_selected == MENU_SAVE_STATE || hud.menu_selected == MENU_LOAD_STATE) {
@@ -366,6 +397,32 @@ int main(int argc, char** argv) {
                                     hud.turbo_multiplier = (hud.turbo_multiplier >= 4) ? 2 : hud.turbo_multiplier + 1;
                                     if (turbo) turbo->multiplier = hud.turbo_multiplier;
                                 }
+                            } else if (hud.menu_selected == MENU_REWIND_LEN) {
+                                static const int mins[] = {0, 2, 5, 10, 15, 30};
+                                int idx = 3;
+                                for (int i = 0; i < 6; i++) if (mins[i] == config.rewind_minutes) idx = i;
+                                idx = (idx + 1) % 6;
+                                config.rewind_minutes = mins[idx];
+                                hud.rewind_minutes = config.rewind_minutes;
+                                gba_emulator_configure_rewind(emu, config.rewind_minutes, config.rewind_interval_frames);
+                                gba_config_save_file(&config, gba_config_get_default_path());
+                            } else if (hud.menu_selected == MENU_REWIND_STEP) {
+                                static const int steps[] = {5, 10, 15, 30, 60};
+                                int idx = 1;
+                                for (int i = 0; i < 5; i++) if (steps[i] == config.rewind_interval_frames) idx = i;
+                                idx = (idx + 1) % 5;
+                                config.rewind_interval_frames = steps[idx];
+                                hud.rewind_interval_frames = config.rewind_interval_frames;
+                                gba_emulator_configure_rewind(emu, config.rewind_minutes, config.rewind_interval_frames);
+                                gba_config_save_file(&config, gba_config_get_default_path());
+                            } else if (hud.menu_selected == MENU_SAVE_INTERVAL) {
+                                static const int sints[] = {0, 5, 10, 30, 60};
+                                int idx = 1;
+                                for (int i = 0; i < 5; i++) if (sints[i] == config.save_interval_sec) idx = i;
+                                idx = (idx + 1) % 5;
+                                config.save_interval_sec = sints[idx];
+                                hud.save_interval_sec = config.save_interval_sec;
+                                gba_config_save_file(&config, gba_config_get_default_path());
                             }
                         } else if (k == SDLK_RETURN || k == SDLK_SPACE) {
                             if (hud.menu_selected == MENU_RESUME) {
@@ -773,6 +830,10 @@ int main(int argc, char** argv) {
             hud.current_fps = (float)frame_count;
             frame_count = 0;
             fps_timer = now;
+        }
+        if (config.save_interval_sec > 0 && (now - last_autosave_us) >= (uint64_t)config.save_interval_sec * 1000000ULL) {
+            gba_emulator_flush_save(emu);
+            last_autosave_us = now;
         }
 
         bool is_max_speed = (hud.is_turbo && hud.turbo_multiplier == GBA_SPEED_MAX);

@@ -55,14 +55,15 @@ struct GBAEmulator {
     char title[16];
     uint32_t crc32;
 
-    /* In-Memory Rewind Ring Buffer (zlib-compressed: 720 slots x 10 frames = 2 minutes) */
-    #define REWIND_MAX_SLOTS 720
-    #define REWIND_INTERVAL_FRAMES 10
-    struct {
+    /* In-Memory Rewind Ring Buffer (zlib-compressed, dynamically sized) */
+    struct RewindSlot {
         uint8_t* data;
         size_t comp_size;
         size_t raw_size;
-    } rewind_ring[REWIND_MAX_SLOTS];
+    };
+    struct RewindSlot* rewind_ring;
+    int rewind_max_slots;
+    int rewind_interval_frames;
     int rewind_head;
     int rewind_count;
     uint32_t rewind_frame_tick;
@@ -347,13 +348,56 @@ GBAEmulator* gba_emulator_create(const char* rom_path, uint8_t player_id, int so
     /* Extract Title */
     emu->core->getGameTitle(emu->core, emu->title);
 
+    /* Default Rewind: 10 minutes @ 10-frame interval */
+    gba_emulator_configure_rewind(emu, 10, 10);
+
     return emu;
+}
+
+static void rewind_free_ring(GBAEmulator* emu) {
+    if (!emu || !emu->rewind_ring) return;
+    for (int i = 0; i < emu->rewind_max_slots; i++) {
+        free(emu->rewind_ring[i].data);
+    }
+    free(emu->rewind_ring);
+    emu->rewind_ring = NULL;
+    emu->rewind_max_slots = 0;
+    emu->rewind_head = 0;
+    emu->rewind_count = 0;
+}
+
+void gba_emulator_configure_rewind(GBAEmulator* emu, int minutes, int interval_frames) {
+    if (!emu) return;
+    rewind_free_ring(emu);
+    if (minutes <= 0) {
+        emu->rewind_interval_frames = 10;
+        return;
+    }
+    if (interval_frames < 1) interval_frames = 10;
+    int slots = (minutes * 60 * 60) / interval_frames;
+    if (slots < 60) slots = 60;
+    if (slots > 10800) slots = 10800; /* Safety cap (~30 mins @ 10f) */
+
+    emu->rewind_ring = calloc((size_t)slots, sizeof(*emu->rewind_ring));
+    if (emu->rewind_ring) {
+        emu->rewind_max_slots = slots;
+        emu->rewind_interval_frames = interval_frames;
+    }
+}
+
+void gba_emulator_flush_save(GBAEmulator* emu) {
+    if (!emu || !emu->gba || !emu->gba->memory.savedata.vf) return;
+    struct VFile* vf = emu->gba->memory.savedata.vf;
+    if (vf->sync) {
+        vf->sync(vf, NULL, 0);
+    }
 }
 
 void gba_emulator_destroy(GBAEmulator* emu) {
     if (!emu) return;
 
     gba_emulator_disconnect_network(emu);
+    gba_emulator_flush_save(emu);
 
     if (emu->gba) {
         GBASIOSetDriver(&emu->gba->sio, NULL, SIO_MULTI);
@@ -364,15 +408,12 @@ void gba_emulator_destroy(GBAEmulator* emu) {
         emu->core->unloadROM(emu->core);
         emu->core->deinit(emu->core);
     }
-    for (int i = 0; i < REWIND_MAX_SLOTS; i++) {
-        free(emu->rewind_ring[i].data);
-        emu->rewind_ring[i].data = NULL;
-    }
+    rewind_free_ring(emu);
     free(emu);
 }
 
 static void rewind_capture_snapshot(GBAEmulator* emu) {
-    if (!emu || !emu->core) return;
+    if (!emu || !emu->core || !emu->rewind_ring || emu->rewind_max_slots <= 0) return;
     struct VFile* vf = VFileMemChunk(NULL, 0);
     if (!vf) return;
     if (mCoreSaveStateNamed(emu->core, vf, 0)) {
@@ -391,8 +432,8 @@ static void rewind_capture_snapshot(GBAEmulator* emu) {
                         emu->rewind_ring[idx].data = shrunk ? shrunk : comp;
                         emu->rewind_ring[idx].comp_size = (size_t)comp_bound;
                         emu->rewind_ring[idx].raw_size = sz;
-                        emu->rewind_head = (idx + 1) % REWIND_MAX_SLOTS;
-                        if (emu->rewind_count < REWIND_MAX_SLOTS) emu->rewind_count++;
+                        emu->rewind_head = (idx + 1) % emu->rewind_max_slots;
+                        if (emu->rewind_count < emu->rewind_max_slots) emu->rewind_count++;
                     } else {
                         free(comp);
                     }
@@ -405,9 +446,9 @@ static void rewind_capture_snapshot(GBAEmulator* emu) {
 }
 
 bool gba_emulator_rewind_step(GBAEmulator* emu) {
-    if (!emu || !emu->core || emu->rewind_count <= 0) return false;
+    if (!emu || !emu->core || !emu->rewind_ring || emu->rewind_max_slots <= 0 || emu->rewind_count <= 0) return false;
 
-    emu->rewind_head = (emu->rewind_head - 1 + REWIND_MAX_SLOTS) % REWIND_MAX_SLOTS;
+    emu->rewind_head = (emu->rewind_head - 1 + emu->rewind_max_slots) % emu->rewind_max_slots;
     emu->rewind_count--;
     int idx = emu->rewind_head;
 
@@ -448,8 +489,8 @@ bool gba_emulator_rewind_step(GBAEmulator* emu) {
 void gba_emulator_step_frame(GBAEmulator* emu) {
     if (!emu || !emu->core) return;
 
-    if (emu->socket_fd < 0) {
-        if ((emu->rewind_frame_tick++ % REWIND_INTERVAL_FRAMES) == 0) {
+    if (emu->socket_fd < 0 && emu->rewind_max_slots > 0 && emu->rewind_interval_frames > 0) {
+        if ((emu->rewind_frame_tick++ % (uint32_t)emu->rewind_interval_frames) == 0) {
             rewind_capture_snapshot(emu);
         }
     }

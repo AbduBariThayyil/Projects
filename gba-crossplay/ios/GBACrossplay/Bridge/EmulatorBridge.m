@@ -22,6 +22,7 @@
 #include <poll.h>
 #include <unistd.h>
 #include <pthread.h>
+#include <zlib.h>
 
 #define GBA_WIDTH  240
 #define GBA_HEIGHT 160
@@ -72,6 +73,20 @@ struct IOSAVStream {
     volatile uint32_t _ringWrite;
     volatile uint32_t _ringRead;
     uint32_t _samplePollCounter;
+
+    /* Rewind Ring Buffer & Auto-Save */
+    uint8_t** _rewindData;
+    size_t* _rewindCompSize;
+    size_t* _rewindRawSize;
+    int _rewindMaxSlots;
+    int _rewindIntervalFrames;
+    int _rewindHead;
+    int _rewindCount;
+    uint32_t _rewindFrameTick;
+    uint32_t _rewindPlaybackTick;
+    BOOL _rewindActive;
+    int _autoSaveIntervalSec;
+    uint64_t _lastAutoSaveNs;
 }
 - (void)processNetworkPackets;
 - (void)pushAudioLeft:(int16_t)left right:(int16_t)right;
@@ -175,10 +190,12 @@ static void* s_beacon_worker(void* arg) {
         _linkMode = GBALinkModeSinglePlayer;
         _gameTitle = @"GBA";
         _romPath = @"";
+        _autoSaveIntervalSec = 5;
         _emuQueue = dispatch_queue_create("cc.daudau.gba.crossplay.emu", DISPATCH_QUEUE_SERIAL);
 
         gba_turbo_init(&_turbo, 0, 2);
         gba_turbo_set_callback(&_turbo, s_turbo_callback, (__bridge void*)self);
+        [self configureRewindMinutes:10 intervalFrames:10];
         [self setupAudio];
     }
     return self;
@@ -187,6 +204,7 @@ static void* s_beacon_worker(void* arg) {
 - (void)dealloc {
     [self stopEmulation];
     [self teardownCore];
+    [self freeRewindRing];
     if (_audioQueue) {
         AudioQueueStop(_audioQueue, true);
         AudioQueueDispose(_audioQueue, true);
@@ -254,6 +272,7 @@ static void* s_beacon_worker(void* arg) {
 }
 
 - (void)teardownCore {
+    [self flushSave];
     if (_gba) {
         GBASIOSetDriver(&_gba->sio, NULL, SIO_MULTI);
         _gba = NULL;
@@ -499,6 +518,135 @@ static void* s_beacon_worker(void* arg) {
     gba_turbo_set_multiplier(&_turbo, multiplier);
 }
 
+- (void)setRewindActive:(BOOL)active {
+    if (_linkMode == GBALinkModeConnected) {
+        _rewindActive = NO;
+        return;
+    }
+    _rewindActive = active;
+}
+
+- (void)freeRewindRing {
+    if (_rewindData) {
+        for (int i = 0; i < _rewindMaxSlots; i++) {
+            free(_rewindData[i]);
+        }
+        free(_rewindData);
+        _rewindData = NULL;
+    }
+    free(_rewindCompSize); _rewindCompSize = NULL;
+    free(_rewindRawSize);  _rewindRawSize = NULL;
+    _rewindMaxSlots = 0;
+    _rewindHead = 0;
+    _rewindCount = 0;
+}
+
+- (void)configureRewindMinutes:(int)minutes intervalFrames:(int)intervalFrames {
+    dispatch_async(_emuQueue, ^{
+        [self freeRewindRing];
+        if (minutes <= 0) {
+            self->_rewindIntervalFrames = 10;
+            return;
+        }
+        int step = (intervalFrames < 1) ? 10 : intervalFrames;
+        int slots = (minutes * 60 * 60) / step;
+        if (slots < 60) slots = 60;
+        if (slots > 10800) slots = 10800;
+        self->_rewindData = calloc((size_t)slots, sizeof(uint8_t*));
+        self->_rewindCompSize = calloc((size_t)slots, sizeof(size_t));
+        self->_rewindRawSize = calloc((size_t)slots, sizeof(size_t));
+        if (self->_rewindData && self->_rewindCompSize && self->_rewindRawSize) {
+            self->_rewindMaxSlots = slots;
+            self->_rewindIntervalFrames = step;
+        } else {
+            [self freeRewindRing];
+        }
+    });
+}
+
+- (void)setAutoSaveIntervalSec:(int)seconds {
+    _autoSaveIntervalSec = seconds;
+}
+
+- (void)flushSave {
+    if (!_gba || !_gba->memory.savedata.vf) return;
+    struct VFile* vf = _gba->memory.savedata.vf;
+    if (vf->sync) {
+        vf->sync(vf, NULL, 0);
+    }
+}
+
+- (void)captureRewindSnapshot {
+    if (!_core || !_rewindData || _rewindMaxSlots <= 0) return;
+    struct VFile* vf = VFileMemChunk(NULL, 0);
+    if (!vf) return;
+    if (mCoreSaveStateNamed(_core, vf, 0)) {
+        size_t sz = vf->size(vf);
+        if (sz > 0) {
+            uint8_t* raw = (uint8_t*)malloc(sz);
+            if (raw) {
+                vf->seek(vf, 0, SEEK_SET);
+                if (vf->read(vf, raw, sz) == (ssize_t)sz) {
+                    uLongf compBound = compressBound((uLong)sz);
+                    uint8_t* comp = (uint8_t*)malloc(compBound);
+                    if (comp && compress2(comp, &compBound, raw, (uLong)sz, Z_BEST_SPEED) == Z_OK) {
+                        uint8_t* shrunk = (uint8_t*)realloc(comp, compBound);
+                        int idx = _rewindHead;
+                        free(_rewindData[idx]);
+                        _rewindData[idx] = shrunk ? shrunk : comp;
+                        _rewindCompSize[idx] = (size_t)compBound;
+                        _rewindRawSize[idx] = sz;
+                        _rewindHead = (idx + 1) % _rewindMaxSlots;
+                        if (_rewindCount < _rewindMaxSlots) _rewindCount++;
+                    } else {
+                        free(comp);
+                    }
+                }
+                free(raw);
+            }
+        }
+    }
+    vf->close(vf);
+}
+
+- (BOOL)rewindStep {
+    if (!_core || !_rewindData || _rewindMaxSlots <= 0 || _rewindCount <= 0) return NO;
+    _rewindHead = (_rewindHead - 1 + _rewindMaxSlots) % _rewindMaxSlots;
+    _rewindCount--;
+    int idx = _rewindHead;
+
+    uint8_t* comp = _rewindData[idx];
+    size_t compSz = _rewindCompSize[idx];
+    size_t rawSz = _rewindRawSize[idx];
+    _rewindData[idx] = NULL;
+    _rewindCompSize[idx] = 0;
+    _rewindRawSize[idx] = 0;
+
+    if (!comp || compSz == 0 || rawSz == 0) {
+        free(comp);
+        return NO;
+    }
+
+    uint8_t* raw = (uint8_t*)malloc(rawSz);
+    BOOL ok = NO;
+    uLongf destLen = (uLongf)rawSz;
+    if (raw && uncompress(raw, &destLen, comp, (uLong)compSz) == Z_OK) {
+        struct VFile* vf = VFileMemChunk(raw, (size_t)destLen);
+        if (vf) {
+            ok = mCoreLoadStateNamed(_core, vf, 0);
+            vf->close(vf);
+        }
+    }
+    free(raw);
+    free(comp);
+
+    if (ok) {
+        _ringRead = _ringWrite;
+        _core->runFrame(_core);
+    }
+    return ok;
+}
+
 - (BOOL)isTurboActive {
     return gba_turbo_is_active(&_turbo);
 }
@@ -742,13 +890,33 @@ static void* s_beacon_worker(void* arg) {
 
     if (_core && !_isPaused) {
         _core->setKeys(_core, _touchKeys | _controllerKeys);
-        if (gba_turbo_is_active(&_turbo) && _turbo.multiplier == GBA_SPEED_MAX) {
-            for (int f = 0; f < 6; f++) {
-                [self processNetworkPackets];
-                _core->runFrame(_core);
+        if (_rewindActive && _socketFd < 0) {
+            if ((_rewindPlaybackTick++ % 2) == 0) {
+                [self rewindStep];
             }
         } else {
-            _core->runFrame(_core);
+            if (_socketFd < 0 && _rewindMaxSlots > 0 && _rewindIntervalFrames > 0) {
+                if ((_rewindFrameTick++ % (uint32_t)_rewindIntervalFrames) == 0) {
+                    [self captureRewindSnapshot];
+                }
+            }
+            if (gba_turbo_is_active(&_turbo) && _turbo.multiplier == GBA_SPEED_MAX) {
+                for (int f = 0; f < 6; f++) {
+                    [self processNetworkPackets];
+                    _core->runFrame(_core);
+                }
+            } else {
+                _core->runFrame(_core);
+            }
+        }
+
+        if (_autoSaveIntervalSec > 0) {
+            uint64_t nowNs = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+            if (_lastAutoSaveNs == 0) _lastAutoSaveNs = nowNs;
+            if ((nowNs - _lastAutoSaveNs) >= (uint64_t)_autoSaveIntervalSec * NSEC_PER_SEC) {
+                [self flushSave];
+                _lastAutoSaveNs = nowNs;
+            }
         }
     }
 

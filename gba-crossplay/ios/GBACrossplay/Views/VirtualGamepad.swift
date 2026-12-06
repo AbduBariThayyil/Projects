@@ -1,180 +1,281 @@
 import SwiftUI
 
+class GamepadLayoutSettings: ObservableObject {
+    @AppStorage("btn_show_l") var showL: Bool = true
+    @AppStorage("btn_show_r") var showR: Bool = true
+    @AppStorage("btn_show_start") var showStart: Bool = true
+    @AppStorage("btn_show_select") var showSelect: Bool = true
+    @AppStorage("btn_show_turbo") var showTurbo: Bool = true
+    @AppStorage("btn_show_rewind") var showRewind: Bool = true
+
+    @AppStorage("pos_dpad_x") var dpadX: Double = 0
+    @AppStorage("pos_dpad_y") var dpadY: Double = 0
+    @AppStorage("pos_ab_x") var abX: Double = 0
+    @AppStorage("pos_ab_y") var abY: Double = 0
+    @AppStorage("pos_l_x") var lX: Double = 0
+    @AppStorage("pos_l_y") var lY: Double = 0
+    @AppStorage("pos_r_x") var rX: Double = 0
+    @AppStorage("pos_r_y") var rY: Double = 0
+    @AppStorage("pos_turbo_x") var turboX: Double = 0
+    @AppStorage("pos_turbo_y") var turboY: Double = 0
+    @AppStorage("pos_rewind_x") var rewindX: Double = 0
+    @AppStorage("pos_rewind_y") var rewindY: Double = 0
+    @AppStorage("pos_menu_x") var menuX: Double = 0
+    @AppStorage("pos_menu_y") var menuY: Double = 0
+
+    func resetPositions() {
+        dpadX = 0; dpadY = 0
+        abX = 0; abY = 0
+        lX = 0; lY = 0
+        rX = 0; rY = 0
+        turboX = 0; turboY = 0
+        rewindX = 0; rewindY = 0
+        menuX = 0; menuY = 0
+    }
+}
+
 struct VirtualGamepad: View {
     @Binding var keysBitmask: UInt32
+    @ObservedObject var layout: GamepadLayoutSettings
+    @Binding var isEditingLayout: Bool
+
     @State private var isTurboActive: Bool = false
+    @State private var isRewindActive: Bool = false
     private let haptic = UIImpactFeedbackGenerator(style: .medium)
 
     var body: some View {
         VStack {
-            // Shoulder buttons
-            HStack {
-                Button(action: {}) {
-                    Text("L")
-                        .font(.headline)
-                        .frame(width: 80, height: 44)
-                        .background(Color.white.opacity(0.15))
-                        .cornerRadius(12)
-                }
-                .simultaneousGesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { _ in setKey(9, down: true) }
-                        .onEnded { _ in setKey(9, down: false) }
-                )
-
-                Spacer()
-
-                // Turbo Fast-Forward Button
-                Button(action: {}) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "bolt.fill")
-                        Text("TURBO")
+            // Top Utility & Shoulder Row
+            HStack(spacing: 12) {
+                if layout.showL {
+                    draggableControl(x: $layout.lX, y: $layout.lY) {
+                        shoulderButton("L", bit: 9)
                     }
-                    .font(.caption.bold())
-                    .foregroundColor(isTurboActive ? .black : .white)
-                    .frame(width: 90, height: 38)
-                    .background(isTurboActive ? Color.orange : Color.orange.opacity(0.3))
-                    .cornerRadius(19)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 19)
-                            .stroke(Color.orange, lineWidth: isTurboActive ? 2 : 1)
-                    )
                 }
-                .simultaneousGesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { _ in
-                            if !isTurboActive {
-                                isTurboActive = true
-                                haptic.impactOccurred()
-                                EmulatorBridge.shared.setTurboActive(true)
-                            }
-                        }
-                        .onEnded { _ in
-                            isTurboActive = false
-                            EmulatorBridge.shared.setTurboActive(false)
-                        }
-                )
 
                 Spacer()
 
-                Button(action: {}) {
-                    Text("R")
-                        .font(.headline)
-                        .frame(width: 80, height: 44)
-                        .background(Color.white.opacity(0.15))
-                        .cornerRadius(12)
+                if layout.showRewind {
+                    draggableControl(x: $layout.rewindX, y: $layout.rewindY) {
+                        rewindPill
+                    }
                 }
-                .simultaneousGesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { _ in setKey(8, down: true) }
-                        .onEnded { _ in setKey(8, down: false) }
-                )
+
+                if layout.showTurbo {
+                    draggableControl(x: $layout.turboX, y: $layout.turboY) {
+                        turboPill
+                    }
+                }
+
+                Spacer()
+
+                if layout.showR {
+                    draggableControl(x: $layout.rX, y: $layout.rY) {
+                        shoulderButton("R", bit: 8)
+                    }
+                }
             }
             .padding(.horizontal, 24)
 
             Spacer()
 
-            // Main Controls: D-Pad and Face Buttons
+            // Main Controls: D-Pad, Start/Select, and A/B
             HStack(alignment: .bottom) {
-                // D-Pad
-                ZStack {
-                    Circle()
-                        .fill(Color.white.opacity(0.08))
-                        .frame(width: 150, height: 150)
-
-                    // Up
-                    dpadDirection(icon: "arrowtriangle.up.fill", bit: 6)
-                        .offset(y: -44)
-                    // Down
-                    dpadDirection(icon: "arrowtriangle.down.fill", bit: 7)
-                        .offset(y: 44)
-                    // Left
-                    dpadDirection(icon: "arrowtriangle.left.fill", bit: 5)
-                        .offset(x: -44)
-                    // Right
-                    dpadDirection(icon: "arrowtriangle.right.fill", bit: 4)
-                        .offset(x: 44)
+                draggableControl(x: $layout.dpadX, y: $layout.dpadY) {
+                    dpadView
                 }
 
                 Spacer()
 
-                // Start & Select in Middle
-                HStack(spacing: 16) {
-                    menuPill(name: "SELECT", bit: 2)
-                    menuPill(name: "START", bit: 3)
+                if layout.showSelect || layout.showStart {
+                    draggableControl(x: $layout.menuX, y: $layout.menuY) {
+                        HStack(spacing: 16) {
+                            if layout.showSelect { menuPill(name: "SELECT", bit: 2) }
+                            if layout.showStart  { menuPill(name: "START", bit: 3) }
+                        }
+                        .padding(.bottom, 20)
+                    }
                 }
-                .padding(.bottom, 20)
 
                 Spacer()
 
-                // A & B Action Buttons
-                ZStack {
-                    // B Button
-                    actionButton(name: "B", bit: 1, color: .red)
-                        .offset(x: -36, y: 20)
-
-                    // A Button
-                    actionButton(name: "A", bit: 0, color: .blue)
-                        .offset(x: 36, y: -20)
+                draggableControl(x: $layout.abX, y: $layout.abY) {
+                    abView
                 }
-                .frame(width: 140, height: 140)
             }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 24)
+            .padding(.horizontal, 24)
+            .padding(.bottom, 16)
         }
+    }
+
+    @ViewBuilder
+    private func draggableControl<Content: View>(x: Binding<Double>, y: Binding<Double>, @ViewBuilder content: () -> Content) -> some View {
+        content()
+            .overlay(
+                RoundedRectangle(cornerRadius: 12)
+                    .stroke(Color.yellow, style: StrokeStyle(lineWidth: isEditingLayout ? 2 : 0, dash: [5]))
+            )
+            .offset(x: x.wrappedValue, y: y.wrappedValue)
+            .highPriorityGesture(
+                isEditingLayout ? DragGesture().onChanged { val in
+                    x.wrappedValue += val.translation.width * 0.15
+                    y.wrappedValue += val.translation.height * 0.15
+                } : nil
+            )
+    }
+
+    private func shoulderButton(_ title: String, bit: Int) -> some View {
+        Text(title)
+            .font(.headline)
+            .foregroundColor(.white)
+            .frame(width: 80, height: 44)
+            .background(Color.white.opacity(0.15))
+            .cornerRadius(12)
+            .simultaneousGesture(
+                isEditingLayout ? nil : DragGesture(minimumDistance: 0)
+                    .onChanged { _ in setKey(bit, down: true) }
+                    .onEnded { _ in setKey(bit, down: false) }
+            )
+    }
+
+    private var rewindPill: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "backward.fill")
+            Text("REW")
+        }
+        .font(.caption.bold())
+        .foregroundColor(isRewindActive ? .black : .white)
+        .frame(width: 84, height: 38)
+        .background(isRewindActive ? Color.purple : Color.purple.opacity(0.35))
+        .cornerRadius(19)
+        .overlay(
+            RoundedRectangle(cornerRadius: 19)
+                .stroke(Color.purple, lineWidth: isRewindActive ? 2 : 1)
+        )
+        .simultaneousGesture(
+            isEditingLayout ? nil : DragGesture(minimumDistance: 0)
+                .onChanged { _ in
+                    if !isRewindActive {
+                        isRewindActive = true
+                        haptic.impactOccurred()
+                        EmulatorBridge.shared.setRewindActive(true)
+                    }
+                }
+                .onEnded { _ in
+                    isRewindActive = false
+                    EmulatorBridge.shared.setRewindActive(false)
+                }
+        )
+    }
+
+    private var turboPill: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "bolt.fill")
+            Text("TURBO")
+        }
+        .font(.caption.bold())
+        .foregroundColor(isTurboActive ? .black : .white)
+        .frame(width: 90, height: 38)
+        .background(isTurboActive ? Color.orange : Color.orange.opacity(0.3))
+        .cornerRadius(19)
+        .overlay(
+            RoundedRectangle(cornerRadius: 19)
+                .stroke(Color.orange, lineWidth: isTurboActive ? 2 : 1)
+        )
+        .simultaneousGesture(
+            isEditingLayout ? nil : DragGesture(minimumDistance: 0)
+                .onChanged { _ in
+                    if !isTurboActive {
+                        isTurboActive = true
+                        haptic.impactOccurred()
+                        EmulatorBridge.shared.setTurboActive(true)
+                    }
+                }
+                .onEnded { _ in
+                    isTurboActive = false
+                    EmulatorBridge.shared.setTurboActive(false)
+                }
+        )
+    }
+
+    private var dpadView: some View {
+        ZStack {
+            Circle()
+                .fill(Color.white.opacity(0.08))
+                .frame(width: 150, height: 150)
+
+            dpadDirection(icon: "arrowtriangle.up.fill", bit: 6).offset(y: -44)
+            dpadDirection(icon: "arrowtriangle.down.fill", bit: 7).offset(y: 44)
+            dpadDirection(icon: "arrowtriangle.left.fill", bit: 5).offset(x: -44)
+            dpadDirection(icon: "arrowtriangle.right.fill", bit: 4).offset(x: 44)
+        }
+    }
+
+    private var abView: some View {
+        ZStack {
+            actionButton(name: "B", bit: 1, color: .red).offset(x: -36, y: 20)
+            actionButton(name: "A", bit: 0, color: .blue).offset(x: 36, y: -20)
+        }
+        .frame(width: 140, height: 140)
+    }
+
+    @ViewBuilder
+    private func dpadDirection(icon: String, bit: Int) -> some View {
+        let isPressed = (keysBitmask & (1 << bit)) != 0
+        Image(systemName: icon)
+            .font(.title2)
+            .foregroundColor(isPressed ? .white : .white.opacity(0.5))
+            .frame(width: 48, height: 48)
+            .background(isPressed ? Color.white.opacity(0.25) : Color.clear)
+            .clipShape(Circle())
+            .simultaneousGesture(
+                isEditingLayout ? nil : DragGesture(minimumDistance: 0)
+                    .onChanged { _ in setKey(bit, down: true) }
+                    .onEnded { _ in setKey(bit, down: false) }
+            )
+    }
+
+    @ViewBuilder
+    private func actionButton(name: String, bit: Int, color: Color) -> some View {
+        let isPressed = (keysBitmask & (1 << bit)) != 0
+        Text(name)
+            .font(.title2.bold())
+            .foregroundColor(.white)
+            .frame(width: 64, height: 64)
+            .background(isPressed ? color.opacity(0.85) : color.opacity(0.45))
+            .clipShape(Circle())
+            .overlay(Circle().stroke(Color.white.opacity(0.3), lineWidth: 1.5))
+            .scaleEffect(isPressed ? 0.92 : 1.0)
+            .simultaneousGesture(
+                isEditingLayout ? nil : DragGesture(minimumDistance: 0)
+                    .onChanged { _ in setKey(bit, down: true) }
+                    .onEnded { _ in setKey(bit, down: false) }
+            )
+    }
+
+    @ViewBuilder
+    private func menuPill(name: String, bit: Int) -> some View {
+        let isPressed = (keysBitmask & (1 << bit)) != 0
+        Text(name)
+            .font(.system(size: 10, weight: .bold))
+            .foregroundColor(.white.opacity(0.8))
+            .frame(width: 58, height: 26)
+            .background(isPressed ? Color.white.opacity(0.4) : Color.white.opacity(0.15))
+            .cornerRadius(13)
+            .simultaneousGesture(
+                isEditingLayout ? nil : DragGesture(minimumDistance: 0)
+                    .onChanged { _ in setKey(bit, down: true) }
+                    .onEnded { _ in setKey(bit, down: false) }
+            )
     }
 
     private func setKey(_ bit: Int, down: Bool) {
-        if down {
+        let wasPressed = (keysBitmask & (1 << bit)) != 0
+        if down && !wasPressed {
+            haptic.impactOccurred()
             keysBitmask |= (1 << bit)
-        } else {
+        } else if !down && wasPressed {
             keysBitmask &= ~(1 << bit)
         }
-        EmulatorBridge.shared.setKeys(keysBitmask)
-    }
-
-    private func dpadDirection(icon: String, bit: Int) -> some View {
-        Image(systemName: icon)
-            .font(.title2)
-            .foregroundColor(.white.opacity(0.8))
-            .frame(width: 44, height: 44)
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { _ in setKey(bit, down: true) }
-                    .onEnded { _ in setKey(bit, down: false) }
-            )
-    }
-
-    private func actionButton(name: String, bit: Int, color: Color) -> some View {
-        Text(name)
-            .font(.title.bold())
-            .foregroundColor(.white)
-            .frame(width: 58, height: 58)
-            .background(color.opacity(0.7))
-            .clipShape(Circle())
-            .shadow(radius: 4)
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { _ in
-                        haptic.impactOccurred()
-                        setKey(bit, down: true)
-                    }
-                    .onEnded { _ in setKey(bit, down: false) }
-            )
-    }
-
-    private func menuPill(name: String, bit: Int) -> some View {
-        Text(name)
-            .font(.caption2.bold())
-            .foregroundColor(.white.opacity(0.7))
-            .frame(width: 60, height: 26)
-            .background(Color.white.opacity(0.12))
-            .cornerRadius(13)
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { _ in setKey(bit, down: true) }
-                    .onEnded { _ in setKey(bit, down: false) }
-            )
     }
 }

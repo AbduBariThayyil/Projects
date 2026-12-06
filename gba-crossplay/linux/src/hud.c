@@ -134,6 +134,9 @@ void gba_hud_init(GBAHUDState* state) {
     state->show_hud = false;
     state->selected_slot = 1;
     state->turbo_multiplier = 2;
+    state->rewind_minutes = 10;
+    state->rewind_interval_frames = 10;
+    state->save_interval_sec = 5;
 }
 
 void gba_hud_show_toast(GBAHUDState* state, const char* msg, SDL_Color color, uint32_t duration_ms) {
@@ -266,7 +269,7 @@ void gba_hud_draw(SDL_Renderer* renderer, int window_w, int window_h, const GBAH
 
         /* Centered Menu Card */
         int menu_w = 560;
-        int menu_h = 320;
+        int menu_h = 420;
         int menu_x = (window_w - menu_w) / 2;
         int menu_y = (window_h - menu_h) / 2;
 
@@ -292,6 +295,9 @@ void gba_hud_draw(SDL_Renderer* renderer, int window_w, int window_h, const GBAH
         char slot_load_buf[64];
         char mp_buf[64];
         char turbo_buf[64];
+        char rew_len_buf[64];
+        char rew_step_buf[64];
+        char save_int_buf[64];
         char hud_buf[64];
 
         snprintf(slot_save_buf, sizeof(slot_save_buf), "Save State:   < Slot %d >  (Enter: Save)", state->selected_slot);
@@ -312,6 +318,17 @@ void gba_hud_draw(SDL_Renderer* renderer, int window_w, int window_h, const GBAH
         char sp_lbl[16];
         gba_turbo_format_label(state->turbo_multiplier, true, sp_lbl, sizeof(sp_lbl));
         snprintf(turbo_buf, sizeof(turbo_buf), "Turbo Speed:  < %s >", sp_lbl);
+        if (state->rewind_minutes <= 0) {
+            snprintf(rew_len_buf, sizeof(rew_len_buf), "Rewind Limit: < OFF >");
+        } else {
+            snprintf(rew_len_buf, sizeof(rew_len_buf), "Rewind Limit: < %d min >", state->rewind_minutes);
+        }
+        snprintf(rew_step_buf, sizeof(rew_step_buf), "Rewind Step:  < %d frames >", state->rewind_interval_frames);
+        if (state->save_interval_sec <= 0) {
+            snprintf(save_int_buf, sizeof(save_int_buf), "Auto-Save:    < Exit Only >");
+        } else {
+            snprintf(save_int_buf, sizeof(save_int_buf), "Auto-Save:    < Every %ds >", state->save_interval_sec);
+        }
         snprintf(hud_buf, sizeof(hud_buf), "HUD Overlay:  < %s >", state->show_hud ? "ON" : "OFF");
 
         labels[MENU_RESUME] = "Resume Game";
@@ -319,6 +336,9 @@ void gba_hud_draw(SDL_Renderer* renderer, int window_w, int window_h, const GBAH
         labels[MENU_LOAD_STATE] = slot_load_buf;
         labels[MENU_MULTIPLAYER] = mp_buf;
         labels[MENU_TURBO_SPEED] = turbo_buf;
+        labels[MENU_REWIND_LEN] = rew_len_buf;
+        labels[MENU_REWIND_STEP] = rew_step_buf;
+        labels[MENU_SAVE_INTERVAL] = save_int_buf;
         labels[MENU_TOGGLE_HUD] = hud_buf;
         labels[MENU_QUIT] = "Quit Emulator";
 

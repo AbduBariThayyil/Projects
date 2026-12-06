@@ -51,6 +51,9 @@ void gba_config_load_defaults(GBAConfig* cfg) {
 
     cfg->turbo_multiplier = 2;
     cfg->dark_mode = true;
+    cfg->rewind_minutes = 10;
+    cfg->rewind_interval_frames = 10;
+    cfg->save_interval_sec = 5;
 }
 
 bool gba_config_save_file(const GBAConfig* cfg, const char* path) {
@@ -92,6 +95,9 @@ bool gba_config_save_file(const GBAConfig* cfg, const char* path) {
     fprintf(fp, "[Settings]\n");
     fprintf(fp, "turbo_multiplier=%u\n", cfg->turbo_multiplier);
     fprintf(fp, "dark_mode=%s\n", cfg->dark_mode ? "true" : "false");
+    fprintf(fp, "rewind_minutes=%d\n", cfg->rewind_minutes);
+    fprintf(fp, "rewind_interval_frames=%d\n", cfg->rewind_interval_frames);
+    fprintf(fp, "save_interval_sec=%d\n", cfg->save_interval_sec);
 
     fclose(fp);
     return true;
@@ -143,6 +149,9 @@ bool gba_config_load_file(GBAConfig* cfg, const char* path) {
         else if (strcmp(key, "key_hud") == 0) cfg->key_hud = SDL_GetKeyFromName(val);
         else if (strcmp(key, "turbo_multiplier") == 0) cfg->turbo_multiplier = (uint8_t)atoi(val);
         else if (strcmp(key, "dark_mode") == 0) cfg->dark_mode = (strcmp(val, "true") == 0 || strcmp(val, "1") == 0);
+        else if (strcmp(key, "rewind_minutes") == 0) cfg->rewind_minutes = atoi(val);
+        else if (strcmp(key, "rewind_interval_frames") == 0) cfg->rewind_interval_frames = atoi(val);
+        else if (strcmp(key, "save_interval_sec") == 0) cfg->save_interval_sec = atoi(val);
     }
 
     fclose(fp);

@@ -21,6 +21,9 @@ typedef enum {
     MENU_LOAD_STATE,
     MENU_MULTIPLAYER,
     MENU_TURBO_SPEED,
+    MENU_REWIND_LEN,
+    MENU_REWIND_STEP,
+    MENU_SAVE_INTERVAL,
     MENU_TOGGLE_HUD,
     MENU_QUIT,
     MENU_COUNT
@@ -50,6 +53,9 @@ typedef struct {
     int menu_selected;
     int selected_slot; /* 1 - 9 */
     int mp_action_mode; /* 0: Host, 1: Join */
+    int rewind_minutes;
+    int rewind_interval_frames;
+    int save_interval_sec;
 } GBAHUDState;
 
 void gba_hud_init(GBAHUDState* state);

@@ -35,10 +35,17 @@ struct ContentView: View {
     @StateObject private var discovery = BonjourDiscovery()
     @StateObject private var controllerManager = GameControllerManager()
     @StateObject private var bridgeObserver = BridgeObserver()
+    @StateObject private var gamepadLayout = GamepadLayoutSettings()
+
+    @AppStorage("cfg_rewind_min") private var rewindMinutes: Int = 10
+    @AppStorage("cfg_rewind_step") private var rewindStepFrames: Int = 10
+    @AppStorage("cfg_autosave_sec") private var autoSaveSec: Int = 5
 
     @State private var keysBitmask: UInt32 = 0
     @State private var isShowingLobby: Bool = false
     @State private var isShowingLibrary: Bool = false
+    @State private var isShowingSettings: Bool = false
+    @State private var isEditingLayout: Bool = false
     @State private var isImportingROM: Bool = false
     @State private var manualIP: String = ""
     @State private var loadedROMName: String = "No ROM Loaded"
@@ -62,7 +69,7 @@ struct ContentView: View {
                                 .background(Color.black)
                                 .cornerRadius(12)
                         }
-                        VirtualGamepad(keysBitmask: $keysBitmask)
+                        VirtualGamepad(keysBitmask: $keysBitmask, layout: gamepadLayout, isEditingLayout: $isEditingLayout)
                             .frame(maxHeight: geo.size.height * 0.30)
                     } else {
                         MetalView()
@@ -72,9 +79,43 @@ struct ContentView: View {
                             .cornerRadius(12)
                             .padding(.horizontal, 12)
 
-                        Spacer()
-                        VirtualGamepad(keysBitmask: $keysBitmask)
+                        Button(action: { isShowingSettings = true }) {
+                Image(systemName: "gearshape.fill")
+                    .font(.title3)
+                    .foregroundColor(.white.opacity(0.85))
+            }
+
+            Spacer()
+                        VirtualGamepad(keysBitmask: $keysBitmask, layout: gamepadLayout, isEditingLayout: $isEditingLayout)
                             .padding(.bottom, 8)
+                    }
+                }
+
+                if isEditingLayout {
+                    VStack {
+                        HStack {
+                            Text("Drag any button to remap its position")
+                                .font(.caption.bold())
+                                .foregroundColor(.black)
+                            Button("Done") { isEditingLayout = false }
+                                .font(.caption.bold())
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 4)
+                                .background(Color.black)
+                                .foregroundColor(.yellow)
+                                .cornerRadius(8)
+                        }
+                        .padding(10)
+                        .background(Color.yellow)
+                        .cornerRadius(12)
+                        .padding(.top, 50)
+                        Button(action: { isShowingSettings = true }) {
+                Image(systemName: "gearshape.fill")
+                    .font(.title3)
+                    .foregroundColor(.white.opacity(0.85))
+            }
+
+            Spacer()
                     }
                 }
 
@@ -88,7 +129,13 @@ struct ContentView: View {
                             .background(Color.green.opacity(0.9))
                             .cornerRadius(10)
                             .padding(.top, 46)
-                        Spacer()
+                        Button(action: { isShowingSettings = true }) {
+                Image(systemName: "gearshape.fill")
+                    .font(.title3)
+                    .foregroundColor(.white.opacity(0.85))
+            }
+
+            Spacer()
                     }
                 }
             }
@@ -102,6 +149,9 @@ struct ContentView: View {
         .sheet(isPresented: $isShowingLibrary) {
             librarySheet
         }
+        .sheet(isPresented: $isShowingSettings) {
+            settingsSheet
+        }
         .fileImporter(isPresented: $isImportingROM,
                       allowedContentTypes: [UTType.data],
                       allowsMultipleSelection: false) { result in
@@ -111,6 +161,8 @@ struct ContentView: View {
         }
         .onAppear {
             discovery.startScanning()
+            EmulatorBridge.shared.configureRewindMinutes(Int32(rewindMinutes), intervalFrames: Int32(rewindStepFrames))
+            EmulatorBridge.shared.setAutoSaveIntervalSec(Int32(autoSaveSec))
             refreshROMFiles()
             if let firstROM = romFiles.first {
                 loadROM(url: firstROM)
@@ -182,6 +234,12 @@ struct ContentView: View {
                     .foregroundColor(.white.opacity(0.85))
             }
 
+            Button(action: { isShowingSettings = true }) {
+                Image(systemName: "gearshape.fill")
+                    .font(.title3)
+                    .foregroundColor(.white.opacity(0.85))
+            }
+
             Spacer()
 
             if bridgeObserver.isTurbo {
@@ -222,7 +280,13 @@ struct ContentView: View {
                                     Image(systemName: "gamecontroller")
                                     Text(url.deletingPathExtension().lastPathComponent)
                                         .foregroundColor(.primary)
-                                    Spacer()
+                                    Button(action: { isShowingSettings = true }) {
+                Image(systemName: "gearshape.fill")
+                    .font(.title3)
+                    .foregroundColor(.white.opacity(0.85))
+            }
+
+            Spacer()
                                     if url.deletingPathExtension().lastPathComponent == loadedROMName {
                                         Image(systemName: "checkmark.circle.fill")
                                             .foregroundColor(.green)
@@ -252,7 +316,13 @@ struct ContentView: View {
                         HStack {
                             Text(bridgeObserver.isConnected ? "Connected to \(bridgeObserver.peerName)" : "Hosting on port 52841 (waiting for peer...)")
                                 .font(.subheadline)
-                            Spacer()
+                            Button(action: { isShowingSettings = true }) {
+                Image(systemName: "gearshape.fill")
+                    .font(.title3)
+                    .foregroundColor(.white.opacity(0.85))
+            }
+
+            Spacer()
                             Button("Disconnect", role: .destructive) {
                                 EmulatorBridge.shared.disconnect()
                                 bridgeObserver.isHosting = false
@@ -290,7 +360,13 @@ struct ContentView: View {
                                         .font(.caption)
                                         .foregroundColor(.secondary)
                                 }
-                                Spacer()
+                                Button(action: { isShowingSettings = true }) {
+                Image(systemName: "gearshape.fill")
+                    .font(.title3)
+                    .foregroundColor(.white.opacity(0.85))
+            }
+
+            Spacer()
                                 Button("Join") {
                                     connect(to: host.ip, port: host.port)
                                 }
@@ -313,6 +389,74 @@ struct ContentView: View {
             }
             .navigationTitle("Link Remote")
             .navigationBarItems(trailing: Button("Done") { isShowingLobby = false })
+        }
+    }
+
+    private var settingsSheet: some View {
+        NavigationView {
+            Form {
+                Section(header: Text("Rewind (Single Player)")) {
+                    Picker("Rewind Buffer", selection: $rewindMinutes) {
+                        Text("Off").tag(0)
+                        Text("2 Minutes").tag(2)
+                        Text("5 Minutes").tag(5)
+                        Text("10 Minutes").tag(10)
+                        Text("15 Minutes").tag(15)
+                    }
+                    .onChange(of: rewindMinutes) { val in
+                        EmulatorBridge.shared.configureRewindMinutes(Int32(val), intervalFrames: Int32(rewindStepFrames))
+                    }
+
+                    Picker("Snapshot Precision", selection: $rewindStepFrames) {
+                        Text("Every 5 frames (Ultra)").tag(5)
+                        Text("Every 10 frames (Default)").tag(10)
+                        Text("Every 15 frames").tag(15)
+                        Text("Every 30 frames (Light)").tag(30)
+                    }
+                    .onChange(of: rewindStepFrames) { val in
+                        EmulatorBridge.shared.configureRewindMinutes(Int32(rewindMinutes), intervalFrames: Int32(val))
+                    }
+                }
+
+                Section(header: Text("Save File Sync (.sav)")) {
+                    Picker("Auto-Save Frequency", selection: $autoSaveSec) {
+                        Text("Every 5 seconds").tag(5)
+                        Text("Every 10 seconds").tag(10)
+                        Text("Every 30 seconds").tag(30)
+                        Text("Every 60 seconds").tag(60)
+                        Text("On Exit Only").tag(0)
+                    }
+                    .onChange(of: autoSaveSec) { val in
+                        EmulatorBridge.shared.setAutoSaveIntervalSec(Int32(val))
+                    }
+
+                    Button("Flush Save to Disk Now") {
+                        EmulatorBridge.shared.flushSave()
+                        showToast("Save Flushed")
+                    }
+                }
+
+                Section(header: Text("On-Screen Buttons (Add / Remove)")) {
+                    Toggle("Rewind Button (REW)", isOn: $gamepadLayout.showRewind)
+                    Toggle("Turbo Button", isOn: $gamepadLayout.showTurbo)
+                    Toggle("L Shoulder", isOn: $gamepadLayout.showL)
+                    Toggle("R Shoulder", isOn: $gamepadLayout.showR)
+                    Toggle("Start Button", isOn: $gamepadLayout.showStart)
+                    Toggle("Select Button", isOn: $gamepadLayout.showSelect)
+                }
+
+                Section(header: Text("Remap Button Positions")) {
+                    Button(isEditingLayout ? "Finish Moving Buttons" : "Move / Remap Buttons on Screen") {
+                        isEditingLayout.toggle()
+                        isShowingSettings = false
+                    }
+                    Button("Reset Button Positions", role: .destructive) {
+                        gamepadLayout.resetPositions()
+                    }
+                }
+            }
+            .navigationTitle("Settings")
+            .navigationBarItems(trailing: Button("Done") { isShowingSettings = false })
         }
     }
 

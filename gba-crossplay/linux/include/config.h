@@ -42,6 +42,9 @@ typedef struct {
     /* Settings */
     uint8_t turbo_multiplier;
     bool dark_mode;
+    int rewind_minutes;         /* 0 = off, default 10 */
+    int rewind_interval_frames; /* default 10 */
+    int save_interval_sec;      /* 0 = exit only, default 5 */
 } GBAConfig;
 
 void gba_config_load_defaults(GBAConfig* cfg);

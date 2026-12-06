@@ -50,6 +50,12 @@ typedef NS_ENUM(NSInteger, GBALinkMode) {
 - (void)setControllerKeys:(uint32_t)keysBitmask;
 - (void)setTurboActive:(BOOL)active;
 - (void)setTurboMultiplier:(uint8_t)multiplier;
+- (void)setRewindActive:(BOOL)active;
+
+/* Settings */
+- (void)configureRewindMinutes:(int)minutes intervalFrames:(int)intervalFrames;
+- (void)setAutoSaveIntervalSec:(int)seconds;
+- (void)flushSave;
 
 /* Render buffer access (240x160 RGBA32) */
 - (const uint32_t*)getVideoBuffer;
