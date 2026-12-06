@@ -264,6 +264,43 @@ def get_form_label(
         return "White"
     if 1223 <= species_id <= 1239:
         return "Hisuian"
+    _KNOWN_FORMS = {
+        1128: "Female",
+        1129: "Blade",
+        1137: "10% (Aura)",
+        1138: "10% (Power)",
+        1139: "50% (Power)",
+        1140: "Complete",
+        1142: "Pom-Pom",
+        1143: "Pa'u",
+        1144: "Sensu",
+        1146: "Midnight",
+        1147: "Dusk",
+        1148: "School",
+        1179: "Busted",
+        1186: "Low Key",
+        1197: "Noice",
+        1198: "Female",
+        1199: "Hangry",
+        1203: "Rapid Strike",
+        1210: "Female",
+        1213: "Therian",
+        1240: "Female",
+        1241: "Therian",
+        1245: "Female",
+        1254: "Family of Four",
+        1293: "Zero",
+        1307: "Droopy",
+        1311: "Three-Segment",
+        1340: "Female",
+        1341: "Family of Four",
+        1345: "Hero",
+        1346: "Droopy",
+        1347: "Stretchy",
+        1348: "Three-Segment",
+    }
+    if species_id in _KNOWN_FORMS:
+        return _KNOWN_FORMS[species_id]
     if 1363 <= species_id <= 1369:
         return "Paldean"
     if 1435 <= species_id <= 1470:
