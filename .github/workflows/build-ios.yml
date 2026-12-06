@@ -17,10 +17,10 @@ jobs:
 
       - name: Build libmgba for iOS arm64
         run: |
-          brew install cmake
           IOS_SDK=$(xcrun --sdk iphoneos --show-sdk-path)
           git clone --depth 1 --branch 0.10.5 https://github.com/mgba-emu/mgba.git /tmp/mgba-src
           cmake -S /tmp/mgba-src -B /tmp/mgba-build \
+            -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
             -DCMAKE_SYSTEM_NAME=iOS \
             -DCMAKE_OSX_SYSROOT="$IOS_SDK" \
             -DCMAKE_OSX_ARCHITECTURES=arm64 \
