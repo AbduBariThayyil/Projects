@@ -126,7 +126,7 @@ int main(int argc, char** argv) {
         /* Use nearest-neighbor scaling for tack-sharp GBA pixel art */
         SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
 
-        window = SDL_CreateWindow("GBA Crossplay [Arch Linux]",
+        window = SDL_CreateWindow("LinkBoy [Arch Linux]",
                                   SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
                                   720, 480, SDL_WINDOW_FULLSCREEN_DESKTOP | SDL_WINDOW_RESIZABLE);
         if (!window) {
@@ -370,8 +370,21 @@ int main(int argc, char** argv) {
                                 hud.mp_action_mode = (hud.mp_action_mode == 0) ? 1 : 0;
                             } else if (hud.menu_selected == MENU_TURBO_SPEED) {
                                 if (!is_client_locked(&hud)) {
-                                    hud.turbo_multiplier = (hud.turbo_multiplier <= 2) ? 4 : hud.turbo_multiplier - 1;
-                                    if (turbo) turbo->multiplier = hud.turbo_multiplier;
+                                    int idx = speed_step_index(hud.turbo_multiplier, gba_turbo_is_active(turbo));
+                                    idx = (idx - 1 + SPEED_STEPS_COUNT) % SPEED_STEPS_COUNT;
+                                    uint8_t next_speed = SPEED_STEPS[idx];
+                                    if (next_speed == 1) {
+                                        turbo_toggle = false;
+                                        turbo_hold = false;
+                                        hud.turbo_is_toggle = false;
+                                        gba_turbo_set_local(turbo, false);
+                                    } else {
+                                        hud.turbo_multiplier = next_speed;
+                                        turbo_toggle = true;
+                                        hud.turbo_is_toggle = true;
+                                        if (turbo) gba_turbo_set_multiplier(turbo, next_speed);
+                                        gba_turbo_set_local(turbo, true);
+                                    }
                                 }
                             } else if (hud.menu_selected == MENU_REWIND_LEN) {
                                 static const int mins[] = {0, 2, 5, 10, 15, 30};
@@ -405,8 +418,21 @@ int main(int argc, char** argv) {
                                 hud.mp_action_mode = (hud.mp_action_mode == 0) ? 1 : 0;
                             } else if (hud.menu_selected == MENU_TURBO_SPEED) {
                                 if (!is_client_locked(&hud)) {
-                                    hud.turbo_multiplier = (hud.turbo_multiplier >= 4) ? 2 : hud.turbo_multiplier + 1;
-                                    if (turbo) turbo->multiplier = hud.turbo_multiplier;
+                                    int idx = speed_step_index(hud.turbo_multiplier, gba_turbo_is_active(turbo));
+                                    idx = (idx + 1) % SPEED_STEPS_COUNT;
+                                    uint8_t next_speed = SPEED_STEPS[idx];
+                                    if (next_speed == 1) {
+                                        turbo_toggle = false;
+                                        turbo_hold = false;
+                                        hud.turbo_is_toggle = false;
+                                        gba_turbo_set_local(turbo, false);
+                                    } else {
+                                        hud.turbo_multiplier = next_speed;
+                                        turbo_toggle = true;
+                                        hud.turbo_is_toggle = true;
+                                        if (turbo) gba_turbo_set_multiplier(turbo, next_speed);
+                                        gba_turbo_set_local(turbo, true);
+                                    }
                                 }
                             } else if (hud.menu_selected == MENU_REWIND_LEN) {
                                 static const int mins[] = {0, 2, 5, 10, 15, 30};
@@ -551,8 +577,21 @@ int main(int argc, char** argv) {
                                 if (is_client_locked(&hud)) {
                                     gba_hud_show_toast(&hud, "[HOST ONLY IN LINK MODE]", (SDL_Color){243,139,168,255}, 2000);
                                 } else {
-                                    hud.turbo_multiplier = (hud.turbo_multiplier >= 4) ? 2 : hud.turbo_multiplier + 1;
-                                    if (turbo) turbo->multiplier = hud.turbo_multiplier;
+                                    int idx = speed_step_index(hud.turbo_multiplier, gba_turbo_is_active(turbo));
+                                    idx = (idx + 1) % SPEED_STEPS_COUNT;
+                                    uint8_t next_speed = SPEED_STEPS[idx];
+                                    if (next_speed == 1) {
+                                        turbo_toggle = false;
+                                        turbo_hold = false;
+                                        hud.turbo_is_toggle = false;
+                                        gba_turbo_set_local(turbo, false);
+                                    } else {
+                                        hud.turbo_multiplier = next_speed;
+                                        turbo_toggle = true;
+                                        hud.turbo_is_toggle = true;
+                                        if (turbo) gba_turbo_set_multiplier(turbo, next_speed);
+                                        gba_turbo_set_local(turbo, true);
+                                    }
                                 }
                             } else if (hud.menu_selected == MENU_QUIT) {
                                 g_running = false;
@@ -586,7 +625,23 @@ int main(int argc, char** argv) {
                     /* Ctrl+R: Reset to start screen & reload .sav from disk */
                     if (down && k == SDLK_r && (ev.key.keysym.mod & KMOD_CTRL)) {
                         gba_emulator_reset_reload_save(emu);
+                        last_autosave_us = get_time_us();
                         gba_hud_show_toast(&hud, "[RESET & RELOADED .SAV]", (SDL_Color){ 148, 226, 213, 255 }, 1800);
+                    }
+                    /* Ctrl+Z: Undo last quick-load or quick-save */
+                    else if (down && k == SDLK_z && (ev.key.keysym.mod & KMOD_CTRL)) {
+                        if (is_client_locked(&hud)) {
+                            gba_hud_show_toast(&hud, "[UNDO: HOST ONLY IN LINK MODE]", (SDL_Color){ 243, 139, 168, 255 }, 1800);
+                        } else {
+                            int res = gba_emulator_undo_last_state_op(emu);
+                            if (res == 1) {
+                                gba_hud_show_toast(&hud, "[UNDID LOAD]", (SDL_Color){ 166, 227, 161, 255 }, 1600);
+                            } else if (res == 2) {
+                                gba_hud_show_toast(&hud, "[UNDID SAVE]", (SDL_Color){ 249, 226, 175, 255 }, 1600);
+                            } else {
+                                gba_hud_show_toast(&hud, "[NOTHING TO UNDO]", (SDL_Color){ 166, 173, 200, 255 }, 1200);
+                            }
+                        }
                     }
                     /* 1-9 & Q: Save State (Host or Single Player only) */
                     else if (down && ((k >= SDLK_1 && k <= SDLK_9) || k == config.key_quicksave)) {

@@ -7,10 +7,23 @@ class BridgeObserver: NSObject, ObservableObject, EmulatorBridgeDelegate {
     @Published var peerName: String = "Offline"
     @Published var isTurbo: Bool = false
     @Published var turboMultiplier: UInt8 = 3
+    @Published var isRewinding: Bool = false
+    @Published var rewindFill: Double = 0.0
+    private var rewindTimer: Timer?
 
     override init() {
         super.init()
         EmulatorBridge.shared.delegate = self
+        rewindTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+            guard let self = self else { return }
+            let rew = EmulatorBridge.shared.isRewinding
+            if self.isRewinding != rew { self.isRewinding = rew }
+            if rew { self.rewindFill = Double(EmulatorBridge.shared.rewindFillProgress) }
+        }
+    }
+
+    deinit {
+        rewindTimer?.invalidate()
     }
 
     func emulatorDidUpdateTurboState(_ isTurbo: Bool, multiplier: UInt8) {
@@ -241,7 +254,7 @@ struct ContentView: View {
 
             Spacer()
 
-            if EmulatorBridge.shared.isRewinding {
+            if bridgeObserver.isRewinding {
                 HStack(spacing: 6) {
                     Text("<< REW")
                         .font(.caption2.bold())
@@ -250,7 +263,7 @@ struct ContentView: View {
                         .padding(.vertical, 3)
                         .background(Color.purple)
                         .cornerRadius(6)
-                    ProgressView(value: Double(EmulatorBridge.shared.rewindFillProgress))
+                    ProgressView(value: bridgeObserver.rewindFill)
                         .tint(.purple)
                         .frame(width: 60)
                 }

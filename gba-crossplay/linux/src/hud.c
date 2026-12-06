@@ -173,7 +173,7 @@ void gba_hud_draw(SDL_Renderer* renderer, int window_w, int window_h, const GBAH
         } else if (state->net_mode == GBA_NET_HOSTING) {
             SDL_SetRenderDrawColor(renderer, 249, 226, 175, 255); /* Amber Yellow */
             SDL_RenderFillRect(renderer, &dot);
-            snprintf(buf, sizeof(buf), "HOSTING (PORT 8765) - WAITING FOR PEER");
+            snprintf(buf, sizeof(buf), "HOSTING (PORT 52841) - WAITING FOR PEER");
         } else if (state->net_mode == GBA_NET_CONNECTED) {
             SDL_SetRenderDrawColor(renderer, 166, 227, 161, 255); /* Bright Green */
             SDL_RenderFillRect(renderer, &dot);
@@ -209,7 +209,7 @@ void gba_hud_draw(SDL_Renderer* renderer, int window_w, int window_h, const GBAH
         }
 
         /* Bottom Hints (Left) */
-        draw_string(renderer, "[1-9] Save  [F1-F9] Load  [Tab] Speed Toggle  [PgUp/PgDn] Speed +/-  [ESC] Menu",
+        draw_string(renderer, "[1-9/Q] Save  [F1-F9/E] Load  [Ctrl+Z] Undo  [`] Rew  [Shift+Btn] Spam  [ESC] Menu",
                     14, window_h - 22, 1, (SDL_Color){ 166, 173, 200, 220 });
     } else if (state->is_rewinding) {
         SDL_Rect badge = { window_w - 116, 12, 104, 26 };
@@ -298,7 +298,7 @@ void gba_hud_draw(SDL_Renderer* renderer, int window_w, int window_h, const GBAH
         SDL_RenderDrawRect(renderer, &card);
 
         /* Title */
-        const char* title = "=== GBA CROSSPLAY MENU ===";
+        const char* title = "=== LINKBOY MENU ===";
         int title_w = (int)strlen(title) * 16;
         draw_string(renderer, title, menu_x + (menu_w - title_w) / 2, menu_y + 16, 2, (SDL_Color){ 203, 166, 247, 255 }); /* Mauve */
 

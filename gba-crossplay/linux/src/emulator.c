@@ -34,6 +34,12 @@ struct CustomAVStream {
     struct GBAEmulator* emu;
 };
 
+struct RewindSlot {
+    uint8_t* data;
+    size_t comp_size;
+    size_t raw_size;
+};
+
 struct GBAEmulator {
     struct mCore* core;
     struct GBA* gba;
@@ -56,17 +62,19 @@ struct GBAEmulator {
     uint32_t crc32;
 
     /* In-Memory Rewind Ring Buffer (zlib-compressed, dynamically sized) */
-    struct RewindSlot {
-        uint8_t* data;
-        size_t comp_size;
-        size_t raw_size;
-    };
     struct RewindSlot* rewind_ring;
     int rewind_max_slots;
     int rewind_interval_frames;
     int rewind_head;
     int rewind_count;
     uint32_t rewind_frame_tick;
+
+    /* Undo Last Save/Load Snapshot */
+    uint8_t* undo_buf;
+    size_t undo_size;
+    int undo_slot;
+    int undo_op; /* 0 = none, 1 = load, 2 = save */
+    bool undo_slot_existed;
 };
 
 static bool handle_incoming_packet(GBAEmulator* emu, const GBALinkHeader* hdr, bool* got_sio_reply, GBAPacketSIOMulti* out_sio_reply) {
@@ -419,6 +427,7 @@ void gba_emulator_destroy(GBAEmulator* emu) {
         emu->core->deinit(emu->core);
     }
     rewind_free_ring(emu);
+    free(emu->undo_buf);
     free(emu);
 }
 
@@ -573,17 +582,105 @@ uint32_t gba_emulator_get_crc32(const GBAEmulator* emu) {
 
 bool gba_emulator_save_state(GBAEmulator* emu, int slot) {
     if (!emu || !emu->core || slot < 1 || slot > 9) return false;
-    return mCoreSaveState(emu->core, slot, 0);
+    /* Back up existing slot contents for Ctrl+Z undo */
+    free(emu->undo_buf);
+    emu->undo_buf = NULL;
+    emu->undo_size = 0;
+    emu->undo_slot = slot;
+    emu->undo_slot_existed = false;
+    struct VFile* prev = mCoreGetState(emu->core, slot, false);
+    if (prev) {
+        size_t sz = prev->size(prev);
+        if (sz > 0) {
+            uint8_t* buf = (uint8_t*)malloc(sz);
+            if (buf) {
+                prev->seek(prev, 0, SEEK_SET);
+                if (prev->read(prev, buf, sz) == (ssize_t)sz) {
+                    emu->undo_buf = buf;
+                    emu->undo_size = sz;
+                    emu->undo_slot_existed = true;
+                } else {
+                    free(buf);
+                }
+            }
+        }
+        prev->close(prev);
+    }
+    bool ok = mCoreSaveState(emu->core, slot, 0);
+    if (ok) emu->undo_op = 2;
+    return ok;
 }
 
 bool gba_emulator_load_state(GBAEmulator* emu, int slot) {
     if (!emu || !emu->core || slot < 1 || slot > 9) return false;
+    /* Snapshot current RAM before loading for Ctrl+Z undo */
+    uint8_t* pre_buf = NULL;
+    size_t pre_sz = 0;
+    struct VFile* mem = VFileMemChunk(NULL, 0);
+    if (mem) {
+        if (mCoreSaveStateNamed(emu->core, mem, 0)) {
+            size_t sz = mem->size(mem);
+            if (sz > 0) {
+                pre_buf = (uint8_t*)malloc(sz);
+                if (pre_buf) {
+                    mem->seek(mem, 0, SEEK_SET);
+                    if (mem->read(mem, pre_buf, sz) == (ssize_t)sz) {
+                        pre_sz = sz;
+                    } else {
+                        free(pre_buf);
+                        pre_buf = NULL;
+                    }
+                }
+            }
+        }
+        mem->close(mem);
+    }
+
     bool ok = mCoreLoadState(emu->core, slot, 0);
     if (ok) {
+        free(emu->undo_buf);
+        emu->undo_buf = pre_buf;
+        emu->undo_size = pre_sz;
+        emu->undo_slot = slot;
+        emu->undo_op = 1;
         gba_audio_clear();
         emu->audio_buf_count = 0;
+    } else {
+        free(pre_buf);
     }
     return ok;
+}
+
+int gba_emulator_undo_last_state_op(GBAEmulator* emu) {
+    if (!emu || !emu->core || emu->undo_op == 0) return 0;
+    int op = emu->undo_op;
+    if (op == 1 && emu->undo_buf && emu->undo_size > 0) {
+        struct VFile* vf = VFileMemChunk(emu->undo_buf, emu->undo_size);
+        bool ok = false;
+        if (vf) {
+            ok = mCoreLoadStateNamed(emu->core, vf, 0);
+            vf->close(vf);
+        }
+        if (ok) {
+            gba_audio_clear();
+            emu->audio_buf_count = 0;
+            emu->core->runFrame(emu->core);
+        }
+        emu->undo_op = 0;
+        return ok ? 1 : 0;
+    } else if (op == 2 && emu->undo_slot >= 1 && emu->undo_slot <= 9) {
+        if (emu->undo_slot_existed && emu->undo_buf && emu->undo_size > 0) {
+            struct VFile* dst = mCoreGetState(emu->core, emu->undo_slot, true);
+            if (dst) {
+                dst->seek(dst, 0, SEEK_SET);
+                dst->write(dst, emu->undo_buf, emu->undo_size);
+                dst->close(dst);
+            }
+        }
+        emu->undo_op = 0;
+        return 2;
+    }
+    return 0;
 }
 
 bool gba_emulator_has_state(GBAEmulator* emu, int slot) {

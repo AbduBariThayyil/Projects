@@ -75,6 +75,11 @@ int main() {
         assert(loaded && "Load state must succeed for all slots 1-9");
     }
 
+    printf("[TEST] Testing Ctrl+Z undo last load/save...\n");
+    assert(gba_emulator_undo_last_state_op(emu) == 1 && "Undo last load must return 1");
+    assert(gba_emulator_save_state(emu, 1));
+    assert(gba_emulator_undo_last_state_op(emu) == 2 && "Undo last save must return 2");
+
     printf("[TEST] Testing reset + reload save...\n");
     gba_emulator_reset_reload_save(emu);
     gba_emulator_step_frame(emu);
