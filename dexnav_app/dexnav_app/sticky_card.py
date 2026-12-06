@@ -126,21 +126,16 @@ class StickyCardWindow(QWidget):
         hdr.addWidget(close_btn)
         body.addLayout(hdr)
 
-        # Compact Location + Party line
-        loc_party_lbl = QLabel(
-            f"<span style='color:#38BDF8;'><b>Loc:</b> {location_text}</span>"
-            f" <span style='color:#4B5563;'>·</span> "
-            f"<span style='color:#FCD34D;'><b>Party:</b> {party_text}</span>"
-        )
-        loc_party_lbl.setWordWrap(True)
-        loc_party_lbl.setStyleSheet("font-size: 11px;")
-        body.addWidget(loc_party_lbl)
+        # Compact Location + Party line (floating card shows only Location & Party)
+        loc_lbl = QLabel(f"<span style='color:#38BDF8;'><b>Loc:</b> {location_text}</span>")
+        loc_lbl.setWordWrap(True)
+        loc_lbl.setStyleSheet("font-size: 11px;")
+        body.addWidget(loc_lbl)
 
-        # Compact Requirements line
-        req_lbl = QLabel(f"<span style='color:#CBD5E1;'><b>Req:</b> {requirements_text}</span>")
-        req_lbl.setWordWrap(True)
-        req_lbl.setStyleSheet("font-size: 10px;")
-        body.addWidget(req_lbl)
+        party_lbl = QLabel(f"<span style='color:#FCD34D;'><b>Party:</b> {party_text}</span>")
+        party_lbl.setWordWrap(True)
+        party_lbl.setStyleSheet("font-size: 11px;")
+        body.addWidget(party_lbl)
 
         outer.addLayout(body, 1)
         root.addWidget(card)

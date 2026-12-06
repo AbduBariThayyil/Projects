@@ -1352,6 +1352,28 @@ class MapTrainersBossesView(QWidget):
             self._on_map_tile_clicked((mg, mn), m["width"] // 2, m["height"] // 2)
         elif self.dir_model.rowCount() > 0:
             self.dir_list.setCurrentIndex(self.dir_model.index(0, 0))
+            idx = self.dir_model.index(0, 0)
+            d = idx.data(Qt.UserRole)
+            if d:
+                self._on_dir_clicked(idx)
+        elif query_name:
+            # Match longest known map name contained in descriptive location text
+            q_low = query_name.lower()
+            best = None
+            best_len = 0
+            for (cmg, cmn), m in self.maps_by_id.items():
+                mname = (m.get("name") or "").strip()
+                if len(mname) >= 4 and mname.lower() in q_low and len(mname) > best_len:
+                    best = (cmg, cmn, mname)
+                    best_len = len(mname)
+            if best is not None:
+                cmg, cmn, mname = best
+                self.search_input.setText(mname)
+                self._switch_to_map_containing(cmg, cmn)
+                ox, oy = self.placed_offsets.get((cmg, cmn), (0.0, 0.0))
+                m = self.maps_by_id[(cmg, cmn)]
+                self.canvas.center_on_world_tile(ox + m["width"] * 0.5, oy + m["height"] * 0.5, min_zoom=8.0)
+                self._on_map_tile_clicked((cmg, cmn), m["width"] // 2, m["height"] // 2)
 
     def _trainer_matches_filters(self, tr: Dict[str, Any]) -> bool:
         if tr["is_special"] and not self.chk_special.isChecked():

@@ -18,6 +18,7 @@ from ..dexnav_save_reader import SaveSnapshot
 from ..dexnav_delegates import DexNavEntryDelegate
 from ..dexnav_theme import DB_PATH, TYPE_COLORS, get_sprite_pixmap, style_type_pill, get_form_label
 from .sticky_card import StickyCardWindow, _extract_legendary_party
+from .requirements_eval import evaluate_legendary_requirements, evaluate_mega_requirements
 
 GEN_RANGES: List[Tuple[str, Optional[Tuple[int, int]]]] = [
     ("All Generations", None),
@@ -118,6 +119,7 @@ class PokedexTrackerView(QWidget):
         self._click_count = 0
         self._ro_conn = sqlite3.connect(f"file:{self.db_path}?mode=ro", uri=True, timeout=10.0)
         self._obtainability_cache: Dict[int, Tuple[Any, Any, Any, Any]] = {}
+        self._wild_helper_cache: Dict[str, List[str]] = {}
 
         self.all_nat_entries: List[Dict[str, Any]] = []
         self.by_species_id: Dict[int, Dict[str, Any]] = {}
@@ -479,13 +481,28 @@ class PokedexTrackerView(QWidget):
         self.leg_loc_lbl = QLabel("")
         self.leg_loc_lbl.setWordWrap(True)
         self.leg_loc_lbl.setStyleSheet("color: #38BDF8; font-size: 12px; font-weight: 600;")
+        self.leg_party_lbl = QLabel("")
+        self.leg_party_lbl.setWordWrap(True)
+        self.leg_party_lbl.setStyleSheet("color: #FCD34D; font-size: 12px; font-weight: 600;")
+        self.leg_summary_lbl = QLabel("")
+        self.leg_summary_lbl.setStyleSheet("color: #F7B277; font-size: 11px; font-weight: 700;")
+        self.leg_checks_lbl = QLabel("")
+        self.leg_checks_lbl.setWordWrap(True)
+        self.leg_checks_lbl.setStyleSheet("color: #E5E7EB; font-size: 12px;")
+        self.leg_wild_lbl = QLabel("")
+        self.leg_wild_lbl.setWordWrap(True)
+        self.leg_wild_lbl.setStyleSheet("color: #93C5FD; font-size: 11px;")
         self.leg_req_lbl = QLabel("")
         self.leg_req_lbl.setWordWrap(True)
-        self.leg_req_lbl.setStyleSheet("color: #E5E7EB; font-size: 12px;")
+        self.leg_req_lbl.setStyleSheet("color: #9CA3AF; font-size: 11px;")
         self.leg_notes_lbl = QLabel("")
         self.leg_notes_lbl.setWordWrap(True)
         self.leg_notes_lbl.setStyleSheet("color: #9CA3AF; font-size: 11px;")
         leg_lay.addWidget(self.leg_loc_lbl)
+        leg_lay.addWidget(self.leg_party_lbl)
+        leg_lay.addWidget(self.leg_summary_lbl)
+        leg_lay.addWidget(self.leg_checks_lbl)
+        leg_lay.addWidget(self.leg_wild_lbl)
         leg_lay.addWidget(self.leg_req_lbl)
         leg_lay.addWidget(self.leg_notes_lbl)
         self.legendary_card.hide()
@@ -513,10 +530,25 @@ class PokedexTrackerView(QWidget):
         meg_hdr.addWidget(self.mega_pin_btn)
         meg_hdr.addWidget(self.mega_map_btn)
         meg_lay.addLayout(meg_hdr)
-        self.mega_recipe_lbl = QLabel("")
-        self.mega_recipe_lbl.setWordWrap(True)
-        self.mega_recipe_lbl.setStyleSheet("color: #E5E7EB; font-size: 12px;")
-        meg_lay.addWidget(self.mega_recipe_lbl)
+        self.mega_loc_lbl = QLabel("")
+        self.mega_loc_lbl.setWordWrap(True)
+        self.mega_loc_lbl.setStyleSheet("color: #38BDF8; font-size: 12px; font-weight: 600;")
+        self.mega_party_lbl = QLabel("")
+        self.mega_party_lbl.setWordWrap(True)
+        self.mega_party_lbl.setStyleSheet("color: #FCD34D; font-size: 12px; font-weight: 600;")
+        self.mega_summary_lbl = QLabel("")
+        self.mega_summary_lbl.setStyleSheet("color: #F7B277; font-size: 11px; font-weight: 700;")
+        self.mega_checks_lbl = QLabel("")
+        self.mega_checks_lbl.setWordWrap(True)
+        self.mega_checks_lbl.setStyleSheet("color: #E5E7EB; font-size: 12px;")
+        self.mega_wild_lbl = QLabel("")
+        self.mega_wild_lbl.setWordWrap(True)
+        self.mega_wild_lbl.setStyleSheet("color: #93C5FD; font-size: 11px;")
+        meg_lay.addWidget(self.mega_loc_lbl)
+        meg_lay.addWidget(self.mega_party_lbl)
+        meg_lay.addWidget(self.mega_summary_lbl)
+        meg_lay.addWidget(self.mega_checks_lbl)
+        meg_lay.addWidget(self.mega_wild_lbl)
         self.mega_card.hide()
         ov_lay.addWidget(self.mega_card)
 
@@ -1046,8 +1078,32 @@ class PokedexTrackerView(QWidget):
             if not lv_txt.lower().startswith("lv"):
                 lv_txt = f"Lv.{lv_txt}"
             self.leg_title_lbl.setText(f"Legendary · {leg['name']} ({leg['generation']}, {lv_txt})")
-            self.leg_loc_lbl.setText(f"Location: {leg['location']}")
-            self.leg_req_lbl.setText(f"Requirements: {leg['requirements']}")
+            ev = evaluate_legendary_requirements(
+                leg, self.snapshot, self.by_species_id, self._ro_conn, self._wild_helper_cache
+            )
+            self.leg_loc_lbl.setText(f"Location: {ev['location']}")
+            self.leg_party_lbl.setText(f"Party: {ev['party_text']}")
+            self.leg_summary_lbl.setText(ev["summary"])
+            self.leg_summary_lbl.setVisible(bool(ev["summary"]))
+            if "All " in ev["summary"]:
+                self.leg_summary_lbl.setStyleSheet("color: #34D399; font-size: 11px; font-weight: 700;")
+            else:
+                self.leg_summary_lbl.setStyleSheet("color: #F7B277; font-size: 11px; font-weight: 700;")
+            if ev["checks"]:
+                lines = []
+                for lbl, ok in ev["checks"]:
+                    mark = "<span style='color:#34D399;'>✓</span>" if ok else "<span style='color:#9CA3AF;'>○</span>"
+                    lines.append(f"{mark} {lbl}")
+                self.leg_checks_lbl.setText("<br>".join(lines))
+                self.leg_checks_lbl.show()
+            else:
+                self.leg_checks_lbl.hide()
+            if ev["wild_helpers"]:
+                self.leg_wild_lbl.setText(f"<b>{ev['wild_label']}:</b> {', '.join(ev['wild_helpers'])}")
+                self.leg_wild_lbl.show()
+            else:
+                self.leg_wild_lbl.hide()
+            self.leg_req_lbl.setText(f"Details: {leg['requirements']}")
             extra = "  ·  ".join(x for x in (leg.get("synergy"), leg.get("notes")) if x)
             self.leg_notes_lbl.setText(extra)
             self.leg_notes_lbl.setVisible(bool(extra))
@@ -1072,11 +1128,26 @@ class PokedexTrackerView(QWidget):
                 if unlocked else
                 "background-color: #78350F; color: #FCD34D; border-radius: 4px; padding: 2px 8px; font-size: 11px; font-weight: 700;"
             )
-            types_txt = mega["type1"] if mega["type2"] == mega["type1"] else f"{mega['type1']} / {mega['type2']}"
-            self.mega_recipe_lbl.setText(
-                f"Lead: {mega['base_name']} (#{mega['base_species_id']}) + all 6 party share {types_txt} · "
-                f"Trial: {mega['map_name']} (5% Lv.100) → Unlimited Lv.50 in Artisan Cave (24, 99)"
+            ev_m = evaluate_mega_requirements(
+                mega, self.snapshot, self.by_species_id, self._ro_conn, self._wild_helper_cache
             )
+            self.mega_loc_lbl.setText(f"Location: {ev_m['location']}")
+            self.mega_party_lbl.setText(f"Party: {ev_m['party_text']}")
+            self.mega_summary_lbl.setText(ev_m["summary"])
+            if "All " in ev_m["summary"]:
+                self.mega_summary_lbl.setStyleSheet("color: #34D399; font-size: 11px; font-weight: 700;")
+            else:
+                self.mega_summary_lbl.setStyleSheet("color: #F7B277; font-size: 11px; font-weight: 700;")
+            lines = []
+            for lbl, ok in ev_m["checks"]:
+                mark = "<span style='color:#34D399;'>✓</span>" if ok else "<span style='color:#9CA3AF;'>○</span>"
+                lines.append(f"{mark} {lbl}")
+            self.mega_checks_lbl.setText("<br>".join(lines))
+            if ev_m["wild_helpers"]:
+                self.mega_wild_lbl.setText(f"<b>{ev_m['wild_label']}:</b> {', '.join(ev_m['wild_helpers'])}")
+                self.mega_wild_lbl.show()
+            else:
+                self.mega_wild_lbl.hide()
             self.mega_card.show()
         else:
             self._current_mega_coords = None
