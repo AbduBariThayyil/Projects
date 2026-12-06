@@ -973,7 +973,33 @@ class PokedexTrackerView(QWidget):
         # Form switcher buttons
         self._clear_layout(self.forms_layout)
 
-        if len(all_forms) > 1:
+        if len(all_forms) > 6:
+            self.forms_bar.show()
+            lbl = QLabel(f"Forms ({len(all_forms)}):")
+            lbl.setStyleSheet("color: #94a3b8; font-size: 12px;")
+            self.forms_layout.addWidget(lbl)
+            combo = QComboBox()
+            combo.setIconSize(QSize(22, 22))
+            combo.setMinimumWidth(220)
+            combo.setMaxVisibleItems(14)
+            active_idx = 0
+            for i, f_mon in enumerate(all_forms):
+                fid = f_mon["id"]
+                in_box = " ●" if fid in self.snapshot.held_locations else ""
+                fpm = get_sprite_pixmap(fid, nat, size=22)
+                if fpm is not None:
+                    combo.addItem(QIcon(fpm), f"{f_mon['form_label']}{in_box}", fid)
+                else:
+                    combo.addItem(f"{f_mon['form_label']}{in_box}", fid)
+                if fid == species_id:
+                    active_idx = i
+            combo.setCurrentIndex(active_idx)
+            combo.currentIndexChanged.connect(
+                lambda idx, c=combo: self.select_species(c.itemData(idx)) if c.itemData(idx) is not None else None
+            )
+            self.forms_layout.addWidget(combo)
+            self.forms_layout.addStretch()
+        elif len(all_forms) > 1:
             self.forms_bar.show()
             lbl = QLabel("Forms:")
             lbl.setStyleSheet("color: #94a3b8; font-size: 12px;")
