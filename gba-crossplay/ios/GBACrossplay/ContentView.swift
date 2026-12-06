@@ -220,6 +220,7 @@ struct ContentView: View {
                     Button("0.75x (Slow)") { setSpeed(75, active: true) }
                     Button("1x (Normal)")  { setSpeed(2, active: false) }
                     Button("2x Fast")      { setSpeed(2, active: true) }
+                    Button("3x Fast")      { setSpeed(3, active: true) }
                     Button("4x Fast")      { setSpeed(4, active: true) }
                     Button("8x Fast")      { setSpeed(8, active: true) }
                     Button("MAX (Unbounded)") { setSpeed(255, active: true) }
