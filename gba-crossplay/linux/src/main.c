@@ -357,6 +357,8 @@ int main(int argc, char** argv) {
     hud.turbo_multiplier = turbo_mult;
 
     uint32_t keys = 0;
+    int last_v_dir = GBA_KEY_UP;
+    int last_h_dir = GBA_KEY_LEFT;
     bool turbo_hold = false;
     bool turbo_toggle = false;
     bool rewind_hold = false;
@@ -775,6 +777,8 @@ int main(int argc, char** argv) {
                                 } else {
                                     spam_keys_mask &= ~(1u << gba_bit);
                                     keys |= (1u << gba_bit);
+                                    if (gba_bit == GBA_KEY_UP || gba_bit == GBA_KEY_DOWN) last_v_dir = gba_bit;
+                                    if (gba_bit == GBA_KEY_LEFT || gba_bit == GBA_KEY_RIGHT) last_h_dir = gba_bit;
                                 }
                             }
                         } else {
@@ -907,6 +911,15 @@ int main(int argc, char** argv) {
 
         /* Apply Auto-fire / Spam A & B alternating every 2 frames */
         uint32_t active_keys = keys;
+        /* SOCD Last-Input-Priority: opposing directions override instead of locking up */
+        if ((active_keys & (1u << GBA_KEY_UP)) && (active_keys & (1u << GBA_KEY_DOWN))) {
+            active_keys &= ~((1u << GBA_KEY_UP) | (1u << GBA_KEY_DOWN));
+            active_keys |= (1u << last_v_dir);
+        }
+        if ((active_keys & (1u << GBA_KEY_LEFT)) && (active_keys & (1u << GBA_KEY_RIGHT))) {
+            active_keys &= ~((1u << GBA_KEY_LEFT) | (1u << GBA_KEY_RIGHT));
+            active_keys |= (1u << last_h_dir);
+        }
         if (spam_keys_mask) {
             if ((frame_count % 4) < 2) {
                 active_keys |= spam_keys_mask;
