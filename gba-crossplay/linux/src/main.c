@@ -25,6 +25,19 @@ static const char* DEFAULT_GBA_DIR = "/home/vibecoder/Games/Console Games/GBA";
 
 static volatile bool g_running = true;
 
+static const uint8_t SPEED_STEPS[] = {
+    GBA_SPEED_0_25X, GBA_SPEED_0_50X, GBA_SPEED_0_75X, 1, 2, 3, 4, 6, 8, GBA_SPEED_MAX
+};
+static const int SPEED_STEPS_COUNT = (int)(sizeof(SPEED_STEPS) / sizeof(SPEED_STEPS[0]));
+
+static int speed_step_index(uint8_t mult, bool active) {
+    if (!active) return 3; /* 1x */
+    for (int i = 0; i < SPEED_STEPS_COUNT; i++) {
+        if (SPEED_STEPS[i] == mult) return i;
+    }
+    return 4; /* 2x fallback */
+}
+
 static bool is_client_locked(const GBAHUDState* hud) {
     return hud && hud->net_mode == GBA_NET_CONNECTED && hud->player_id != 0;
 }
@@ -598,30 +611,44 @@ int main(int argc, char** argv) {
                         }
                     } else if (k == config.key_turbo_toggle && down) {
                         if (is_client_locked(&hud)) {
-                            gba_hud_show_toast(&hud, "[TURBO: HOST ONLY IN LINK MODE]", (SDL_Color){ 243, 139, 168, 255 }, 1800);
+                            gba_hud_show_toast(&hud, "[SPEED: HOST ONLY IN LINK MODE]", (SDL_Color){ 243, 139, 168, 255 }, 1800);
                         } else {
                             turbo_toggle = !turbo_toggle;
                             hud.turbo_is_toggle = turbo_toggle;
+                            if (turbo_toggle && hud.turbo_multiplier == 1) hud.turbo_multiplier = 2;
+                            if (turbo) gba_turbo_set_multiplier(turbo, hud.turbo_multiplier);
                             gba_turbo_set_local(turbo, turbo_hold || turbo_toggle);
-                            char msg[32];
-                            snprintf(msg, sizeof(msg), (turbo_hold || turbo_toggle) ? "[SPEED: %dx]" : "[SPEED: 1x]", hud.turbo_multiplier);
+                            char sp[16], msg[32];
+                            gba_turbo_format_label(hud.turbo_multiplier, turbo_hold || turbo_toggle, sp, sizeof(sp));
+                            snprintf(msg, sizeof(msg), "[SPEED: %s]", sp);
                             gba_hud_show_toast(&hud, msg, (SDL_Color){ 250, 179, 135, 255 }, 1200);
                         }
                     } else if ((k == SDLK_PAGEUP || k == SDLK_PAGEDOWN) && down) {
                         if (is_client_locked(&hud)) {
                             gba_hud_show_toast(&hud, "[SPEED: HOST ONLY IN LINK MODE]", (SDL_Color){ 243, 139, 168, 255 }, 1800);
                         } else {
-                            if (k == SDLK_PAGEUP && hud.turbo_multiplier < 8) hud.turbo_multiplier++;
-                            else if (k == SDLK_PAGEDOWN && hud.turbo_multiplier > 2) hud.turbo_multiplier--;
-                            if (turbo) {
-                                turbo->multiplier = hud.turbo_multiplier;
-                                if (turbo->effective_turbo) {
-                                    turbo->target_frame_us = GBA_BASE_FRAME_US / turbo->multiplier;
-                                    if (turbo->on_change) turbo->on_change(true, turbo->multiplier, turbo->callback_userdata);
-                                }
+                            bool active_now = gba_turbo_is_active(turbo);
+                            int idx = speed_step_index(hud.turbo_multiplier, active_now);
+                            if (k == SDLK_PAGEUP && idx < SPEED_STEPS_COUNT - 1) idx++;
+                            else if (k == SDLK_PAGEDOWN && idx > 0) idx--;
+
+                            uint8_t next_speed = SPEED_STEPS[idx];
+                            if (next_speed == 1) {
+                                turbo_toggle = false;
+                                turbo_hold = false;
+                                hud.turbo_is_toggle = false;
+                                gba_turbo_set_local(turbo, false);
+                            } else {
+                                hud.turbo_multiplier = next_speed;
+                                turbo_toggle = true;
+                                hud.turbo_is_toggle = true;
+                                if (turbo) gba_turbo_set_multiplier(turbo, next_speed);
+                                gba_turbo_set_local(turbo, true);
                             }
-                            char msg[32];
-                            snprintf(msg, sizeof(msg), turbo_toggle ? "[SPEED: %dx]" : "[TURBO SET: %dx]", hud.turbo_multiplier);
+
+                            char sp[16], msg[32];
+                            gba_turbo_format_label(hud.turbo_multiplier, next_speed != 1, sp, sizeof(sp));
+                            snprintf(msg, sizeof(msg), "[SPEED: %s]", sp);
                             gba_hud_show_toast(&hud, msg, (SDL_Color){ 250, 179, 135, 255 }, 1200);
                         }
                     } else if (k == config.key_spam_a) {
@@ -718,6 +745,7 @@ int main(int argc, char** argv) {
         gba_emulator_step_frame(emu);
 
         hud.is_turbo = gba_turbo_is_active(turbo);
+        if (turbo) hud.turbo_multiplier = turbo->multiplier;
         frame_count++;
 
         uint64_t now = get_time_us();
@@ -727,7 +755,8 @@ int main(int argc, char** argv) {
             fps_timer = now;
         }
 
-        if (!headless && renderer && texture) {
+        bool is_max_speed = (hud.is_turbo && hud.turbo_multiplier == GBA_SPEED_MAX);
+        if (!headless && renderer && texture && (!is_max_speed || (frame_count & 3) == 0)) {
             int win_w, win_h;
             SDL_GetWindowSize(window, &win_w, &win_h);
 
@@ -757,11 +786,13 @@ int main(int argc, char** argv) {
             SDL_RenderPresent(renderer);
         }
 
-        /* Timing: Lock to target frame time (16.7ms for 1x, 8.3ms for 2x turbo) */
+        /* Timing: Lock to target frame time (0 = unbounded MAX speed) */
         uint32_t target_delay = gba_turbo_get_frame_us(turbo);
-        uint64_t elapsed = get_time_us() - last_frame_time;
-        if (elapsed < target_delay) {
-            usleep(target_delay - elapsed);
+        if (target_delay > 0) {
+            uint64_t elapsed = get_time_us() - last_frame_time;
+            if (elapsed < target_delay) {
+                usleep(target_delay - elapsed);
+            }
         }
         last_frame_time = get_time_us();
     }

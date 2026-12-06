@@ -1,4 +1,5 @@
 #include "hud.h"
+#include "../../core/turbo_sync.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -190,7 +191,9 @@ void gba_hud_draw(SDL_Renderer* renderer, int window_w, int window_h, const GBAH
 
         /* Turbo Badge (Bottom-Right) */
         if (state->is_turbo) {
-            int box_w = state->turbo_is_toggle ? 240 : 180;
+            char sp[16];
+            gba_turbo_format_label(state->turbo_multiplier, true, sp, sizeof(sp));
+            int box_w = state->turbo_is_toggle ? 260 : 200;
             SDL_Rect turbo_box = { window_w - box_w - 12, window_h - 44, box_w, 32 };
             SDL_SetRenderDrawColor(renderer, 250, 179, 135, 230); /* Catppuccin Peach */
             SDL_RenderFillRect(renderer, &turbo_box);
@@ -198,11 +201,7 @@ void gba_hud_draw(SDL_Renderer* renderer, int window_w, int window_h, const GBAH
             SDL_SetRenderDrawColor(renderer, 249, 226, 175, 255); /* Catppuccin Yellow */
             SDL_RenderDrawRect(renderer, &turbo_box);
 
-            if (state->turbo_is_toggle) {
-                snprintf(buf, sizeof(buf), "TURBO %dx [TOGGLE]", state->turbo_multiplier);
-            } else {
-                snprintf(buf, sizeof(buf), "TURBO %dx [HOLD]", state->turbo_multiplier);
-            }
+            snprintf(buf, sizeof(buf), "SPEED %s", sp);
             draw_string(renderer, buf, window_w - box_w + 4, window_h - 36, 2, (SDL_Color){ 17, 17, 27, 255 });
         }
 
@@ -212,13 +211,24 @@ void gba_hud_draw(SDL_Renderer* renderer, int window_w, int window_h, const GBAH
     } else if (state->is_turbo) {
         /* Clean corner speed badge when full HUD is hidden */
         char sbuf[16];
-        snprintf(sbuf, sizeof(sbuf), "%dx", state->turbo_multiplier);
-        SDL_Rect badge = { window_w - 60, 12, 48, 26 };
-        SDL_SetRenderDrawColor(renderer, 250, 179, 135, 220);
+        gba_turbo_format_label(state->turbo_multiplier, true, sbuf, sizeof(sbuf));
+        int len = (int)strlen(sbuf);
+        int box_w = len * 16 + 16;
+        SDL_Rect badge = { window_w - box_w - 12, 12, box_w, 26 };
+        bool is_slow = (state->turbo_multiplier == GBA_SPEED_0_25X ||
+                        state->turbo_multiplier == GBA_SPEED_0_50X ||
+                        state->turbo_multiplier == GBA_SPEED_0_75X);
+        if (state->turbo_multiplier == GBA_SPEED_MAX) {
+            SDL_SetRenderDrawColor(renderer, 243, 139, 168, 225); /* Red/Pink for MAX */
+        } else if (is_slow) {
+            SDL_SetRenderDrawColor(renderer, 137, 220, 235, 225); /* Sky Blue for Slow-Mo */
+        } else {
+            SDL_SetRenderDrawColor(renderer, 250, 179, 135, 225); /* Peach for FF */
+        }
         SDL_RenderFillRect(renderer, &badge);
         SDL_SetRenderDrawColor(renderer, 249, 226, 175, 255);
         SDL_RenderDrawRect(renderer, &badge);
-        draw_string(renderer, sbuf, window_w - 50, 17, 2, (SDL_Color){ 17, 17, 27, 255 });
+        draw_string(renderer, sbuf, window_w - box_w - 4, 17, 2, (SDL_Color){ 17, 17, 27, 255 });
     }
 
     /* 2. Floating Toast Notification (Centered) */
@@ -292,7 +302,9 @@ void gba_hud_draw(SDL_Renderer* renderer, int window_w, int window_h, const GBAH
             snprintf(mp_buf, sizeof(mp_buf), "Multiplayer:  < Disconnect (Leave Session) >");
         }
 
-        snprintf(turbo_buf, sizeof(turbo_buf), "Turbo Speed:  < %dx >", state->turbo_multiplier);
+        char sp_lbl[16];
+        gba_turbo_format_label(state->turbo_multiplier, true, sp_lbl, sizeof(sp_lbl));
+        snprintf(turbo_buf, sizeof(turbo_buf), "Turbo Speed:  < %s >", sp_lbl);
         snprintf(hud_buf, sizeof(hud_buf), "HUD Overlay:  < %s >", state->show_hud ? "ON" : "OFF");
 
         labels[MENU_RESUME] = "Resume Game";

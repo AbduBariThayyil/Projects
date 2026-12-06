@@ -165,9 +165,14 @@ struct ContentView: View {
                         showToast(ok ? "Loaded Slot 1" : "Slot 1 Empty")
                     }
                     Divider()
-                    Button("Turbo 2x") { EmulatorBridge.shared.setTurboMultiplier(2) }
-                    Button("Turbo 3x") { EmulatorBridge.shared.setTurboMultiplier(3) }
-                    Button("Turbo 4x") { EmulatorBridge.shared.setTurboMultiplier(4) }
+                    Button("0.25x (Slow)") { setSpeed(25, active: true) }
+                    Button("0.5x (Slow)")  { setSpeed(50, active: true) }
+                    Button("0.75x (Slow)") { setSpeed(75, active: true) }
+                    Button("1x (Normal)")  { setSpeed(2, active: false) }
+                    Button("2x Fast")      { setSpeed(2, active: true) }
+                    Button("4x Fast")      { setSpeed(4, active: true) }
+                    Button("8x Fast")      { setSpeed(8, active: true) }
+                    Button("MAX (Unbounded)") { setSpeed(255, active: true) }
                 } else {
                     Text("Client Mode: Host controls Save/Load/FF")
                 }
@@ -180,12 +185,12 @@ struct ContentView: View {
             Spacer()
 
             if bridgeObserver.isTurbo {
-                Text("TURBO \(bridgeObserver.turboMultiplier)x")
+                Text(speedLabel(bridgeObserver.turboMultiplier))
                     .font(.caption2.bold())
                     .foregroundColor(.black)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
-                    .background(Color.orange)
+                    .background(bridgeObserver.turboMultiplier == 255 ? Color.pink : (bridgeObserver.turboMultiplier >= 25 && bridgeObserver.turboMultiplier <= 75 ? Color.cyan : Color.orange))
                     .cornerRadius(8)
             }
 
@@ -354,6 +359,22 @@ struct ContentView: View {
             EmulatorBridge.shared.startEmulation()
         } else {
             showToast("Failed to load ROM")
+        }
+    }
+
+    private func setSpeed(_ mult: UInt8, active: Bool) {
+        EmulatorBridge.shared.setTurboMultiplier(mult)
+        EmulatorBridge.shared.setTurboActive(active)
+        showToast("Speed: \(active ? speedLabel(mult) : "1x")")
+    }
+
+    private func speedLabel(_ mult: UInt8) -> String {
+        switch mult {
+        case 255: return "MAX"
+        case 25:  return "0.25x"
+        case 50:  return "0.5x"
+        case 75:  return "0.75x"
+        default:  return "\(mult)x"
         }
     }
 

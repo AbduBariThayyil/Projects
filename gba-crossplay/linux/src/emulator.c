@@ -61,8 +61,8 @@ static bool handle_incoming_packet(GBAEmulator* emu, const GBALinkHeader* hdr, b
     if (hdr->type == PKT_TURBO_STATE) {
         GBAPacketTurbo turbo_pkt;
         if (gba_link_recv_payload(emu->socket_fd, hdr, &turbo_pkt, sizeof(turbo_pkt)) > 0) {
-            if (turbo_pkt.multiplier >= 2 && turbo_pkt.multiplier <= 8) {
-                emu->turbo.multiplier = turbo_pkt.multiplier;
+            if (gba_turbo_is_valid_multiplier(turbo_pkt.multiplier)) {
+                gba_turbo_set_multiplier(&emu->turbo, turbo_pkt.multiplier);
             }
             gba_turbo_set_remote(&emu->turbo, hdr->player_id, turbo_pkt.is_turbo == 1);
         }
@@ -136,17 +136,28 @@ static void av_post_audio_frame(struct mAVStream* stream, int16_t left, int16_t 
     }
 
     bool turbo_on = gba_turbo_is_active(&emu->turbo);
-    if (turbo_on && (s_sample_counter % (emu->turbo.multiplier > 1 ? emu->turbo.multiplier : 2)) != 0) {
-        return;
+    uint8_t mult = emu->turbo.multiplier;
+    if (turbo_on) {
+        if (mult == GBA_SPEED_MAX) {
+            if ((s_sample_counter & 15) != 0) return;
+        } else if (mult >= 2 && mult <= 16) {
+            if ((s_sample_counter % mult) != 0) return;
+        }
     }
 
-    emu->audio_buf[emu->audio_buf_count * 2] = left;
-    emu->audio_buf[emu->audio_buf_count * 2 + 1] = right;
-    emu->audio_buf_count++;
+    int repeat = 1;
+    if (turbo_on && mult == GBA_SPEED_0_50X) repeat = 2;
+    else if (turbo_on && mult == GBA_SPEED_0_25X) repeat = 4;
 
-    if (emu->audio_buf_count >= 256) {
-        gba_audio_feed(emu->audio_buf, emu->audio_buf_count, turbo_on);
-        emu->audio_buf_count = 0;
+    for (int r = 0; r < repeat; r++) {
+        emu->audio_buf[emu->audio_buf_count * 2] = left;
+        emu->audio_buf[emu->audio_buf_count * 2 + 1] = right;
+        emu->audio_buf_count++;
+
+        if (emu->audio_buf_count >= 256) {
+            gba_audio_feed(emu->audio_buf, emu->audio_buf_count, turbo_on);
+            emu->audio_buf_count = 0;
+        }
     }
 }
 

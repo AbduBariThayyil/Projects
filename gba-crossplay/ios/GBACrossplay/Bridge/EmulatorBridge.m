@@ -227,18 +227,29 @@ static void* s_beacon_worker(void* arg) {
         [self processNetworkPackets];
     }
 
-    /* Drop excess samples during turbo to keep pitch/latency clean */
-    if (gba_turbo_is_active(&_turbo) && (_samplePollCounter % _turbo.multiplier) != 0) {
-        return;
+    bool turboOn = gba_turbo_is_active(&_turbo);
+    uint8_t mult = _turbo.multiplier;
+    if (turboOn) {
+        if (mult == GBA_SPEED_MAX) {
+            if ((_samplePollCounter & 15) != 0) return;
+        } else if (mult >= 2 && mult <= 16) {
+            if ((_samplePollCounter % mult) != 0) return;
+        }
     }
 
-    uint32_t w = _ringWrite;
-    uint32_t r = _ringRead;
-    if ((w - r) < AUDIO_RING_CAPACITY - 1) {
-        uint32_t idx = (w % AUDIO_RING_CAPACITY) * 2;
-        _audioRing[idx] = left;
-        _audioRing[idx + 1] = right;
-        _ringWrite = w + 1;
+    int repeat = 1;
+    if (turboOn && mult == GBA_SPEED_0_50X) repeat = 2;
+    else if (turboOn && mult == GBA_SPEED_0_25X) repeat = 4;
+
+    for (int i = 0; i < repeat; i++) {
+        uint32_t w = _ringWrite;
+        uint32_t r = _ringRead;
+        if ((w - r) < AUDIO_RING_CAPACITY - 1) {
+            uint32_t idx = (w % AUDIO_RING_CAPACITY) * 2;
+            _audioRing[idx] = left;
+            _audioRing[idx + 1] = right;
+            _ringWrite = w + 1;
+        }
     }
 }
 
@@ -485,9 +496,7 @@ static void* s_beacon_worker(void* arg) {
 
 - (void)setTurboMultiplier:(uint8_t)multiplier {
     if (![self isHostOrSinglePlayer]) return;
-    if (multiplier < 2) multiplier = 2;
-    if (multiplier > 4) multiplier = 4;
-    _turbo.multiplier = multiplier;
+    gba_turbo_set_multiplier(&_turbo, multiplier);
 }
 
 - (BOOL)isTurboActive {
@@ -733,10 +742,18 @@ static void* s_beacon_worker(void* arg) {
 
     if (_core && !_isPaused) {
         _core->setKeys(_core, _touchKeys | _controllerKeys);
-        _core->runFrame(_core);
+        if (gba_turbo_is_active(&_turbo) && _turbo.multiplier == GBA_SPEED_MAX) {
+            for (int f = 0; f < 6; f++) {
+                [self processNetworkPackets];
+                _core->runFrame(_core);
+            }
+        } else {
+            _core->runFrame(_core);
+        }
     }
 
     uint32_t frameDelayUs = gba_turbo_get_frame_us(&_turbo);
+    if (frameDelayUs == 0) frameDelayUs = 2000; /* 2ms batch tick for MAX speed */
     if (_timerSource) {
         dispatch_source_set_timer(_timerSource,
                                   dispatch_time(DISPATCH_TIME_NOW, frameDelayUs * NSEC_PER_USEC),
