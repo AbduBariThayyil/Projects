@@ -56,97 +56,117 @@ from quetzal_atlas.data_loader import (
 
 NEON_QSS = """
 QMainWindow, QWidget {
-  background-color: #0b0f19;
-  color: #e6edf7;
+  background-color: #090d16;
+  color: #f1f5f9;
   font-family: "Inter", "Segoe UI", sans-serif;
   font-size: 13px;
 }
 QLabel, QCheckBox {
   background: transparent;
 }
+QScrollBar:vertical {
+  background: #0b101b;
+  width: 8px;
+  border-radius: 4px;
+}
+QScrollBar::handle:vertical {
+  background: #2b3a5c;
+  border-radius: 4px;
+  min-height: 28px;
+}
+QScrollBar::handle:vertical:hover {
+  background: #38bdf8;
+}
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
+  height: 0px;
+}
 QTabWidget::pane {
-  border: 1px solid #26314d;
-  border-radius: 10px;
-  background-color: #0f1524;
-  padding: 6px;
+  border: 1px solid #1f2b45;
+  border-radius: 14px;
+  background-color: #0d1322;
+  padding: 10px;
 }
 QTabBar::tab {
-  background: #141c2f;
-  color: #9fb0cc;
-  padding: 9px 18px;
-  margin-right: 4px;
-  border-top-left-radius: 8px;
-  border-top-right-radius: 8px;
-  font-weight: 600;
+  background: #121a2d;
+  color: #94a3b8;
+  padding: 10px 20px;
+  margin-right: 6px;
+  border-top-left-radius: 10px;
+  border-top-right-radius: 10px;
+  font-weight: 700;
+  font-size: 13px;
 }
 QTabBar::tab:selected {
-  background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #6d28d9, stop:1 #06b6d4);
+  background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #7c3aed, stop:0.5 #ec4899, stop:1 #06b6d4);
   color: #ffffff;
 }
 QTabBar::tab:hover:!selected {
-  background: #1c2742;
-  color: #ffffff;
+  background: #1b2742;
+  color: #f8fafc;
 }
 QLineEdit, QComboBox, QSpinBox {
-  background-color: #141c2f;
-  border: 1px solid #2a3759;
-  border-radius: 8px;
-  padding: 6px 10px;
-  color: #f1f5f9;
+  background-color: #131c31;
+  border: 1px solid #29385a;
+  border-radius: 10px;
+  padding: 7px 12px;
+  color: #f8fafc;
 }
 QLineEdit:focus, QComboBox:focus, QSpinBox:focus {
-  border: 1px solid #38bdf8;
+  border: 1.5px solid #38bdf8;
 }
 QPushButton {
-  background-color: #19243d;
-  border: 1px solid #2f4068;
-  border-radius: 8px;
-  padding: 6px 14px;
+  background-color: #162038;
+  border: 1px solid #2c3c61;
+  border-radius: 10px;
+  padding: 7px 15px;
   color: #e2e8f0;
   font-weight: 600;
 }
 QPushButton:hover {
-  background-color: #243356;
+  background-color: #203052;
   border-color: #38bdf8;
 }
 QPushButton[active="true"] {
   background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #7c3aed, stop:1 #0ea5e9);
-  border-color: #38bdf8;
+  border-color: #7dd3fc;
   color: #ffffff;
 }
 QPushButton[accent="true"] {
-  background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #059669, stop:1 #06b6d4);
+  background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #10b981, stop:1 #06b6d4);
   border-color: #34d399;
   color: #ffffff;
 }
 QListWidget {
-  background-color: #0e1422;
-  border: 1px solid #24304c;
-  border-radius: 10px;
-  padding: 4px;
+  background-color: #0b101d;
+  border: 1px solid #1e2a45;
+  border-radius: 12px;
+  padding: 6px;
   outline: none;
 }
 QListWidget::item {
-  background-color: #131b2e;
-  border: 1px solid #1f2b45;
-  border-radius: 8px;
-  margin: 3px;
-  padding: 6px;
-}
-QListWidget::item:selected {
-  background-color: #1e2b4a;
-  border: 1px solid #38bdf8;
+  background-color: transparent;
+  border: none;
+  margin: 2px;
 }
 QFrame[card="true"] {
-  background-color: #131b2e;
-  border: 1px solid #263352;
-  border-radius: 10px;
+  background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #151e34, stop:1 #101729);
+  border: 1px solid #263556;
+  border-radius: 12px;
 }
 QScrollArea {
   border: none;
   background: transparent;
 }
 """
+
+CATEGORY_COLORS = {
+    "Poké Balls": ("#f43f5e", "#3b1224"),
+    "Medicine": ("#10b981", "#0c2b23"),
+    "Evolution": ("#a855f7", "#26143d"),
+    "Hold & Mega": ("#f59e0b", "#33210b"),
+    "Key Items": ("#06b6d4", "#0b2a36"),
+    "Battle & Misc": ("#6366f1", "#16193b"),
+}
 
 
 class PixmapBank:
@@ -201,14 +221,14 @@ def clear_layout(layout) -> None:
 
 
 class PokedexCardDelegate(QStyledItemDelegate):
-    """DexNav-grade custom QPainter card delegate for Pokédex rows."""
+    """Vibrant type-tinted QPainter card delegate for Pokédex entries."""
 
     def __init__(self, pix: PixmapBank, parent=None) -> None:
         super().__init__(parent)
         self.pix = pix
 
     def sizeHint(self, _option: QStyleOptionViewItem, _index: QModelIndex) -> QSize:
-        return QSize(420, 74)
+        return QSize(460, 80)
 
     def paint(self, painter: QPainter, option: QStyleOptionViewItem, index: QModelIndex) -> None:
         data = index.data(Qt.UserRole + 1)
@@ -218,33 +238,43 @@ class PokedexCardDelegate(QStyledItemDelegate):
 
         painter.save()
         painter.setRenderHint(QPainter.Antialiasing, True)
-        r = option.rect.adjusted(4, 3, -4, -3)
+        r = option.rect.adjusted(5, 4, -5, -4)
         selected = bool(option.state & QStyle.State_Selected)
 
-        bg = QColor("#f6b272") if selected else QColor("#131b2e")
-        border = QColor("#ffd8a8") if selected else QColor("#253352")
-        painter.setBrush(QBrush(bg))
-        painter.setPen(QPen(border, 1.5 if selected else 1.0))
-        painter.drawRoundedRect(r, 10, 10)
+        c1 = QColor(TYPE_COLORS.get(data["type1"], "#38bdf8"))
+        c2 = QColor(TYPE_COLORS.get(data["type2"] or data["type1"], c1.name()))
 
-        # Sprite
-        pm = self.pix.pokemon(data["sprite_id"], 52)
+        bg = QColor("#1a2440") if selected else QColor("#121a2d")
+        painter.setBrush(QBrush(bg))
+        painter.setPen(QPen(c1 if selected else QColor("#253456"), 2.0 if selected else 1.0))
+        painter.drawRoundedRect(r, 12, 12)
+
+        # Left type-colored accent bar
+        bar_rect = QRectF(r.left() + 1, r.top() + 8, 5, r.height() - 16)
+        painter.setBrush(QBrush(c1))
+        painter.setPen(Qt.NoPen)
+        painter.drawRoundedRect(bar_rect, 2.5, 2.5)
+
+        # Glowing sprite pedestal
+        ped = QRectF(r.left() + 14, r.top() + 10, 54, 54)
+        ped_col = QColor(c1)
+        ped_col.setAlpha(45 if selected else 26)
+        painter.setBrush(QBrush(ped_col))
+        painter.drawRoundedRect(ped, 10, 10)
+
+        pm = self.pix.pokemon(data["sprite_id"], 50)
         if not pm.isNull():
-            sx = r.left() + 10
-            sy = r.top() + (r.height() - pm.height()) // 2
-            painter.drawPixmap(sx, sy, pm)
+            painter.drawPixmap(int(ped.left() + (54 - pm.width()) / 2), int(ped.top() + (54 - pm.height()) / 2), pm)
 
         # Title: #0001 Name
-        title_col = QColor("#111827") if selected else QColor("#f1f5f9")
-        painter.setPen(title_col)
-        title_font = QFont("Inter", 11, QFont.Bold)
-        painter.setFont(title_font)
-        tx = r.left() + 72
-        painter.drawText(tx, r.top() + 26, f"#{data['nat']:04d}  {data['name']}")
+        painter.setPen(QColor("#ffffff"))
+        painter.setFont(QFont("Inter", 11, QFont.Bold))
+        tx = r.left() + 80
+        painter.drawText(tx, r.top() + 27, f"#{data['nat']:04d}  {data['name']}")
 
         # Type pills
         pill_x = tx
-        pill_y = r.top() + 36
+        pill_y = r.top() + 38
         pill_font = QFont("Inter", 8, QFont.Bold)
         painter.setFont(pill_font)
         fm = QFontMetrics(pill_font)
@@ -257,14 +287,14 @@ class PokedexCardDelegate(QStyledItemDelegate):
             tr_rect = QRectF(pill_x, pill_y, tw, 20)
             painter.setBrush(QBrush(t_col))
             painter.setPen(Qt.NoPen)
-            painter.drawRoundedRect(tr_rect, 5, 5)
+            painter.drawRoundedRect(tr_rect, 6, 6)
             painter.setPen(QColor("#ffffff"))
             painter.drawText(tr_rect, Qt.AlignCenter, tp.upper())
             pill_x += tw + 6
 
-        # Right-side status badge pill (IN PARTY / IN BOX / CAUGHT / SEEN / MISSING)
+        # Status badge pill (IN PARTY / IN BOX / CAUGHT / SEEN / MISSING)
         st_text, st_hex = data["status"], data["status_color"]
-        sw = max(76, fm.horizontalAdvance(st_text) + 20)
+        sw = max(78, fm.horizontalAdvance(st_text) + 20)
         st_rect = QRectF(r.right() - sw - 12, r.top() + 12, sw, 22)
         painter.setBrush(QBrush(QColor(st_hex)))
         painter.setPen(Qt.NoPen)
@@ -272,12 +302,12 @@ class PokedexCardDelegate(QStyledItemDelegate):
         painter.setPen(QColor("#ffffff"))
         painter.drawText(st_rect, Qt.AlignCenter, st_text)
 
-        # Location hint under status pill
+        # Location hint
         loc_hint = data.get("loc_hint", "")
         if loc_hint:
             loc_font = QFont("Inter", 8)
             painter.setFont(loc_font)
-            painter.setPen(QColor("#1f2937") if selected else QColor("#94a3b8"))
+            painter.setPen(QColor("#7dd3fc") if selected else QColor("#94a3b8"))
             loc_rect = QRectF(pill_x + 8, pill_y, r.right() - pill_x - 20, 20)
             elided = QFontMetrics(loc_font).elidedText(loc_hint, Qt.ElideRight, int(loc_rect.width()))
             painter.drawText(loc_rect, Qt.AlignRight | Qt.AlignVCenter, elided)
@@ -552,28 +582,46 @@ class QuetzalAtlasWindow(QMainWindow):
         f = forms[min(form_idx, len(forms) - 1)]
         status, st_color = self._dex_status(e["nat"])
 
-        head = QHBoxLayout()
+        t1_hex = TYPE_COLORS.get(f["type1"], "#38bdf8")
+        t2_hex = TYPE_COLORS.get(f["type2"] or f["type1"], t1_hex)
+
+        hero = QFrame()
+        hero.setObjectName("atlasHero")
+        hero.setStyleSheet(
+            f"#atlasHero {{ background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 {t1_hex}33, stop:1 {t2_hex}22); "
+            f"border: 1.5px solid {t1_hex}; border-radius: 14px; padding: 8px; }}"
+        )
+        head = QHBoxLayout(hero)
         pic = QLabel()
-        pic.setPixmap(self.pix.pokemon(f["sprite_id"], 96))
+        pic.setPixmap(self.pix.pokemon(f["sprite_id"], 108))
+        pic.setStyleSheet(f"background: {t1_hex}22; border-radius: 14px; padding: 6px;")
         head.addWidget(pic)
 
         meta = QVBoxLayout()
-        nm = QLabel(f"#{e['nat']:03d} {e['name']} ({f['form_label']})")
-        nm.setStyleSheet("font-size:20px; font-weight:800; color:#f8fafc;")
+        nm = QLabel(f"#{e['nat']:04d}  {e['name']}  <span style='color:#94a3b8;font-size:14px'>({f['form_label']})</span>")
+        nm.setStyleSheet("font-size:21px; font-weight:800; color:#ffffff;")
         meta.addWidget(nm)
 
         badges = QHBoxLayout()
         badges.addWidget(make_badge(status, st_color))
-        badges.addWidget(make_badge(f["type1"], TYPE_COLORS.get(f["type1"], "#475569")))
+        badges.addWidget(make_badge(f["type1"].upper(), t1_hex))
         if f["type2"] and f["type2"] != f["type1"]:
-            badges.addWidget(make_badge(f["type2"], TYPE_COLORS.get(f["type2"], "#475569")))
+            badges.addWidget(make_badge(f["type2"].upper(), t2_hex))
         held = self.save_state.get("held_locs", {}).get(str(e["nat"]), [])
         if held:
             badges.addWidget(make_badge(", ".join(held[:3]), "#0f766e"))
         badges.addStretch(1)
         meta.addLayout(badges)
+
+        ab_str = f.get("abilities") or "—"
+        ha_str = f.get("hidden_ability") or "None"
+        cr_str = f.get("catch_rate", "—")
+        sub_meta = QLabel(f"<b>Abilities:</b> {ab_str}  ·  <b>Hidden:</b> <span style='color:#f59e0b'>{ha_str}</span>  ·  <b>Catch Rate:</b> {cr_str}")
+        sub_meta.setWordWrap(True)
+        sub_meta.setStyleSheet("color:#cbd5e1; font-size:12px; margin-top:4px;")
+        meta.addWidget(sub_meta)
         head.addLayout(meta, 1)
-        self.dex_detail_lay.addLayout(head)
+        self.dex_detail_lay.addWidget(hero)
 
         if len(forms) > 1:
             frow = QHBoxLayout()
@@ -676,17 +724,22 @@ class QuetzalAtlasWindow(QMainWindow):
                 break
 
             card = QFrame()
-            card.setProperty("card", True)
+            card.setObjectName("atlasTrainerCard")
+            card.setStyleSheet(
+                f"#atlasTrainerCard {{ background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #17213a, stop:1 #101728); "
+                f"border: 1px solid {'#10b981' if is_def else '#38bdf8'}55; border-top: 3px solid {'#10b981' if is_def else '#f59e0b'}; border-radius: 12px; }}"
+            )
             cl = QVBoxLayout(card)
             cl.setContentsMargins(10, 10, 10, 10)
             cl.setSpacing(6)
 
             top = QHBoxLayout()
             npc_lbl = QLabel()
-            pm_npc = self.pix.npc(tr.get("sprite", ""), 44)
+            pm_npc = self.pix.npc(tr.get("sprite", ""), 46)
             if pm_npc.isNull() and tr.get("team"):
-                pm_npc = self.pix.pokemon(tr["team"][0]["sprite_id"], 44)
+                pm_npc = self.pix.pokemon(tr["team"][0]["sprite_id"], 46)
             npc_lbl.setPixmap(pm_npc)
+            npc_lbl.setStyleSheet("background: rgba(56,189,248,0.12); border-radius: 10px; padding: 4px;")
             top.addWidget(npc_lbl)
 
             info = QVBoxLayout()
@@ -783,20 +836,26 @@ class QuetzalAtlasWindow(QMainWindow):
 
         self.lbl_item_count.setText(f"{len(matched)} items")
         for idx, item in enumerate(matched[:160]):
+            accent_col, tint_bg = CATEGORY_COLORS.get(item["category"], ("#38bdf8", "#121b30"))
             card = QFrame()
-            card.setProperty("card", True)
+            card.setObjectName("atlasItemCard")
+            card.setStyleSheet(
+                f"#atlasItemCard {{ background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 {tint_bg}, stop:1 #101728); "
+                f"border: 1px solid {accent_col}55; border-left: 3px solid {accent_col}; border-radius: 12px; }}"
+            )
             cl = QVBoxLayout(card)
             cl.setContentsMargins(10, 10, 10, 10)
             cl.setSpacing(6)
 
             top = QHBoxLayout()
             pic = QLabel()
-            pic.setPixmap(self.pix.item(item["sprite_id"], 32))
+            pic.setPixmap(self.pix.item(item["sprite_id"], 34))
+            pic.setStyleSheet(f"background: {accent_col}24; border-radius: 8px; padding: 4px;")
             top.addWidget(pic)
             meta = QVBoxLayout()
             meta.addWidget(QLabel(f"<b>{item['name']}</b>"))
-            sub = QLabel(f"#{item['id']} · {item['category']}")
-            sub.setStyleSheet("color:#94a3b8; font-size:11px;")
+            sub = QLabel(f"#{item['id']} · <span style='color:{accent_col}'>{item['category']}</span>")
+            sub.setStyleSheet("color:#94a3b8; font-size:11px; font-weight:600;")
             meta.addWidget(sub)
             top.addLayout(meta, 1)
             cl.addLayout(top)
