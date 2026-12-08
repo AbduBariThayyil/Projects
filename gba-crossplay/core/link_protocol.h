@@ -24,7 +24,9 @@ typedef enum {
     PKT_TURBO_STATE  = 0x20,
     PKT_PING         = 0x30,
     PKT_PONG         = 0x31,
-    PKT_DISCONNECT   = 0xFF
+    PKT_DISCONNECT   = 0xFF,
+    PKT_SAVE_STATE   = 0x40,  /* Multiplayer save state sync */
+    PKT_LOAD_STATE   = 0x41   /* Multiplayer load state sync */
 } GBALinkPacketType;
 
 /* Packet Header (Fixed 8 Bytes) */
@@ -79,6 +81,22 @@ typedef struct {
 typedef struct {
     uint64_t timestamp_us;
 } GBAPacketPingPong;
+
+/* PKT_SAVE_STATE Payload */
+typedef struct {
+    uint32_t slot;
+    uint32_t crc32;
+    uint32_t data_size;
+    /* Compressed data follows */
+} GBAPacketSaveState;
+
+/* PKT_LOAD_STATE Payload */
+typedef struct {
+    uint32_t slot;
+    uint32_t crc32;
+    uint32_t data_size;
+    /* Compressed data follows */
+} GBAPacketLoadState;
 #pragma pack(pop)
 
 #define GBA_LINK_RECV_WOULDBLOCK -4

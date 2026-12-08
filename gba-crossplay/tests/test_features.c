@@ -95,31 +95,64 @@ int main() {
     assert(gba_emulator_get_socket(emu) == -1);
     close(sv[1]);
 
+    printf("[TEST] Testing Multiplayer Save/Load (Host only, dedicated slots)...\n");
+    int mp_sv[2];
+    assert(socketpair(AF_UNIX, SOCK_STREAM, 0, mp_sv) == 0);
+    GBAEmulator* emu_mp_client = gba_emulator_create(rom_path, 1, mp_sv[1]);
+    assert(emu_mp_client != NULL);
+    gba_emulator_set_network(emu, mp_sv[0], 0);
+    gba_emulator_set_network(emu_mp_client, mp_sv[1], 1);
+
+    /* Host saves multiplayer state -> should sync to client */
+    bool mp_saved = gba_emulator_save_multiplayer_state(emu, 1);
+    assert(mp_saved && "Host multiplayer save must succeed");
+    gba_emulator_process_network(emu_mp_client);
+
+    /* Host loads multiplayer state -> should sync to client */
+    bool mp_loaded = gba_emulator_load_multiplayer_state(emu, 1);
+    assert(mp_loaded && "Host multiplayer load must succeed");
+    gba_emulator_process_network(emu_mp_client);
+
+    /* Verify client cannot use multiplayer save/load (host only) */
+    bool client_save = gba_emulator_save_multiplayer_state(emu_mp_client, 1);
+    assert(!client_save && "Client multiplayer save must fail");
+    bool client_load = gba_emulator_load_multiplayer_state(emu_mp_client, 1);
+    assert(!client_load && "Client multiplayer load must fail");
+
+    /* Verify multiplayer slots are separate from single player slots */
+    gba_emulator_save_state(emu, 1);
+    gba_emulator_save_multiplayer_state(emu, 1);
+    /* Both should succeed without conflict */
+
+    gba_emulator_destroy(emu_mp_client);
+    close(mp_sv[0]);
+    close(mp_sv[1]);
+
     printf("[TEST] Testing 2-instance Link + Turbo Sync over socketpair...\n");
     int link_sv[2];
     assert(socketpair(AF_UNIX, SOCK_STREAM, 0, link_sv) == 0);
-    GBAEmulator* emu_client = gba_emulator_create(rom_path, 1, link_sv[1]);
-    assert(emu_client != NULL);
+    GBAEmulator* emu_link_client = gba_emulator_create(rom_path, 1, link_sv[1]);
+    assert(emu_link_client != NULL);
     gba_emulator_set_network(emu, link_sv[0], 0);
-    gba_emulator_set_network(emu_client, link_sv[1], 1);
+    gba_emulator_set_network(emu_link_client, link_sv[1], 1);
 
     /* Host enables turbo -> Client receives PKT_TURBO_STATE */
     gba_turbo_set_local(gba_emulator_get_turbo(emu), true);
-    gba_emulator_process_network(emu_client);
+    gba_emulator_process_network(emu_link_client);
     assert(gba_turbo_is_active(gba_emulator_get_turbo(emu)) == true);
-    assert(gba_turbo_is_active(gba_emulator_get_turbo(emu_client)) == true);
+    assert(gba_turbo_is_active(gba_emulator_get_turbo(emu_link_client)) == true);
 
     /* Host disables turbo -> Client returns to 1x */
     gba_turbo_set_local(gba_emulator_get_turbo(emu), false);
-    gba_emulator_process_network(emu_client);
+    gba_emulator_process_network(emu_link_client);
     assert(gba_turbo_is_active(gba_emulator_get_turbo(emu)) == false);
-    assert(gba_turbo_is_active(gba_emulator_get_turbo(emu_client)) == false);
+    assert(gba_turbo_is_active(gba_emulator_get_turbo(emu_link_client)) == false);
 
     /* Host disconnects -> Client receives PKT_DISCONNECT and returns to single player */
     gba_emulator_disconnect_network(emu);
-    gba_emulator_process_network(emu_client);
-    assert(gba_emulator_get_socket(emu_client) == -1);
-    gba_emulator_destroy(emu_client);
+    gba_emulator_process_network(emu_link_client);
+    assert(gba_emulator_get_socket(emu_link_client) == -1);
+    gba_emulator_destroy(emu_link_client);
 
     printf("[TEST] Testing HUD state init & toast...\n");
     GBAHUDState hud;

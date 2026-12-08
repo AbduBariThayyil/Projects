@@ -215,6 +215,53 @@ static bool handle_packet(const GBALinkHeader* hdr, bool* got_sio, GBAPacketSIOM
     } else if (hdr->type == PKT_DISCONNECT) {
         disconnect_internal();
         return false;
+    } else if (hdr->type == PKT_SAVE_STATE) {
+        if (g_player_id != 0) {
+            /* Guest: receive and apply save state */
+            GBAPacketSaveState pkt;
+            if (gba_link_recv_payload(g_socket_fd, hdr, &pkt, sizeof(pkt)) > 0) {
+                uint8_t* comp = (uint8_t*)malloc(pkt.data_size);
+                if (comp && gba_link_recv_payload(g_socket_fd, hdr, comp, pkt.data_size) > 0) {
+                    uLongf destLen = (uLongf)(pkt.data_size * 4);
+                    uint8_t* raw = (uint8_t*)malloc(destLen);
+                    if (raw && uncompress(raw, &destLen, comp, (uLong)pkt.data_size) == Z_OK) {
+                        struct VFile* vf = VFileMemChunk(raw, (size_t)destLen);
+                        if (vf) {
+                            int mpSlot = (int)pkt.slot + 9;
+                            mCoreLoadStateNamed(g_core, vf, 0);
+                            vf->close(vf);
+                        }
+                    }
+                    free(raw);
+                }
+                free(comp);
+            }
+        }
+        return true;
+    } else if (hdr->type == PKT_LOAD_STATE) {
+        if (g_player_id != 0) {
+            /* Guest: receive and apply load state */
+            GBAPacketLoadState pkt;
+            if (gba_link_recv_payload(g_socket_fd, hdr, &pkt, sizeof(pkt)) > 0) {
+                uint8_t* comp = (uint8_t*)malloc(pkt.data_size);
+                if (comp && gba_link_recv_payload(g_socket_fd, hdr, comp, pkt.data_size) > 0) {
+                    uLongf destLen = (uLongf)(pkt.data_size * 4);
+                    uint8_t* raw = (uint8_t*)malloc(destLen);
+                    if (raw && uncompress(raw, &destLen, comp, (uLong)pkt.data_size) == Z_OK) {
+                        struct VFile* vf = VFileMemChunk(raw, (size_t)destLen);
+                        if (vf) {
+                            int mpSlot = (int)pkt.slot + 9;
+                            mCoreLoadStateNamed(g_core, vf, 0);
+                            g_core->runFrame(g_core);
+                            vf->close(vf);
+                        }
+                    }
+                    free(raw);
+                }
+                free(comp);
+            }
+        }
+        return true;
     } else {
         char sink[256];
         gba_link_recv_payload(g_socket_fd, hdr, sink, sizeof(sink));
@@ -262,7 +309,8 @@ static uint16_t sio_write_reg(struct GBASIODriver* drv, uint32_t addr, uint16_t 
                     memset(&rep, 0, sizeof(rep));
                     int flags = fcntl(g_socket_fd, F_GETFL, 0);
                     fcntl(g_socket_fd, F_SETFL, flags | O_NONBLOCK);
-                    for (int a = 0; a < 40 && !got && g_socket_fd >= 0; a++) {
+                    /* Extended timeout for Gen 3 multiplayer handshake */
+                    for (int a = 0; a < 120 && !got && g_socket_fd >= 0; a++) {
                         GBALinkHeader rh;
                         int r = gba_link_recv_header(g_socket_fd, &rh);
                         if (r > 0) {
@@ -636,6 +684,79 @@ JNIEXPORT jboolean JNICALL Java_cc_daudau_linkboy_MainActivity_nativeLoadState(J
             ok = JNI_TRUE;
         } else {
             free(pre);
+        }
+    }
+    pthread_mutex_unlock(&g_emu_lock);
+    return ok;
+}
+
+JNIEXPORT jboolean JNICALL Java_cc_daudau_linkboy_MainActivity_nativeSaveMultiplayerState(JNIEnv* env, jobject thiz, jint slot) {
+    (void)env; (void)thiz;
+    pthread_mutex_lock(&g_emu_lock);
+    jboolean ok = JNI_FALSE;
+    if (g_core && is_host_or_sp() && g_player_id == 0 && g_socket_fd >= 0 && slot >= 1 && slot <= 9) {
+        int mpSlot = slot + 9;
+        struct VFile* vf = VFileMemChunk(NULL, 0);
+        if (vf && mCoreSaveStateNamed(g_core, vf, 0)) {
+            size_t sz = vf->size(vf);
+            if (sz > 0) {
+                uint8_t* raw = malloc(sz);
+                if (raw) {
+                    vf->seek(vf, 0, SEEK_SET);
+                    if (vf->read(vf, raw, sz) == (ssize_t)sz) {
+                        uLongf compBound = compressBound((uLong)sz);
+                        uint8_t* comp = malloc(compBound);
+                        if (comp && compress2(comp, &compBound, raw, (uLong)sz, Z_BEST_SPEED) == Z_OK) {
+                            GBAPacketSaveState pkt = { .slot = (uint32_t)slot, .crc32 = 0, .data_size = (uint32_t)compBound };
+                            if (gba_link_send_packet(g_socket_fd, PKT_SAVE_STATE, 0, &pkt, sizeof(pkt)) == 0) {
+                                if (gba_link_send_packet(g_socket_fd, PKT_SAVE_STATE, 0, comp, (uint16_t)compBound) == 0) {
+                                    if (mCoreSaveState(g_core, mpSlot, 0)) ok = JNI_TRUE;
+                                }
+                            }
+                        }
+                        if (comp) free(comp);
+                    }
+                    free(raw);
+                }
+            }
+        }
+        if (vf) vf->close(vf);
+    }
+    pthread_mutex_unlock(&g_emu_lock);
+    return ok;
+}
+
+JNIEXPORT jboolean JNICALL Java_cc_daudau_linkboy_MainActivity_nativeLoadMultiplayerState(JNIEnv* env, jobject thiz, jint slot) {
+    (void)env; (void)thiz;
+    pthread_mutex_lock(&g_emu_lock);
+    jboolean ok = JNI_FALSE;
+    if (g_core && is_host_or_sp() && g_player_id == 0 && g_socket_fd >= 0 && slot >= 1 && slot <= 9) {
+        int mpSlot = slot + 9;
+        if (mCoreLoadState(g_core, mpSlot, 0)) {
+            struct VFile* vf = VFileMemChunk(NULL, 0);
+            if (vf && mCoreSaveStateNamed(g_core, vf, 0)) {
+                size_t sz = vf->size(vf);
+                if (sz > 0) {
+                    uint8_t* raw = malloc(sz);
+                    if (raw) {
+                        vf->seek(vf, 0, SEEK_SET);
+                        if (vf->read(vf, raw, sz) == (ssize_t)sz) {
+                            uLongf compBound = compressBound((uLong)sz);
+                            uint8_t* comp = malloc(compBound);
+                            if (comp && compress2(comp, &compBound, raw, (uLong)sz, Z_BEST_SPEED) == Z_OK) {
+                                GBAPacketLoadState pkt = { .slot = (uint32_t)slot, .crc32 = 0, .data_size = (uint32_t)compBound };
+                                if (gba_link_send_packet(g_socket_fd, PKT_LOAD_STATE, 0, &pkt, sizeof(pkt)) == 0) {
+                                    gba_link_send_packet(g_socket_fd, PKT_LOAD_STATE, 0, comp, (uint16_t)compBound);
+                                }
+                            }
+                            if (comp) free(comp);
+                        }
+                        free(raw);
+                    }
+                }
+            }
+            if (vf) vf->close(vf);
+            ok = JNI_TRUE;
         }
     }
     pthread_mutex_unlock(&g_emu_lock);

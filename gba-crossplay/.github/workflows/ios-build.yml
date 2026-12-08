@@ -1,0 +1,212 @@
+name: iOS Build & Release
+
+on:
+  push:
+    branches: [master]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-ios:
+    name: Build iOS App
+    runs-on: macos-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode_16.0.app
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Setup provisioning (for local testing with your Apple ID)
+        if: env.APPLE_TEAM_ID != ''
+        run: |
+          echo "APPLE_TEAM_ID=${APPLE_TEAM_ID}" >> $GITHUB_ENV
+          echo "APPLE_ID=${APPLE_ID}" >> $GITHUB_ENV
+          echo "APP_PASSWORD=${APP_PASSWORD}" >> $GITHUB_ENV
+
+      - name: Configure code signing for development
+        run: |
+          # Create a temporary keychain
+          security create-keychain -p "" build.keychain
+          security default-keychain -s build.keychain
+          security unlock-keychain -p "" build.keychain
+          security set-keychain-settings -t 3600 -l build.keychain
+
+      - name: Build iOS App (Debug - for device testing)
+        run: |
+          cd ios/GBACrossplay
+          xcodebuild \
+            -scheme GBACrossplay \
+            -configuration Debug \
+            -destination generic/platform=iOS \
+            -archivePath GBACrossplay-Debug.xcarchive \
+            archive \
+            CODE_SIGN_STYLE=Automatic \
+            DEVELOPMENT_TEAM="${APPLE_TEAM_ID:-}" \
+            || xcodebuild \
+              -scheme GBACrossplay \
+              -configuration Debug \
+              -destination generic/platform=iOS \
+              -archivePath GBACrossplay-Debug.xcarchive \
+              archive \
+              CODE_SIGN_STYLE=Manual \
+              CODE_SIGN_IDENTITY="iPhone Developer" \
+              PROVISIONING_PROFILE_SPECIFIER="" \
+              DEVELOPMENT_TEAM="${APPLE_TEAM_ID:-}"
+
+      - name: Export IPA (Debug)
+        if: success()
+        run: |
+          cd ios/GBACrossplay
+          cat > ExportOptions.plist << 'EOF'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+              <key>method</key>
+              <string>development</string>
+              <key>teamID</key>
+              <string>${APPLE_TEAM_ID:-}</string>
+              <key>compileBitcode</key>
+              <false/>
+              <key>stripSwiftSymbols</key>
+              <true/>
+              <key>thinning</key>
+              <string><none/></string>
+          </dict>
+          </plist>
+          EOF
+          xcodebuild -exportArchive \
+            -archivePath GBACrossplay-Debug.xcarchive \
+            -exportPath ./export-debug \
+            -exportOptionsPlist ExportOptions.plist
+
+      - name: Build iOS App (Release - for TestFlight)
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          cd ios/GBACrossplay
+          xcodebuild \
+            -scheme GBACrossplay \
+            -configuration Release \
+            -destination generic/platform=iOS \
+            -archivePath GBACrossplay-Release.xcarchive \
+            archive \
+            CODE_SIGN_STYLE=Automatic \
+            DEVELOPMENT_TEAM="${APPLE_TEAM_ID:-}"
+
+      - name: Export IPA (Release)
+        if: startsWith(github.ref, 'refs/tags/v') && success()
+        run: |
+          cd ios/GBACrossplay
+          cat > ExportOptions.plist << 'EOF'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+              <key>method</key>
+              <string>app-store</string>
+              <key>teamID</key>
+              <string>${APPLE_TEAM_ID:-}</string>
+              <key>compileBitcode</key>
+              <false/>
+              <key>stripSwiftSymbols</key>
+              <true/>
+              <key>thinning</key>
+              <string><none/></string>
+          </dict>
+          </plist>
+          EOF
+          xcodebuild -exportArchive \
+            -archivePath GBACrossplay-Release.xcarchive \
+            -exportPath ./export-release \
+            -exportOptionsPlist ExportOptions.plist
+
+      - name: Upload Debug IPA as Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: GBACrossplay-Debug-IPA
+          path: ios/GBACrossplay/export-debug/*.ipa
+          retention-days: 30
+
+      - name: Create Release with IPA
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v1
+        with:
+          files: ios/GBACrossplay/export-release/*.ipa
+          generate_release_notes: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install on Connected Device (if self-hosted runner)
+        if: runner.environment == 'self-hosted' && env.DEVICE_UDID != ''
+        run: |
+          cd ios/GBACrossplay/export-debug
+          IPA_FILE=$(ls *.ipa | head -1)
+          xcrun devicectl device install app --device "${DEVICE_UDID}" "$IPA_FILE"
+
+  build-linux:
+    name: Build Linux Client
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential libsdl2-dev libpng-dev zlib1g-dev libmgba-dev
+
+      - name: Build Linux
+        run: |
+          make
+
+      - name: Upload Linux binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: gba-crossplay-linux
+          path: linux/gba-crossplay
+          retention-days: 30
+
+  build-android:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: 17
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          api-level: 34
+          ndk-version: r26d
+          cmake-version: 3.22.1
+
+      - name: Build Android
+        run: |
+          cd android
+          ./gradlew assembleDebug
+
+      - name: Upload Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: gba-crossplay-android
+          path: android/app/build/outputs/apk/debug/*.apk
+          retention-days: 30

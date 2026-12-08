@@ -247,6 +247,7 @@ static void* s_beacon_worker(void* arg) {
         _isPaused = NO;
         _isConnected = NO;
         _linkMode = GBALinkModeSinglePlayer;
+        _isHost = NO;
         _gameTitle = @"GBA";
         _romPath = @"";
         _autoSaveIntervalSec = 5;
@@ -260,6 +261,10 @@ static void* s_beacon_worker(void* arg) {
         [self setupAudio];
     }
     return self;
+}
+
+- (BOOL)isHost {
+    return _linkMode == GBALinkModeHosting || (_linkMode == GBALinkModeConnected && _playerId == 0);
 }
 
 - (void)dealloc {
@@ -464,6 +469,7 @@ static void* s_beacon_worker(void* arg) {
     _hostPort = bindPort;
     _playerId = 0;
     _linkMode = GBALinkModeHosting;
+    _isHost = YES;
     gba_turbo_init(&_turbo, 0, _turbo.multiplier);
     gba_turbo_set_callback(&_turbo, s_turbo_callback, (__bridge void*)self);
 
@@ -499,6 +505,7 @@ static void* s_beacon_worker(void* arg) {
     _transferCounter = 0;
     _isConnected = YES;
     _linkMode = GBALinkModeConnected;
+    _isHost = NO;
     gba_turbo_init(&_turbo, 1, _turbo.multiplier);
     gba_turbo_set_callback(&_turbo, s_turbo_callback, (__bridge void*)self);
 
@@ -537,6 +544,7 @@ static void* s_beacon_worker(void* arg) {
     _transferCounter = 0;
     _isConnected = NO;
     _linkMode = GBALinkModeSinglePlayer;
+    _isHost = NO;
     gba_turbo_init(&_turbo, 0, _turbo.multiplier);
     gba_turbo_set_callback(&_turbo, s_turbo_callback, (__bridge void*)self);
 
@@ -573,6 +581,101 @@ static void* s_beacon_worker(void* arg) {
     __block BOOL ok = NO;
     dispatch_sync(_emuQueue, ^{
         if (_core) ok = mCoreLoadState(_core, slot, 0);
+    });
+    return ok;
+}
+
+/* Multiplayer Save/Load - Host only, uses dedicated slots 10-18 */
+- (BOOL)saveMultiplayerStateSlot:(int)slot {
+    if (![self isHost]) return NO;
+    if (slot < 1 || slot > 9) return NO;
+    int mpSlot = slot + 9; // Map to slots 10-18
+
+    __block BOOL ok = NO;
+    dispatch_sync(_emuQueue, ^{
+        if (!_core) return;
+
+        /* Serialize save state to memory */
+        struct VFile* vf = VFileMemChunk(NULL, 0);
+        if (!vf) return;
+
+        if (mCoreSaveStateNamed(_core, vf, 0)) {
+            size_t sz = vf->size(vf);
+            if (sz > 0) {
+                uint8_t* raw = (uint8_t*)malloc(sz);
+                if (raw) {
+                    vf->seek(vf, 0, SEEK_SET);
+                    if (vf->read(vf, raw, sz) == (ssize_t)sz) {
+                        uLongf compBound = compressBound((uLong)sz);
+                        uint8_t* comp = (uint8_t*)malloc(compBound);
+                        if (comp && compress2(comp, &compBound, raw, (uLong)sz, Z_BEST_SPEED) == Z_OK) {
+                            /* Broadcast to guest */
+                            if (_socketFd >= 0) {
+                                GBAPacketSaveState pkt;
+                                pkt.slot = (uint32_t)slot;
+                                pkt.crc32 = 0; // TODO: compute CRC
+                                pkt.data_size = (uint32_t)compBound;
+
+                                if (gba_link_send_packet(_socketFd, PKT_SAVE_STATE, _playerId, &pkt, sizeof(pkt)) == 0) {
+                                    gba_link_send_packet(_socketFd, PKT_SAVE_STATE, _playerId, comp, (uint16_t)compBound);
+                                }
+                            }
+                            /* Save locally */
+                            ok = mCoreSaveState(_core, mpSlot, 0);
+                        }
+                        if (comp) free(comp);
+                    }
+                    free(raw);
+                }
+            }
+        }
+        vf->close(vf);
+    });
+    return ok;
+}
+
+- (BOOL)loadMultiplayerStateSlot:(int)slot {
+    if (![self isHost]) return NO;
+    if (slot < 1 || slot > 9) return NO;
+    int mpSlot = slot + 9; // Map to slots 10-18
+
+    __block BOOL ok = NO;
+    dispatch_sync(_emuQueue, ^{
+        if (!_core) return;
+
+        /* Load locally first */
+        ok = mCoreLoadState(_core, mpSlot, 0);
+
+        /* Broadcast to guest */
+        if (ok && _socketFd >= 0) {
+            struct VFile* vf = VFileMemChunk(NULL, 0);
+            if (vf && mCoreSaveStateNamed(_core, vf, 0)) {
+                size_t sz = vf->size(vf);
+                if (sz > 0) {
+                    uint8_t* raw = (uint8_t*)malloc(sz);
+                    if (raw) {
+                        vf->seek(vf, 0, SEEK_SET);
+                        if (vf->read(vf, raw, sz) == (ssize_t)sz) {
+                            uLongf compBound = compressBound((uLong)sz);
+                            uint8_t* comp = (uint8_t*)malloc(compBound);
+                            if (comp && compress2(comp, &compBound, raw, (uLong)sz, Z_BEST_SPEED) == Z_OK) {
+                                GBAPacketLoadState pkt;
+                                pkt.slot = (uint32_t)slot;
+                                pkt.crc32 = 0;
+                                pkt.data_size = (uint32_t)compBound;
+
+                                if (gba_link_send_packet(_socketFd, PKT_LOAD_STATE, _playerId, &pkt, sizeof(pkt)) == 0) {
+                                    gba_link_send_packet(_socketFd, PKT_LOAD_STATE, _playerId, comp, (uint16_t)compBound);
+                                }
+                            }
+                            if (comp) free(comp);
+                        }
+                        free(raw);
+                    }
+                }
+                vf->close(vf);
+            }
+        }
     });
     return ok;
 }
@@ -792,7 +895,7 @@ static void* s_emu_thread_main(void* arg) {
 - (void)runEmulationLoop {
     pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
     uint64_t nextDeadlineNs = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
-    const uint32_t kDisplayFrameUs = 16667; /* Exact 60.000 Hz to match iPad display vsync */
+    const uint32_t kDisplayFrameUs = 16742; /* GBA_BASE_FRAME_US = ~59.7275 Hz (actual GBA timing) */
     while (_isRunning) {
         @autoreleasepool {
             pthread_mutex_lock(&_coreMutex);
@@ -814,6 +917,7 @@ static void* s_emu_thread_main(void* arg) {
             frameDelayUs = gba_turbo_get_frame_us(&_turbo);
         }
         if (frameDelayUs == 0) {
+            /* Unbounded fast-forward: minimal yield to prevent starvation */
             struct timespec ts = {0, 50000};
             nanosleep(&ts, NULL);
             nextDeadlineNs = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
@@ -894,6 +998,53 @@ static void* s_emu_thread_main(void* arg) {
     } else if (hdr->type == PKT_DISCONNECT) {
         [self disconnect];
         return false;
+    } else if (hdr->type == PKT_SAVE_STATE) {
+        if (_playerId != 0) {
+            /* Guest: receive and apply save state */
+            GBAPacketSaveState pkt;
+            if (gba_link_recv_payload(_socketFd, hdr, &pkt, sizeof(pkt)) > 0) {
+                uint8_t* comp = (uint8_t*)malloc(pkt.data_size);
+                if (comp && gba_link_recv_payload(_socketFd, hdr, comp, pkt.data_size) > 0) {
+                    uLongf destLen = (uLongf)(pkt.data_size * 4); // rough estimate
+                    uint8_t* raw = (uint8_t*)malloc(destLen);
+                    if (raw && uncompress(raw, &destLen, comp, (uLong)pkt.data_size) == Z_OK) {
+                        struct VFile* vf = VFileMemChunk(raw, (size_t)destLen);
+                        if (vf) {
+                            int mpSlot = (int)pkt.slot + 9;
+                            mCoreLoadStateNamed(_core, vf, 0);
+                            vf->close(vf);
+                        }
+                    }
+                    free(raw);
+                }
+                free(comp);
+            }
+        }
+        return true;
+    } else if (hdr->type == PKT_LOAD_STATE) {
+        if (_playerId != 0) {
+            /* Guest: receive and apply load state */
+            GBAPacketLoadState pkt;
+            if (gba_link_recv_payload(_socketFd, hdr, &pkt, sizeof(pkt)) > 0) {
+                uint8_t* comp = (uint8_t*)malloc(pkt.data_size);
+                if (comp && gba_link_recv_payload(_socketFd, hdr, comp, pkt.data_size) > 0) {
+                    uLongf destLen = (uLongf)(pkt.data_size * 4);
+                    uint8_t* raw = (uint8_t*)malloc(destLen);
+                    if (raw && uncompress(raw, &destLen, comp, (uLong)pkt.data_size) == Z_OK) {
+                        struct VFile* vf = VFileMemChunk(raw, (size_t)destLen);
+                        if (vf) {
+                            int mpSlot = (int)pkt.slot + 9;
+                            mCoreLoadStateNamed(_core, vf, 0);
+                            _core->runFrame(_core);
+                            vf->close(vf);
+                        }
+                    }
+                    free(raw);
+                }
+                free(comp);
+            }
+        }
+        return true;
     } else {
         char sink[256];
         gba_link_recv_payload(_socketFd, hdr, sink, sizeof(sink));
@@ -938,6 +1089,7 @@ static void* s_emu_thread_main(void* arg) {
         if (value & 0x80) {
             if (_socketFd >= 0) {
                 if (_playerId == 0) {
+                    /* Master: Send multi packet to Client with proper timing for Gen 3 multiplayer */
                     GBAPacketSIOMulti pkt;
                     memset(&pkt, 0, sizeof(pkt));
                     pkt.transfer_id = ++_transferCounter;
@@ -956,7 +1108,8 @@ static void* s_emu_thread_main(void* arg) {
                     int flags = fcntl(_socketFd, F_GETFL, 0);
                     fcntl(_socketFd, F_SETFL, flags | O_NONBLOCK);
 
-                    for (int attempt = 0; attempt < 40 && !gotReply && _socketFd >= 0; attempt++) {
+                    /* Extended timeout for Gen 3 multiplayer handshake (Pokémon Quetzal needs ~50-100ms) */
+                    for (int attempt = 0; attempt < 120 && !gotReply && _socketFd >= 0; attempt++) {
                         GBALinkHeader replyHdr;
                         int r = gba_link_recv_header(_socketFd, &replyHdr);
                         if (r > 0) {
@@ -976,6 +1129,7 @@ static void* s_emu_thread_main(void* arg) {
                     }
 
                     if (gotReply && _gba) {
+                        /* Set SIOCNT: Clear Start bit (7), Clear Error bit (6), Set Ready bit (3) */
                         _gba->memory.io[REG_SIOMULTI0 >> 1] = pkt.data[0];
                         _gba->memory.io[REG_SIOMULTI1 >> 1] = clientPkt.data[1];
                         _gba->memory.io[REG_SIOMULTI2 >> 1] = 0xFFFF;
@@ -985,15 +1139,19 @@ static void* s_emu_thread_main(void* arg) {
                             GBARaiseIRQ(_gba, GBA_IRQ_SIO, 0);
                         }
                     } else {
+                        /* Link timeout: set Error bit (6), clear Start bit (7) */
                         value = (value & ~0x0080) | 0x0040;
                     }
                 } else {
+                    /* Slave: drain any pending packets */
                     [self processNetworkPackets];
                 }
             } else {
+                /* No cable connected in single player: clear Start bit, set Error bit */
                 value = (value & ~0x0080) | 0x0040;
             }
         } else if (_socketFd >= 0) {
+            /* Keep Ready bit set when cable is connected */
             value |= 0x0008;
             if (_playerId != 0) value |= 0x0004;
         }

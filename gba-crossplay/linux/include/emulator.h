@@ -46,6 +46,11 @@ bool gba_emulator_save_state(GBAEmulator* emu, int slot);
 bool gba_emulator_load_state(GBAEmulator* emu, int slot);
 bool gba_emulator_has_state(GBAEmulator* emu, int slot);
 int  gba_emulator_undo_last_state_op(GBAEmulator* emu);
+
+/* Multiplayer Savestates (Slot 1-9, Host only, uses dedicated slots 10-18) */
+bool gba_emulator_save_multiplayer_state(GBAEmulator* emu, int slot);
+bool gba_emulator_load_multiplayer_state(GBAEmulator* emu, int slot);
+
 bool gba_emulator_rewind_step(GBAEmulator* emu);
 float gba_emulator_get_rewind_fill(const GBAEmulator* emu);
 void gba_emulator_configure_rewind(GBAEmulator* emu, int minutes, int interval_frames);

@@ -770,6 +770,40 @@ int main(int argc, char** argv) {
                             }
                         }
                     }
+                    /* Ctrl+1..9: Multiplayer Save State (Host only, dedicated MP slots) */
+                    else if (down && (ev.key.keysym.mod & KMOD_CTRL) && k >= SDLK_1 && k <= SDLK_9) {
+                        if (hud.net_mode != GBA_NET_CONNECTED || hud.player_id != 0) {
+                            gba_hud_show_toast(&hud, "[MP SAVE: HOST ONLY IN LINK MODE]", (SDL_Color){ 243, 139, 168, 255 }, 2000);
+                        } else {
+                            int slot = k - SDLK_1 + 1;
+                            bool ok = gba_emulator_save_multiplayer_state(emu, slot);
+                            char msg[64];
+                            if (ok) {
+                                snprintf(msg, sizeof(msg), "[MP Save slot %d synced]", slot);
+                                gba_hud_show_toast(&hud, msg, (SDL_Color){ 166, 227, 161, 255 }, 2000);
+                            } else {
+                                snprintf(msg, sizeof(msg), "[MP Save slot %d failed]", slot);
+                                gba_hud_show_toast(&hud, msg, (SDL_Color){ 243, 139, 168, 255 }, 2000);
+                            }
+                        }
+                    }
+                    /* Ctrl+F1..F9: Multiplayer Load State (Host only, dedicated MP slots) */
+                    else if (down && (ev.key.keysym.mod & KMOD_CTRL) && k >= SDLK_F1 && k <= SDLK_F9) {
+                        if (hud.net_mode != GBA_NET_CONNECTED || hud.player_id != 0) {
+                            gba_hud_show_toast(&hud, "[MP LOAD: HOST ONLY IN LINK MODE]", (SDL_Color){ 243, 139, 168, 255 }, 2000);
+                        } else {
+                            int slot = k - SDLK_F1 + 1;
+                            bool ok = gba_emulator_load_multiplayer_state(emu, slot);
+                            char msg[64];
+                            if (ok) {
+                                snprintf(msg, sizeof(msg), "[MP Load slot %d synced]", slot);
+                                gba_hud_show_toast(&hud, msg, (SDL_Color){ 148, 226, 213, 255 }, 2000);
+                            } else {
+                                snprintf(msg, sizeof(msg), "[MP Slot %d empty]", slot);
+                                gba_hud_show_toast(&hud, msg, (SDL_Color){ 243, 139, 168, 255 }, 2000);
+                            }
+                        }
+                    }
                     /* Standard Controls + Shift+Button Spam Toggle */
                     int gba_bit = gba_key_for_sdl_key(k, &config);
                     if (gba_bit >= 0) {

@@ -31,6 +31,8 @@ typedef NS_ENUM(NSInteger, GBALinkMode) {
 @property (nonatomic, readonly) NSString* gameTitle;
 @property (nonatomic, readonly) NSString* romPath;
 
+@property (nonatomic, readonly) BOOL isHost;
+
 + (instancetype)shared;
 
 - (BOOL)loadROMAtPath:(NSString*)romPath;
@@ -46,6 +48,10 @@ typedef NS_ENUM(NSInteger, GBALinkMode) {
 /* Save States (slots 1..9) */
 - (BOOL)saveStateSlot:(int)slot;
 - (BOOL)loadStateSlot:(int)slot;
+
+/* Multiplayer Save States (Host only, slots 10..18 reserved for multiplayer sync) */
+- (BOOL)saveMultiplayerStateSlot:(int)slot;
+- (BOOL)loadMultiplayerStateSlot:(int)slot;
 
 /* Input updates */
 - (void)setKeys:(uint32_t)keysBitmask;

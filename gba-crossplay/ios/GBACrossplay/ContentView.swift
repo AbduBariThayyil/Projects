@@ -262,6 +262,24 @@ struct ContentView: View {
                         Label("Load slot 1", systemImage: "arrow.uturn.down.circle")
                     }
 
+                    if EmulatorBridge.shared.isConnected && EmulatorBridge.shared.isHostOrSinglePlayer {
+                        Divider()
+
+                        Button {
+                            let ok = EmulatorBridge.shared.saveMultiplayerStateSlot(1)
+                            showToast(ok ? "MP Save slot 1 synced" : "MP Save Failed")
+                        } label: {
+                            Label("MP Save slot 1 (Synced)", systemImage: "square.and.arrow.down.on.square")
+                        }
+
+                        Button {
+                            let ok = EmulatorBridge.shared.loadMultiplayerStateSlot(1)
+                            showToast(ok ? "MP Load slot 1 synced" : "MP Slot 1 Empty")
+                        } label: {
+                            Label("MP Load slot 1 (Synced)", systemImage: "arrow.uturn.down.square")
+                        }
+                    }
+
                     Menu {
                         Button("0.25x (Slow)") { setSpeed(25, active: true) }
                         Button("0.5x (Slow)")  { setSpeed(50, active: true) }
