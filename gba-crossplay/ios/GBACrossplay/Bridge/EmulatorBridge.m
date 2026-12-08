@@ -71,6 +71,7 @@ struct IOSAVStream {
     pthread_t _beaconThread;
     volatile bool _beaconRunning;
     uint16_t _hostPort;
+    BOOL _isHost;
 
     /* AudioQueue PCM output */
     AudioQueueRef _audioQueue;
