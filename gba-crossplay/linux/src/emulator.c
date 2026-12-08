@@ -575,6 +575,9 @@ float gba_emulator_get_rewind_fill(const GBAEmulator* emu) {
 void gba_emulator_step_frame(GBAEmulator* emu) {
     if (!emu || !emu->core) return;
 
+    /* Skip frame if paused (for MP save/load sync) */
+    if (emu->is_paused) return;
+
     bool turbo_on = gba_turbo_is_active(&emu->turbo);
     if (emu->gba) {
         if (turbo_on && emu->turbo.multiplier == GBA_SPEED_MAX) {
@@ -736,6 +739,11 @@ bool gba_emulator_save_multiplayer_state(GBAEmulator* emu, int slot) {
 
     int mpSlot = slot + 9; // Map to slots 10-18
 
+    /* Broadcast pause to guest FIRST so they pause before saving */
+    GBAPacketPauseSync pausePkt = { .is_paused = 1 };
+    gba_link_send_packet(emu->socket_fd, PKT_PAUSE_SYNC, emu->player_id, &pausePkt, sizeof(pausePkt));
+    usleep(5000); // Give guest time to process
+
     /* Serialize save state to memory */
     struct VFile* vf = VFileMemChunk(NULL, 0);
     if (!vf) return false;
@@ -771,6 +779,11 @@ bool gba_emulator_save_multiplayer_state(GBAEmulator* emu, int slot) {
         }
     }
     vf->close(vf);
+
+    /* Resume emulation */
+    GBAPacketPauseSync resumePkt = { .is_paused = 0 };
+    gba_link_send_packet(emu->socket_fd, PKT_PAUSE_SYNC, emu->player_id, &resumePkt, sizeof(resumePkt));
+
     return ok;
 }
 
@@ -780,10 +793,15 @@ bool gba_emulator_load_multiplayer_state(GBAEmulator* emu, int slot) {
 
     int mpSlot = slot + 9; // Map to slots 10-18
 
+    /* Broadcast pause to guest FIRST so they pause before loading */
+    GBAPacketPauseSync pausePkt = { .is_paused = 1 };
+    gba_link_send_packet(emu->socket_fd, PKT_PAUSE_SYNC, emu->player_id, &pausePkt, sizeof(pausePkt));
+    usleep(5000); // Give guest time to process
+
     /* Load locally first */
     bool ok = mCoreLoadState(emu->core, mpSlot, 0);
 
-    /* Broadcast to guest */
+    /* Broadcast load state to guest */
     if (ok && emu->socket_fd >= 0) {
         struct VFile* vf = VFileMemChunk(NULL, 0);
         if (vf && mCoreSaveStateNamed(emu->core, vf, 0)) {
@@ -813,6 +831,11 @@ bool gba_emulator_load_multiplayer_state(GBAEmulator* emu, int slot) {
         }
         if (vf) vf->close(vf);
     }
+
+    /* Resume emulation */
+    GBAPacketPauseSync resumePkt = { .is_paused = 0 };
+    gba_link_send_packet(emu->socket_fd, PKT_PAUSE_SYNC, emu->player_id, &resumePkt, sizeof(resumePkt));
+
     return ok;
 }
 

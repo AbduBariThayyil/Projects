@@ -596,6 +596,13 @@ static void* s_beacon_worker(void* arg) {
     dispatch_sync(_emuQueue, ^{
         if (!_core) return;
 
+        /* Broadcast pause to guest FIRST so they pause before saving */
+        if (_socketFd >= 0) {
+            GBAPacketPauseSync pausePkt = { .is_paused = 1 };
+            gba_link_send_packet(_socketFd, PKT_PAUSE_SYNC, _playerId, &pausePkt, sizeof(pausePkt));
+            usleep(5000); // Give guest time to process
+        }
+
         /* Serialize save state to memory */
         struct VFile* vf = VFileMemChunk(NULL, 0);
         if (!vf) return;
@@ -631,6 +638,12 @@ static void* s_beacon_worker(void* arg) {
             }
         }
         vf->close(vf);
+
+        /* Resume emulation */
+        if (_socketFd >= 0) {
+            GBAPacketPauseSync resumePkt = { .is_paused = 0 };
+            gba_link_send_packet(_socketFd, PKT_PAUSE_SYNC, _playerId, &resumePkt, sizeof(resumePkt));
+        }
     });
     return ok;
 }
@@ -644,10 +657,21 @@ static void* s_beacon_worker(void* arg) {
     dispatch_sync(_emuQueue, ^{
         if (!_core) return;
 
+        /* Pause emulation during load to prevent race conditions */
+        BOOL wasPaused = _isPaused;
+        _isPaused = YES;
+
+        /* Broadcast pause to guest FIRST so they pause before loading */
+        if (_socketFd >= 0) {
+            GBAPacketPauseSync pausePkt = { .is_paused = 1 };
+            gba_link_send_packet(_socketFd, PKT_PAUSE_SYNC, _playerId, &pausePkt, sizeof(pausePkt));
+            usleep(5000); // Give guest time to process
+        }
+
         /* Load locally first */
         ok = mCoreLoadState(_core, mpSlot, 0);
 
-        /* Broadcast to guest */
+        /* Broadcast load state to guest */
         if (ok && _socketFd >= 0) {
             struct VFile* vf = VFileMemChunk(NULL, 0);
             if (vf && mCoreSaveStateNamed(_core, vf, 0)) {
@@ -676,6 +700,13 @@ static void* s_beacon_worker(void* arg) {
                 }
                 vf->close(vf);
             }
+        }
+
+        /* Resume emulation */
+        _isPaused = wasPaused;
+        if (!wasPaused && _socketFd >= 0) {
+            GBAPacketPauseSync resumePkt = { .is_paused = 0 };
+            gba_link_send_packet(_socketFd, PKT_PAUSE_SYNC, _playerId, &resumePkt, sizeof(resumePkt));
         }
     });
     return ok;
