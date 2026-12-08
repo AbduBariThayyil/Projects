@@ -694,7 +694,14 @@ static void* s_beacon_worker(void* arg) {
 }
 
 - (void)setPaused:(BOOL)paused {
+    if (_isPaused == paused) return;
     _isPaused = paused;
+
+    /* Broadcast pause state to guest to prevent desync */
+    if (_socketFd >= 0 && _playerId == 0) {
+        GBAPacketPauseSync pkt = { .is_paused = paused ? 1 : 0 };
+        gba_link_send_packet(_socketFd, PKT_PAUSE_SYNC, _playerId, &pkt, sizeof(pkt));
+    }
 }
 
 - (void)setTurboActive:(BOOL)active {
@@ -1046,6 +1053,15 @@ static void* s_emu_thread_main(void* arg) {
             }
         }
         return true;
+    } else if (hdr->type == PKT_PAUSE_SYNC) {
+        if (_playerId != 0) {
+            /* Guest: sync pause state from host */
+            GBAPacketPauseSync pkt;
+            if (gba_link_recv_payload(_socketFd, hdr, &pkt, sizeof(pkt)) > 0) {
+                _isPaused = pkt.is_paused ? YES : NO;
+            }
+        }
+        return true;
     } else {
         char sink[256];
         gba_link_recv_payload(_socketFd, hdr, sink, sizeof(sink));
@@ -1109,8 +1125,9 @@ static void* s_emu_thread_main(void* arg) {
                     int flags = fcntl(_socketFd, F_GETFL, 0);
                     fcntl(_socketFd, F_SETFL, flags | O_NONBLOCK);
 
-                    /* Extended timeout for Gen 3 multiplayer handshake (Pokémon Quetzal needs ~50-100ms) */
-                    for (int attempt = 0; attempt < 120 && !gotReply && _socketFd >= 0; attempt++) {
+                    /* Extended timeout ONLY for initial handshake (first 5 transfers), then fast path */
+                    int maxAttempts = (_transferCounter <= 5) ? 120 : 4;
+                    for (int attempt = 0; attempt < maxAttempts && !gotReply && _socketFd >= 0; attempt++) {
                         GBALinkHeader replyHdr;
                         int r = gba_link_recv_header(_socketFd, &replyHdr);
                         if (r > 0) {

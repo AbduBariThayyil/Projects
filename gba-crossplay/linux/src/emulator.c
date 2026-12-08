@@ -76,6 +76,9 @@ struct GBAEmulator {
     int undo_slot;
     int undo_op; /* 0 = none, 1 = load, 2 = save */
     bool undo_slot_existed;
+
+    /* Pause synchronization (host-controlled) */
+    bool is_paused;
 };
 
 static bool handle_incoming_packet(GBAEmulator* emu, const GBALinkHeader* hdr, bool* got_sio_reply, GBAPacketSIOMulti* out_sio_reply) {
@@ -183,6 +186,15 @@ static bool handle_incoming_packet(GBAEmulator* emu, const GBALinkHeader* hdr, b
             }
         }
         return true;
+    } else if (hdr->type == PKT_PAUSE_SYNC) {
+        if (emu->player_id != 0) {
+            /* Guest: sync pause state from host */
+            GBAPacketPauseSync pkt;
+            if (gba_link_recv_payload(emu->socket_fd, hdr, &pkt, sizeof(pkt)) > 0) {
+                emu->is_paused = pkt.is_paused;
+            }
+        }
+        return true;
     } else {
         char sink[256];
         gba_link_recv_payload(emu->socket_fd, hdr, sink, sizeof(sink));
@@ -260,7 +272,8 @@ static uint16_t sio_write_register(struct GBASIODriver* driver, uint32_t address
                         return (value & ~0x0080) | 0x0040;
                     }
 
-                    /* Wait for Client's reply with 120ms budget for Gen 3 multiplayer handshake */
+                    /* Extended timeout ONLY for initial handshake (first 5 transfers), then fast path */
+                    int max_attempts = (emu->transfer_counter <= 5) ? 120 : 4;
                     bool got_reply = false;
                     GBAPacketSIOMulti client_pkt;
                     memset(&client_pkt, 0, sizeof(client_pkt));
@@ -268,7 +281,7 @@ static uint16_t sio_write_register(struct GBASIODriver* driver, uint32_t address
                     int flags = fcntl(emu->socket_fd, F_GETFL, 0);
                     fcntl(emu->socket_fd, F_SETFL, flags | O_NONBLOCK);
 
-                    for (int attempt = 0; attempt < 120 && !got_reply && emu->socket_fd >= 0; attempt++) {
+                    for (int attempt = 0; attempt < max_attempts && !got_reply && emu->socket_fd >= 0; attempt++) {
                         GBALinkHeader reply_hdr;
                         int r = gba_link_recv_header(emu->socket_fd, &reply_hdr);
                         if (r > 0) {

@@ -26,7 +26,8 @@ typedef enum {
     PKT_PONG         = 0x31,
     PKT_DISCONNECT   = 0xFF,
     PKT_SAVE_STATE   = 0x40,  /* Multiplayer save state sync */
-    PKT_LOAD_STATE   = 0x41   /* Multiplayer load state sync */
+    PKT_LOAD_STATE   = 0x41,  /* Multiplayer load state sync */
+    PKT_PAUSE_SYNC   = 0x50   /* Pause/resume synchronization */
 } GBALinkPacketType;
 
 /* Packet Header (Fixed 8 Bytes) */
@@ -81,6 +82,11 @@ typedef struct {
 typedef struct {
     uint64_t timestamp_us;
 } GBAPacketPingPong;
+
+/* PKT_PAUSE_SYNC Payload - synchronize pause state between host/guest */
+typedef struct {
+    uint8_t is_paused;  /* 1 = pause, 0 = resume */
+} GBAPacketPauseSync;
 
 /* PKT_SAVE_STATE Payload */
 typedef struct {

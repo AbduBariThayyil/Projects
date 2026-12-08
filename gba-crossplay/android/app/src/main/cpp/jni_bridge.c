@@ -76,6 +76,7 @@ static size_t g_undo_size = 0;
 static int g_undo_slot = 0;
 static int g_undo_op = 0;
 static bool g_undo_existed = false;
+static bool g_is_paused = false;
 
 static void disconnect_internal(void);
 static void process_net_internal(void);
@@ -262,6 +263,15 @@ static bool handle_packet(const GBALinkHeader* hdr, bool* got_sio, GBAPacketSIOM
             }
         }
         return true;
+    } else if (hdr->type == PKT_PAUSE_SYNC) {
+        if (g_player_id != 0) {
+            /* Guest: sync pause state from host */
+            GBAPacketPauseSync pkt;
+            if (gba_link_recv_payload(g_socket_fd, hdr, &pkt, sizeof(pkt)) > 0) {
+                g_is_paused = pkt.is_paused;
+            }
+        }
+        return true;
     } else {
         char sink[256];
         gba_link_recv_payload(g_socket_fd, hdr, sink, sizeof(sink));
@@ -309,8 +319,9 @@ static uint16_t sio_write_reg(struct GBASIODriver* drv, uint32_t addr, uint16_t 
                     memset(&rep, 0, sizeof(rep));
                     int flags = fcntl(g_socket_fd, F_GETFL, 0);
                     fcntl(g_socket_fd, F_SETFL, flags | O_NONBLOCK);
-                    /* Extended timeout for Gen 3 multiplayer handshake */
-                    for (int a = 0; a < 120 && !got && g_socket_fd >= 0; a++) {
+                    /* Extended timeout ONLY for initial handshake (first 5 transfers), then fast path */
+                    int maxAttempts = (g_xfer_ctr <= 5) ? 120 : 4;
+                    for (int a = 0; a < maxAttempts && !got && g_socket_fd >= 0; a++) {
                         GBALinkHeader rh;
                         int r = gba_link_recv_header(g_socket_fd, &rh);
                         if (r > 0) {
