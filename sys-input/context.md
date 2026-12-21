@@ -16,6 +16,7 @@
   - Toggles `F1`–`F10` / `F12` between standard function keys and music/media/utility actions (`qt-music`, `vol-dec`, `vol-inc`, `vol-toggle`, `stop`, `previous`, `toggle`, `next`, `KeyHolder --hold`, `KeyHolder --spam`, `calc`; `F11` unchanged), synchronized with the keyboard's Scroll Lock LED and sleek `sys-notif --osd` highlight pills.
 - **Global Hardware Keys**:
   - `Shift + F1` triggers `BacklightToggle` across all keyboards (including lockscreens and fullscreen games).
+  - `Shift + Esc` toggles **laptop keyboard eat mode**: all input from the built-in keyboard is swallowed before X11/sxhkd (modifiers pass through so X keeps its modifier state in sync), while `Shift + Esc` itself keeps working - it is always the way back (a daemon restart also restores). Edge-triggered on the initial press, so kernel auto-repeat can never flip it twice. OSD pill: `Kbd-Lock` ON (red) / OFF (green) via `sys-notif --osd kbdlock`. External keyboards, mouse chords, and Toshiba ACPI keys are unaffected; the chord fires from any keyboard as an escape hatch, but only `DEV_KBD_LAPTOP` input is eaten.
   - Hardware `XF86Audio*`, `XF86MonBrightness*`, and Toshiba `KEY_TOUCHPAD_TOGGLE` / `KEY_UNKNOWN` execute directly from `evdev`.
 - **Built-in X11 Keymap & `mod3` Sync**:
   - Replaces `xmodmap` and `xmodmap-watcher` via direct `XChangeKeyboardMapping` / `XSetModifierMapping` on `MappingNotify` and XKB map changes.
