@@ -212,7 +212,7 @@ typedef struct {
     gboolean visible;
     gint percent;
     gboolean is_muted;
-    char type[32];      /* "volume", "brightness", "touchpad", "gaming", "fnlock" */
+    char type[32];      /* "volume", "brightness", "touchpad", "gaming", "fnlock", "kbdlock" */
     char label[64];
     guint timer_id;
 } OSDState;
@@ -223,12 +223,24 @@ static OSDState osd = {0};
 #define MAX_LOG_HISTORY 500
 #define MAX_VISIBLE_NOTIFS 5
 
+/* What kind of card this is (drives layout and grouping) */
+typedef enum {
+    NOTIF_KIND_NORMAL = 0,
+    NOTIF_KIND_DM,
+    NOTIF_KIND_GROUP,
+    NOTIF_KIND_WIFI,
+    NOTIF_KIND_BLUETOOTH
+} NotifKind;
+
 /* Notification Item */
 typedef struct NotificationItem {
     guint id;
+    NotifKind kind;
     char *app_name;
     char *summary;
     char *messages[MAX_GROUP_MSGS];
+    char *message_senders[MAX_GROUP_MSGS];   /* Sender name for each group message */
+    cairo_surface_t *message_surfs[MAX_GROUP_MSGS]; /* Sender avatar for each group message */
     int msg_count;       /* Active text message lines in card (0 to 5) */
     int total_msgs;      /* Total text messages received in this thread */
     int reel_count;      /* Number of reels received (tracked separately, piled into pill) */
@@ -280,18 +292,20 @@ static PangoFontDescription *f_osd_pct = NULL;
 static PangoFontDescription *f_bat_icon = NULL;
 static PangoFontDescription *f_bat_title = NULL;
 static PangoFontDescription *f_bat_pill = NULL;
+static PangoFontDescription *f_meta = NULL;
 
 static void init_fonts(void) {
-    if (!f_app) f_app = pango_font_description_from_string("JetBrains Mono Bold 9");
-    if (!f_sum) f_sum = pango_font_description_from_string("JetBrains Mono Bold 11");
+    if (!f_app) f_app = pango_font_description_from_string("JetBrains Mono Bold 8.5");
+    if (!f_sum) f_sum = pango_font_description_from_string("JetBrains Mono Bold 11.5");
     if (!f_body) f_body = pango_font_description_from_string("JetBrains Mono 9.5");
     if (!f_badge) f_badge = pango_font_description_from_string("JetBrainsMono Nerd Font 13");
     if (!f_group) f_group = pango_font_description_from_string("JetBrains Mono Bold 8");
     if (!f_osd_icon) f_osd_icon = pango_font_description_from_string("JetBrainsMono Nerd Font 13");
     if (!f_osd_pct) f_osd_pct = pango_font_description_from_string("JetBrains Mono Bold 10");
     if (!f_bat_icon) f_bat_icon = pango_font_description_from_string("JetBrainsMono Nerd Font Bold 22");
-    if (!f_bat_title) f_bat_title = pango_font_description_from_string("JetBrains Mono Bold 11");
+    if (!f_bat_title) f_bat_title = pango_font_description_from_string("JetBrains Mono Bold 11.5");
     if (!f_bat_pill) f_bat_pill = pango_font_description_from_string("JetBrains Mono Bold 8.5");
+    if (!f_meta) f_meta = pango_font_description_from_string("JetBrains Mono Bold 8");
 }
 
 /* Helper: draw rounded rectangle */
@@ -305,6 +319,79 @@ static void draw_rounded_rect(cairo_t *cr, double x, double y, double w, double 
     cairo_arc(cr, x + r, y + h - r, r, M_PI_2, M_PI);
     cairo_arc(cr, x + r, y + r, r, M_PI, 3 * M_PI_2);
     cairo_close_path(cr);
+}
+
+/* Small rounded pill with text, right aligned at right_x. Returns the pill's left edge. */
+static double draw_pill_right(cairo_t *cr, PangoFontDescription *font, const char *text,
+                              double r, double g, double b, double right_x, double y) {
+    if (!text || !*text) return right_x;
+    PangoLayout *l = pango_cairo_create_layout(cr);
+    pango_layout_set_font_description(l, font ? font : f_meta);
+    pango_layout_set_text(l, text, -1);
+    int tw = 0, th = 0;
+    pango_layout_get_pixel_size(l, &tw, &th);
+    double pw = (double)tw + 12.0;
+    double ph = 16.0;
+    double px = right_x - pw;
+    draw_rounded_rect(cr, px, y, pw, ph, 8.0);
+    cairo_set_source_rgba(cr, r, g, b, 0.16);
+    cairo_fill_preserve(cr);
+    cairo_set_source_rgba(cr, r, g, b, 0.55);
+    cairo_set_line_width(cr, 1.0);
+    cairo_stroke(cr);
+    cairo_set_source_rgb(cr, r, g, b);
+    cairo_move_to(cr, px + 6.0, y + (ph - (double)th) / 2.0 - 0.5);
+    pango_cairo_show_layout(cr, l);
+    g_object_unref(l);
+    return px;
+}
+
+/* Draw a colored monogram tile/circle (used when no icon or avatar is available) */
+static void draw_monogram(cairo_t *cr, double x, double y, double size, const char *name, gboolean circle) {
+    static const double palette[6][3] = {
+        {123.0/255.0, 155.0/255.0, 224.0/255.0},
+        {247.0/255.0, 178.0/255.0, 119.0/255.0},
+        {141.0/255.0, 211.0/255.0, 158.0/255.0},
+        {235.0/255.0, 111.0/255.0, 124.0/255.0},
+        {200.0/255.0, 132.0/255.0, 166.0/255.0},
+        {142.0/255.0, 202.0/255.0, 230.0/255.0}
+    };
+    unsigned h = 0;
+    const char *p = (name && *name) ? name : "?";
+    for (; *p; p++) h = h * 31u + (unsigned char)*p;
+    const double *c = palette[h % 6];
+
+    if (circle) {
+        cairo_arc(cr, x + size / 2.0, y + size / 2.0, size / 2.0, 0, 2 * M_PI);
+    } else {
+        draw_rounded_rect(cr, x, y, size, size, size * 0.28);
+    }
+    cairo_set_source_rgba(cr, c[0], c[1], c[2], 0.95);
+    cairo_fill(cr);
+
+    char initial[8] = {0};
+    gunichar ch = g_utf8_get_char_validated(name ? name : "", -1);
+    while (ch != (gunichar)-1 && ch != (gunichar)-2 && ch != 0 && !g_unichar_isalnum(ch)) {
+        name = g_utf8_next_char(name);
+        ch = g_utf8_get_char_validated(name, -1);
+    }
+    if (ch == (gunichar)-1 || ch == (gunichar)-2 || ch == 0) ch = '?';
+    ch = g_unichar_toupper(ch);
+    g_unichar_to_utf8(ch, initial);
+
+    char font_str[64];
+    snprintf(font_str, sizeof(font_str), "JetBrains Mono Bold %.1f", size * 0.44);
+    PangoFontDescription *fd = pango_font_description_from_string(font_str);
+    PangoLayout *l = pango_cairo_create_layout(cr);
+    pango_layout_set_font_description(l, fd);
+    pango_layout_set_text(l, initial, -1);
+    int tw = 0, th = 0;
+    pango_layout_get_pixel_size(l, &tw, &th);
+    cairo_set_source_rgba(cr, 24.0/255.0, 26.0/255.0, 44.0/255.0, 0.95);
+    cairo_move_to(cr, x + (size - tw) / 2.0, y + (size - th) / 2.0);
+    pango_cairo_show_layout(cr, l);
+    g_object_unref(l);
+    pango_font_description_free(fd);
 }
 
 /* Find 32-bit ARGB TrueColor Visual for transparent rounded corners */
@@ -618,14 +705,202 @@ static void add_icon_candidate(const char **candidates, int *count, int max_coun
     candidates[(*count)++] = cand;
 }
 
-static GdkPixbuf *load_app_icon(const char *name, const char *app_name, int target_size) {
-    const char *candidates[24] = {0};
+/* -------------------------------------------------------------
+ * Icon Theme + Desktop Entry Lookup
+ * Builds a compact list of icon directories once, then probes
+ * icon names against it. Results are cached in memory.
+ * ------------------------------------------------------------- */
+static GPtrArray *g_icon_dirs = NULL;
+static GHashTable *g_icon_path_cache = NULL;
+
+static gboolean dir_exists(const char *path) {
+    struct stat st;
+    return path && stat(path, &st) == 0 && S_ISDIR(st.st_mode);
+}
+
+static void add_icon_dir(const char *path) {
+    for (guint i = 0; i < g_icon_dirs->len; i++) {
+        if (strcmp(g_ptr_array_index(g_icon_dirs, i), path) == 0) return;
+    }
+    g_ptr_array_add(g_icon_dirs, g_strdup(path));
+}
+
+/* Collect size-first (<theme>/<size>/<cat>) and category-first (<theme>/<cat>/<size>) dirs */
+static void scan_theme_dir(const char *theme_path) {
+    GDir *d = g_dir_open(theme_path, 0, NULL);
+    if (!d) return;
+    add_icon_dir(theme_path);
+    const char *entry;
+    while ((entry = g_dir_read_name(d)) != NULL) {
+        if (entry[0] == '.') continue;
+        char lvl1[512];
+        snprintf(lvl1, sizeof(lvl1), "%s/%s", theme_path, entry);
+        if (!dir_exists(lvl1)) continue;
+        add_icon_dir(lvl1);
+        GDir *d2 = g_dir_open(lvl1, 0, NULL);
+        if (!d2) continue;
+        const char *sub;
+        while ((sub = g_dir_read_name(d2)) != NULL) {
+            if (sub[0] == '.') continue;
+            char lvl2[600];
+            snprintf(lvl2, sizeof(lvl2), "%s/%s", lvl1, sub);
+            if (dir_exists(lvl2)) add_icon_dir(lvl2);
+        }
+        g_dir_close(d2);
+    }
+    g_dir_close(d);
+}
+
+static void init_icon_dirs(void) {
+    if (g_icon_dirs) return;
+    g_icon_dirs = g_ptr_array_new_with_free_func(g_free);
+    g_icon_path_cache = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
+
+    const char *home = g_getenv("HOME");
+    if (!home || !*home) home = "/home/vibecoder";
+    char local_icons[512], user_icons[512];
+    snprintf(local_icons, sizeof(local_icons), "%s/.local/share/icons", home);
+    snprintf(user_icons, sizeof(user_icons), "%s/.icons", home);
+    const char *roots[4] = { local_icons, user_icons, "/usr/share/icons", "/usr/local/share/icons" };
+
+    /* Preferred themes first so the look matches the desktop */
+    static const char *pref[] = {
+        "Catppuccin-Mocha", "Papirus", "Papirus-Dark", "Candy", "Dracula",
+        "TokyNight-SE", "TokyoNight-SE", "hicolor", NULL
+    };
+    for (int r = 0; r < 4; r++) {
+        if (!dir_exists(roots[r])) continue;
+        for (int t = 0; pref[t]; t++) {
+            char theme_path[600];
+            snprintf(theme_path, sizeof(theme_path), "%s/%s", roots[r], pref[t]);
+            if (dir_exists(theme_path)) scan_theme_dir(theme_path);
+        }
+    }
+    /* Remaining installed themes, so uncommon app icons still resolve */
+    for (int r = 0; r < 4; r++) {
+        GDir *d = g_dir_open(roots[r], 0, NULL);
+        if (!d) continue;
+        const char *theme;
+        while ((theme = g_dir_read_name(d)) != NULL) {
+            if (theme[0] == '.') continue;
+            char theme_path[600];
+            snprintf(theme_path, sizeof(theme_path), "%s/%s", roots[r], theme);
+            if (dir_exists(theme_path)) scan_theme_dir(theme_path);
+        }
+        g_dir_close(d);
+    }
+    if (dir_exists("/usr/share/pixmaps")) add_icon_dir("/usr/share/pixmaps");
+    if (dir_exists("/usr/local/share/pixmaps")) add_icon_dir("/usr/local/share/pixmaps");
+}
+
+/* Resolve an icon name to a file path (cached). Absolute paths work too. */
+static const char *find_icon_file(const char *name) {
+    if (!name || !*name) return NULL;
+    if (strncmp(name, "file://", 7) == 0) name += 7;
+    if (name[0] == '/') return access(name, R_OK) == 0 ? name : NULL;
+
+    init_icon_dirs();
+    const char *cached = g_hash_table_lookup(g_icon_path_cache, name);
+    if (cached) return cached;
+
+    static const char *exts[] = { ".png", ".svg", ".xpm", NULL };
+    char path[768];
+    for (guint d = 0; d < g_icon_dirs->len; d++) {
+        const char *dir = g_ptr_array_index(g_icon_dirs, d);
+        for (int e = 0; exts[e]; e++) {
+            snprintf(path, sizeof(path), "%s/%s%s", dir, name, exts[e]);
+            if (access(path, R_OK) == 0) {
+                g_hash_table_insert(g_icon_path_cache, g_strdup(name), g_strdup(path));
+                return g_hash_table_lookup(g_icon_path_cache, name);
+            }
+        }
+    }
+    g_hash_table_insert(g_icon_path_cache, g_strdup(name), NULL);
+    return NULL;
+}
+
+/* Map desktop-entry / app name to an icon name from installed .desktop files */
+static GHashTable *g_desktop_icons = NULL;
+
+static void add_desktop_icon_entry(GHashTable *map, const char *key, const char *icon) {
+    if (!key || !*key || !icon || !*icon) return;
+    char *lk = g_ascii_strdown(key, -1);
+    if (!g_hash_table_contains(map, lk)) {
+        g_hash_table_insert(map, lk, g_strdup(icon));
+    } else {
+        g_free(lk);
+    }
+}
+
+static void build_desktop_icon_map(void) {
+    if (g_desktop_icons) return;
+    g_desktop_icons = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
+
+    const char *home = g_getenv("HOME");
+    if (!home || !*home) home = "/home/vibecoder";
+    char user_apps[512];
+    snprintf(user_apps, sizeof(user_apps), "%s/.local/share/applications", home);
+    const char *app_dirs[4] = { user_apps, "/usr/local/share/applications", "/usr/share/applications", NULL };
+
+    for (int d = 0; app_dirs[d]; d++) {
+        GDir *dir = g_dir_open(app_dirs[d], 0, NULL);
+        if (!dir) continue;
+        const char *name;
+        while ((name = g_dir_read_name(dir)) != NULL) {
+            if (!g_str_has_suffix(name, ".desktop")) continue;
+            char path[768];
+            snprintf(path, sizeof(path), "%s/%s", app_dirs[d], name);
+            GKeyFile *kf = g_key_file_new();
+            if (g_key_file_load_from_file(kf, path, G_KEY_FILE_NONE, NULL) &&
+                g_key_file_has_group(kf, "Desktop Entry")) {
+                char *icon = g_key_file_get_string(kf, "Desktop Entry", "Icon", NULL);
+                char *disp = g_key_file_get_string(kf, "Desktop Entry", "Name", NULL);
+                char *wm = g_key_file_get_string(kf, "Desktop Entry", "StartupWMClass", NULL);
+                if (icon && *icon) {
+                    size_t stem_len = strlen(name) - strlen(".desktop");
+                    char *stem = g_strndup(name, stem_len);
+                    add_desktop_icon_entry(g_desktop_icons, stem, icon);
+                    if (disp) add_desktop_icon_entry(g_desktop_icons, disp, icon);
+                    if (wm) add_desktop_icon_entry(g_desktop_icons, wm, icon);
+                    g_free(stem);
+                }
+                g_free(icon);
+                g_free(disp);
+                g_free(wm);
+            }
+            g_key_file_free(kf);
+        }
+        g_dir_close(dir);
+    }
+}
+
+static const char *desktop_icon_name(const char *key) {
+    if (!key || !*key) return NULL;
+    build_desktop_icon_map();
+    char *lk = g_ascii_strdown(key, -1);
+    const char *found = g_hash_table_lookup(g_desktop_icons, lk);
+    if (!found && g_str_has_suffix(lk, ".desktop")) {
+        lk[strlen(lk) - strlen(".desktop")] = '\0';
+        found = g_hash_table_lookup(g_desktop_icons, lk);
+    }
+    g_free(lk);
+    return found;
+}
+
+static GdkPixbuf *load_app_icon(const char *name, const char *app_name, const char *desktop_entry, int target_size) {
+    const char *candidates[32] = {0};
     int cand_count = 0;
     char lower_app[64] = {0};
     char slug_app[64] = {0};
 
-    add_icon_candidate(candidates, &cand_count, 20, name);
-    add_icon_candidate(candidates, &cand_count, 20, app_name);
+    add_icon_candidate(candidates, &cand_count, 30, name);
+    add_icon_candidate(candidates, &cand_count, 30, app_name);
+
+    /* Desktop-entry hint is the most reliable source for app icons */
+    if (desktop_entry && *desktop_entry) {
+        const char *di = desktop_icon_name(desktop_entry);
+        if (di) add_icon_candidate(candidates, &cand_count, 30, di);
+    }
 
     if (app_name && app_name[0] != '\0') {
         int i = 0;
@@ -636,109 +911,57 @@ static GdkPixbuf *load_app_icon(const char *name, const char *app_name, int targ
         }
         lower_app[i] = '\0';
         slug_app[i] = '\0';
-        add_icon_candidate(candidates, &cand_count, 20, lower_app);
-        add_icon_candidate(candidates, &cand_count, 20, slug_app);
+        add_icon_candidate(candidates, &cand_count, 30, lower_app);
+        add_icon_candidate(candidates, &cand_count, 30, slug_app);
+        const char *di = desktop_icon_name(app_name);
+        if (di) add_icon_candidate(candidates, &cand_count, 30, di);
 
         if (strstr(lower_app, "whatsapp")) {
-            add_icon_candidate(candidates, &cand_count, 20, "whatsapp-desktop");
-            add_icon_candidate(candidates, &cand_count, 20, "whatsapp");
-            add_icon_candidate(candidates, &cand_count, 20, "whatsapp-for-linux");
-            add_icon_candidate(candidates, &cand_count, 20, "com.github.eneshecan.WhatsAppForLinux");
+            add_icon_candidate(candidates, &cand_count, 30, "whatsapp-desktop");
+            add_icon_candidate(candidates, &cand_count, 30, "whatsapp");
+            add_icon_candidate(candidates, &cand_count, 30, "whatsapp-for-linux");
+            add_icon_candidate(candidates, &cand_count, 30, "com.github.eneshecan.WhatsAppForLinux");
         } else if (strstr(lower_app, "instagram")) {
-            add_icon_candidate(candidates, &cand_count, 20, "instagram");
+            add_icon_candidate(candidates, &cand_count, 30, "instagram");
         } else if (strstr(lower_app, "discord") || strstr(lower_app, "vesktop")) {
-            add_icon_candidate(candidates, &cand_count, 20, "discord");
-            add_icon_candidate(candidates, &cand_count, 20, "com.discordapp.Discord");
+            add_icon_candidate(candidates, &cand_count, 30, "discord");
+            add_icon_candidate(candidates, &cand_count, 30, "com.discordapp.Discord");
         } else if (strstr(lower_app, "telegram")) {
-            add_icon_candidate(candidates, &cand_count, 20, "telegram");
-            add_icon_candidate(candidates, &cand_count, 20, "telegram-desktop");
-            add_icon_candidate(candidates, &cand_count, 20, "org.telegram.desktop");
+            add_icon_candidate(candidates, &cand_count, 30, "telegram");
+            add_icon_candidate(candidates, &cand_count, 30, "telegram-desktop");
+            add_icon_candidate(candidates, &cand_count, 30, "org.telegram.desktop");
         } else if (strstr(lower_app, "spotify")) {
-            add_icon_candidate(candidates, &cand_count, 20, "spotify");
-            add_icon_candidate(candidates, &cand_count, 20, "spotify-client");
-            add_icon_candidate(candidates, &cand_count, 20, "com.spotify.Client");
+            add_icon_candidate(candidates, &cand_count, 30, "spotify");
+            add_icon_candidate(candidates, &cand_count, 30, "spotify-client");
+            add_icon_candidate(candidates, &cand_count, 30, "com.spotify.Client");
         } else if (strstr(lower_app, "youtube")) {
-            add_icon_candidate(candidates, &cand_count, 20, "youtube");
-            add_icon_candidate(candidates, &cand_count, 20, "youtube-music");
+            add_icon_candidate(candidates, &cand_count, 30, "youtube");
+            add_icon_candidate(candidates, &cand_count, 30, "youtube-music");
         } else if (strstr(lower_app, "power") || strstr(lower_app, "battery")) {
-            add_icon_candidate(candidates, &cand_count, 20, "battery-charging");
-            add_icon_candidate(candidates, &cand_count, 20, "battery-full-charged");
-            add_icon_candidate(candidates, &cand_count, 20, "battery-good");
-            add_icon_candidate(candidates, &cand_count, 20, "battery");
+            add_icon_candidate(candidates, &cand_count, 30, "battery-charging");
+            add_icon_candidate(candidates, &cand_count, 30, "battery-full-charged");
+            add_icon_candidate(candidates, &cand_count, 30, "battery-good");
+            add_icon_candidate(candidates, &cand_count, 30, "battery");
         } else if (strstr(lower_app, "bluetooth") || strcmp(lower_app, "sys-bt") == 0) {
-            add_icon_candidate(candidates, &cand_count, 20, "bluetooth");
-            add_icon_candidate(candidates, &cand_count, 20, "bluetooth-active");
-            add_icon_candidate(candidates, &cand_count, 20, "blueman");
+            add_icon_candidate(candidates, &cand_count, 30, "bluetooth");
+            add_icon_candidate(candidates, &cand_count, 30, "bluetooth-active");
+            add_icon_candidate(candidates, &cand_count, 30, "blueman");
         } else if (strstr(lower_app, "network") || strstr(lower_app, "wifi") || strstr(lower_app, "wi-fi")) {
-            add_icon_candidate(candidates, &cand_count, 20, "network-wireless");
-            add_icon_candidate(candidates, &cand_count, 20, "networkmanager");
+            add_icon_candidate(candidates, &cand_count, 30, "network-wireless");
+            add_icon_candidate(candidates, &cand_count, 30, "networkmanager");
         } else if (strstr(lower_app, "alarm")) {
-            add_icon_candidate(candidates, &cand_count, 20, "alarm-clock");
-            add_icon_candidate(candidates, &cand_count, 20, "preferences-system-time");
+            add_icon_candidate(candidates, &cand_count, 30, "alarm-clock");
+            add_icon_candidate(candidates, &cand_count, 30, "preferences-system-time");
         }
     }
-    add_icon_candidate(candidates, &cand_count, 24, "preferences-desktop-notification-bell");
-    add_icon_candidate(candidates, &cand_count, 24, "dialog-information");
-
-    static const char *dirs[] = {
-        "/home/vibecoder/.local/share/icons",
-        "/home/vibecoder/.local/share/icons/hicolor/48x48/apps",
-        "/home/vibecoder/.local/share/icons/hicolor/scalable/apps",
-        "/usr/share/icons/Catppuccin-Mocha/apps/64",
-        "/usr/share/icons/Catppuccin-Mocha/apps/48",
-        "/usr/share/icons/Catppuccin-Mocha/status/48",
-        "/usr/share/icons/Catppuccin-Mocha/devices/64",
-        "/usr/share/icons/Catppuccin-Mocha/devices/48",
-        "/usr/share/icons/Papirus/48x48/apps",
-        "/usr/share/icons/Papirus/48x48/status",
-        "/usr/share/icons/Papirus/48x48/devices",
-        "/usr/share/icons/Papirus/48x48/categories",
-        "/usr/share/icons/Papirus/64x64/apps",
-        "/usr/share/icons/Papirus/32x32/apps",
-        "/usr/share/icons/Papirus/32x32/status",
-        "/usr/share/icons/TokyoNight-SE/48x48/apps",
-        "/usr/share/icons/TokyoNight-SE/64x64/apps",
-        "/usr/share/icons/TokyoNight-SE/48x48/status",
-        "/usr/share/icons/TokyoNight-SE/48x48/devices",
-        "/usr/share/icons/Sweet-Rainbow/places/48",
-        "/usr/share/icons/Candy/apps/scalable",
-        "/usr/share/icons/Candy/status/scalable",
-        "/usr/share/icons/Candy/devices/scalable",
-        "/usr/share/icons/Dracula/scalable/apps",
-        "/usr/share/icons/hicolor/48x48/apps",
-        "/usr/share/icons/hicolor/64x64/apps",
-        "/usr/share/icons/hicolor/128x128/apps",
-        "/usr/share/icons/hicolor/scalable/apps",
-        "/usr/share/pixmaps",
-        NULL
-    };
-    static const char *exts[] = { ".svg", ".png", "", NULL };
 
     for (int c = 0; c < cand_count; c++) {
         const char *cand = candidates[c];
         if (!cand || strlen(cand) == 0) continue;
-
-        /* Absolute path or file URI */
-        if (cand[0] == '/' && access(cand, R_OK) == 0) {
-            GdkPixbuf *pb = gdk_pixbuf_new_from_file_at_scale(cand, target_size, target_size, TRUE, NULL);
-            if (pb) return pb;
-        }
-        if (strncmp(cand, "file://", 7) == 0 && access(cand + 7, R_OK) == 0) {
-            GdkPixbuf *pb = gdk_pixbuf_new_from_file_at_scale(cand + 7, target_size, target_size, TRUE, NULL);
-            if (pb) return pb;
-        }
-
-        /* Search in system theme directories */
-        char path[512];
-        for (int d = 0; dirs[d]; d++) {
-            for (int e = 0; exts[e]; e++) {
-                snprintf(path, sizeof(path), "%s/%s%s", dirs[d], cand, exts[e]);
-                if (access(path, R_OK) == 0) {
-                    GdkPixbuf *pb = gdk_pixbuf_new_from_file_at_scale(path, target_size, target_size, TRUE, NULL);
-                    if (pb) return pb;
-                }
-            }
-        }
+        const char *path = find_icon_file(cand);
+        if (!path) continue;
+        GdkPixbuf *pb = gdk_pixbuf_new_from_file_at_scale(path, target_size, target_size, TRUE, NULL);
+        if (pb) return pb;
     }
     return NULL;
 }
@@ -774,6 +997,17 @@ static gboolean is_generic_app_summary(const char *app_name, const char *summary
         if (g_ascii_strcasecmp(summary, generic_names[i]) == 0) return TRUE;
     }
     return FALSE;
+}
+
+/* Apps whose notifications are person/group chats */
+static gboolean is_chat_app(const char *app) {
+    if (!app || !*app) return FALSE;
+    return (strcasestr(app, "whatsapp") || strcasestr(app, "instagram") ||
+            strcasestr(app, "discord") || strcasestr(app, "vesktop") ||
+            strcasestr(app, "telegram") || strcasestr(app, "signal") ||
+            strcasestr(app, "messenger") || strcasestr(app, "slack") ||
+            strcasestr(app, "element") || strcasestr(app, "sms") ||
+            strcasestr(app, "messages"));
 }
 
 static gboolean is_non_group_target_phrase(const char *s) {
@@ -1297,6 +1531,19 @@ static GdkPixbuf *load_cached_contact_avatar(const char *app_name, const char *s
     return NULL;
 }
 
+/* Load a small circular avatar surface for a sender (or scale an extracted pixbuf) */
+static cairo_surface_t *sender_avatar_surface(const char *app_name, const char *sender, GdkPixbuf *override_pb, int size) {
+    GdkPixbuf *src = override_pb ? g_object_ref(override_pb)
+                                 : ((sender && *sender) ? load_cached_contact_avatar(app_name, sender, NULL) : NULL);
+    if (!src) return NULL;
+    GdkPixbuf *scaled = gdk_pixbuf_scale_simple(src, size, size, GDK_INTERP_BILINEAR);
+    g_object_unref(src);
+    if (!scaled) return NULL;
+    cairo_surface_t *surf = pixbuf_to_surface(scaled);
+    g_object_unref(scaled);
+    return surf;
+}
+
 /* Extract explicit group avatar hint if provided */
 static GdkPixbuf *extract_group_avatar_from_hints(GVariant *hints) {
     if (!hints) return NULL;
@@ -1484,7 +1731,8 @@ static gboolean is_toggle_osd_type(const char *type) {
     if (!type) return FALSE;
     return (strcmp(type, "touchpad") == 0 ||
             strcmp(type, "gaming") == 0 ||
-            strcmp(type, "fnlock") == 0);
+            strcmp(type, "fnlock") == 0 ||
+            strcmp(type, "kbdlock") == 0);
 }
 
 static void render_toggle_osd(cairo_t *cr, int w, int h) {
@@ -1502,6 +1750,11 @@ static void render_toggle_osd(cairo_t *cr, int w, int h) {
         icon_glyph = "󰌌";
         title = "Fn-Lock";
         off_r = COLOR_PEACH_R; off_g = COLOR_PEACH_G; off_b = COLOR_PEACH_B;
+    } else if (strcmp(osd.type, "kbdlock") == 0) {
+        icon_glyph = "󰌌";
+        title = "Kbd-Lock";
+        on_r = COLOR_RED_R; on_g = COLOR_RED_G; on_b = COLOR_RED_B;
+        off_r = COLOR_GREEN_R; off_g = COLOR_GREEN_G; off_b = COLOR_GREEN_B;
     }
 
     double acc_r = active ? on_r : off_r;
@@ -1966,18 +2219,19 @@ static void toggle_dnd(void) {
 }
 
 /* Calculate dynamic card height to fit stacked messages (up to 5) and overflow badge comfortably */
-static int calculate_notification_height(const char *summary, char *messages[], int msg_count, int total_msgs, const char *reel_text, int width) {
+static int calculate_notification_height(NotifKind kind, const char *summary, char *messages[], char *senders[],
+                                         int msg_count, int total_msgs, const char *reel_text, int width) {
     init_fonts();
 
-    int content_x = 64;
-    int text_available_w = width - content_x - 18;
+    int content_x = 68;
+    int text_available_w = width - content_x - 16;
     if (text_available_w < 100) text_available_w = 100;
 
     cairo_surface_t *dummy_surf = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 1, 1);
     cairo_t *dummy_cr = cairo_create(dummy_surf);
     PangoLayout *layout = pango_cairo_create_layout(dummy_cr);
 
-    /* Measure Summary */
+    /* Measure title */
     pango_layout_set_font_description(layout, f_sum);
     pango_layout_set_width(layout, text_available_w * PANGO_SCALE);
     pango_layout_set_wrap(layout, PANGO_WRAP_WORD_CHAR);
@@ -1985,33 +2239,38 @@ static int calculate_notification_height(const char *summary, char *messages[], 
     int sum_w = 0, sum_h = 0;
     pango_layout_get_pixel_size(layout, &sum_w, &sum_h);
 
-    /* Measure Stacked Messages */
+    /* Measure stacked messages */
     int total_msg_h = 0;
     pango_layout_set_font_description(layout, f_body);
-    pango_layout_set_width(layout, text_available_w * PANGO_SCALE);
     pango_layout_set_wrap(layout, PANGO_WRAP_WORD_CHAR);
 
     if (msg_count > 0) {
+        gboolean show_sender = (kind == NOTIF_KIND_GROUP);
         for (int m = 0; m < msg_count; m++) {
             const char *msg = messages[m] ? messages[m] : "";
-            char line_buf[600];
-            if (msg_count > 1) {
-                snprintf(line_buf, sizeof(line_buf), "• %s", msg);
+            int line_w = show_sender ? text_available_w - 24 : text_available_w;
+            if (line_w < 80) line_w = 80;
+            pango_layout_set_width(layout, line_w * PANGO_SCALE);
+
+            char *safe_msg = g_markup_escape_text(msg, -1);
+            char *markup;
+            if (show_sender && senders && senders[m] && *senders[m]) {
+                char *safe_snd = g_markup_escape_text(senders[m], -1);
+                markup = g_strdup_printf("<span foreground=\"#f7b277\" weight=\"bold\">%s</span>  <span foreground=\"#e6dcdc\">%s</span>", safe_snd, safe_msg);
+                g_free(safe_snd);
             } else {
-                snprintf(line_buf, sizeof(line_buf), "%s", msg);
+                markup = g_strdup_printf("<span foreground=\"#e6dcdc\">%s</span>", safe_msg);
             }
-            char *valid_utf8 = g_utf8_make_valid(line_buf, -1);
-            if (!pango_parse_markup(valid_utf8, -1, 0, NULL, NULL, NULL, NULL)) {
-                pango_layout_set_text(layout, valid_utf8, -1);
-            } else {
-                pango_layout_set_markup(layout, valid_utf8, -1);
-            }
-            g_free(valid_utf8);
+            g_free(safe_msg);
+            pango_layout_set_markup(layout, markup, -1);
+            g_free(markup);
             int mw = 0, mh = 0;
             pango_layout_get_pixel_size(layout, &mw, &mh);
-            total_msg_h += mh + 3;
+            if (show_sender && mh < 18) mh = 18;
+            total_msg_h += mh + 5;
         }
     } else if (reel_text && strlen(reel_text) > 0) {
+        pango_layout_set_width(layout, text_available_w * PANGO_SCALE);
         pango_layout_set_text(layout, reel_text, -1);
         int mw = 0, mh = 0;
         pango_layout_get_pixel_size(layout, &mw, &mh);
@@ -2019,25 +2278,16 @@ static int calculate_notification_height(const char *summary, char *messages[], 
     }
 
     int overflow_h = 0;
-    if (total_msgs > msg_count && msg_count > 0) {
-        overflow_h = 16;
-    }
+    if (total_msgs > msg_count && msg_count > 0) overflow_h = 16;
 
     g_object_unref(layout);
     cairo_destroy(dummy_cr);
     cairo_surface_destroy(dummy_surf);
 
-    /* Geometry:
-     * App Header: y=12, height ~14
-     * Summary: y=30, height=sum_h
-     * Gap: 6px
-     * Messages: total_msg_h
-     * Overflow badge: overflow_h
-     * Bottom padding + Progress bar: 16px
-     */
-    int needed_h = 30 + sum_h + 6 + total_msg_h + overflow_h + 16;
-    if (needed_h < 84) needed_h = 84;
-    if (needed_h > 420) needed_h = 420;
+    /* Header: y=13, title: y=29, body starts at 29+sum_h+5, bottom pad 14 */
+    int needed_h = 29 + sum_h + 5 + total_msg_h + overflow_h + 14;
+    if (needed_h < 80) needed_h = 80;
+    if (needed_h > 440) needed_h = 440;
 
     return needed_h;
 }
@@ -2096,17 +2346,19 @@ static void clear_conversation_from_history(const char *app_name, const char *su
     FILE *f = fopen(path, "r");
     if (!f) return;
 
-    char *lines[35];
+    char **lines = calloc(MAX_LOG_HISTORY, sizeof(char *));
     int count = 0;
     char buf[1024];
-    while (fgets(buf, sizeof(buf), f) && count < 30) {
+    while (lines && fgets(buf, sizeof(buf), f) && count < MAX_LOG_HISTORY) {
         lines[count++] = strdup(buf);
     }
     fclose(f);
+    if (!lines) return;
 
     f = fopen(path, "w");
     if (!f) {
         for (int i = 0; i < count; i++) free(lines[i]);
+        free(lines);
         return;
     }
 
@@ -2130,6 +2382,7 @@ static void clear_conversation_from_history(const char *app_name, const char *su
     fclose(f);
 
     for (int i = 0; i < count; i++) free(lines[i]);
+    free(lines);
     update_polybar_notif_badge();
 }
 
@@ -2138,6 +2391,10 @@ static void clear_conversation_from_history(const char *app_name, const char *su
 static NotificationItem *find_group_match(const char *app_name, const char *summary, const char *thread_id, guint replaces_id) {
     NotificationItem *cur = notif_list;
     while (cur) {
+        if (cur->kind == NOTIF_KIND_WIFI || cur->kind == NOTIF_KIND_BLUETOOTH) {
+            cur = cur->next;
+            continue;
+        }
         if (replaces_id > 0 && cur->id == replaces_id) {
             return cur;
         }
@@ -2236,6 +2493,8 @@ static gboolean notif_timeout_callback(gpointer data) {
     }
     for (int m = 0; m < target->msg_count; m++) {
         if (target->messages[m]) free(target->messages[m]);
+        if (target->message_senders[m]) free(target->message_senders[m]);
+        if (target->message_surfs[m]) cairo_surface_destroy(target->message_surfs[m]);
     }
     if (target->latest_reel_text) free(target->latest_reel_text);
     if (target->thread_id) free(target->thread_id);
@@ -2366,8 +2625,82 @@ static gboolean notif_progress_tick(gpointer data) {
 
     /* Progress shrinks backwards from 1.0 down to 0.0 */
     target->progress = 1.0 - ((double)elapsed / (double)target->duration_us);
-    render_notification(target);
+    if (target->kind != NOTIF_KIND_WIFI && target->kind != NOTIF_KIND_BLUETOOTH) {
+        render_notification(target);
+    }
     return G_SOURCE_CONTINUE;
+}
+
+/* Compact popup for Wi-Fi / Bluetooth connect events */
+static void render_connect_popup(cairo_t *cr, NotificationItem *item, int w, int h) {
+    gboolean wifi = (item->kind == NOTIF_KIND_WIFI);
+    double cr_r = wifi ? 142.0/255.0 : 155.0/255.0;
+    double cr_g = wifi ? 202.0/255.0 : 160.0/255.0;
+    double cr_b = wifi ? 230.0/255.0 : 245.0/255.0;
+
+    draw_rounded_rect(cr, 1.0, 1.0, w - 2.0, h - 2.0, 16.0);
+    cairo_set_source_rgba(cr, 21.0/255.0, 23.0/255.0, 39.0/255.0, 0.97);
+    cairo_fill_preserve(cr);
+    cairo_set_source_rgba(cr, cr_r, cr_g, cr_b, 0.50);
+    cairo_set_line_width(cr, 1.2);
+    cairo_stroke(cr);
+
+    /* Round icon badge */
+    double tile = 34.0, ix = 11.0, iy = (h - tile) / 2.0;
+    cairo_arc(cr, ix + tile / 2.0, iy + tile / 2.0, tile / 2.0, 0, 2 * M_PI);
+    cairo_set_source_rgba(cr, cr_r, cr_g, cr_b, 0.18);
+    cairo_fill(cr);
+
+    if (item->icon_surf) {
+        int sw = cairo_image_surface_get_width(item->icon_surf);
+        int sh = cairo_image_surface_get_height(item->icon_surf);
+        if (sw > 0 && sh > 0) {
+            double scale = fmin((tile * 0.60) / (double)sw, (tile * 0.60) / (double)sh);
+            cairo_save(cr);
+            cairo_translate(cr, ix + (tile - sw * scale) / 2.0, iy + (tile - sh * scale) / 2.0);
+            cairo_scale(cr, scale, scale);
+            cairo_set_source_surface(cr, item->icon_surf, 0, 0);
+            cairo_paint(cr);
+            cairo_restore(cr);
+        }
+    } else {
+        PangoLayout *li = pango_cairo_create_layout(cr);
+        pango_layout_set_font_description(li, f_osd_icon);
+        pango_layout_set_text(li, wifi ? "󰖩" : "󰂯", -1);
+        int iw = 0, ih = 0;
+        pango_layout_get_pixel_size(li, &iw, &ih);
+        cairo_set_source_rgb(cr, cr_r, cr_g, cr_b);
+        cairo_move_to(cr, ix + (tile - iw) / 2.0, iy + (tile - ih) / 2.0);
+        pango_cairo_show_layout(cr, li);
+        g_object_unref(li);
+    }
+
+    int text_x = 56;
+    int text_w = w - text_x - 14;
+    if (text_w < 60) text_w = 60;
+    const char *detail = (item->msg_count > 0 && item->messages[0]) ? item->messages[0] : "";
+
+    PangoLayout *l = pango_cairo_create_layout(cr);
+    pango_layout_set_font_description(l, f_sum);
+    pango_layout_set_width(l, text_w * PANGO_SCALE);
+    pango_layout_set_ellipsize(l, PANGO_ELLIPSIZE_END);
+    pango_layout_set_text(l, item->summary ? item->summary : "Connected", -1);
+    int tw = 0, th = 0;
+    pango_layout_get_pixel_size(l, &tw, &th);
+    double title_y = (detail && *detail) ? 10.0 : (h - th) / 2.0;
+    cairo_set_source_rgb(cr, COLOR_TEXT_R, COLOR_TEXT_G, COLOR_TEXT_B);
+    cairo_move_to(cr, text_x, title_y);
+    pango_cairo_show_layout(cr, l);
+
+    if (detail && *detail) {
+        pango_layout_set_font_description(l, f_meta);
+        pango_layout_set_text(l, detail, -1);
+        pango_layout_get_pixel_size(l, &tw, &th);
+        cairo_set_source_rgba(cr, COLOR_SUBTEXT_R, COLOR_SUBTEXT_G, COLOR_SUBTEXT_B, 0.95);
+        cairo_move_to(cr, text_x, 31.0);
+        pango_cairo_show_layout(cr, l);
+    }
+    g_object_unref(l);
 }
 
 static void render_notification(NotificationItem *item) {
@@ -2384,393 +2717,246 @@ static void render_notification(NotificationItem *item) {
     cairo_paint(cr);
     cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
 
-    /* Glowing aura for scary critical battery alert */
-    if (item->is_battery_critical) {
-        draw_rounded_rect(cr, 1.5, 1.5, w - 3.0, h - 3.0, 12.0);
-        cairo_set_source_rgba(cr, 1.0, 0.333, 0.333, 0.25);
-        cairo_set_line_width(cr, 4.5);
-        cairo_stroke(cr);
+    if (item->kind == NOTIF_KIND_WIFI || item->kind == NOTIF_KIND_BLUETOOTH) {
+        render_connect_popup(cr, item, w, h);
+        goto blit_frame;
     }
 
-    /* Background Card */
-    draw_rounded_rect(cr, 1.0, 1.0, w - 2.0, h - 2.0, 12.0);
+    gboolean critical = item->is_battery_critical || item->urgency == 2;
+    double acc_r = COLOR_BLUE_R, acc_g = COLOR_BLUE_G, acc_b = COLOR_BLUE_B;
+    if (item->is_battery_critical) { acc_r = 1.0; acc_g = 0.333; acc_b = 0.333; }
+    else if (item->urgency == 2) { acc_r = COLOR_RED_R; acc_g = COLOR_RED_G; acc_b = COLOR_RED_B; }
+    else if (item->is_battery_alert) { acc_r = COLOR_PEACH_R; acc_g = COLOR_PEACH_G; acc_b = COLOR_PEACH_B; }
+
+    /* Card background */
+    draw_rounded_rect(cr, 1.0, 1.0, w - 2.0, h - 2.0, 16.0);
     if (item->is_battery_critical) {
-        /* Dark red emergency background tint: #2b141d */
         cairo_set_source_rgba(cr, 43.0 / 255.0, 20.0 / 255.0, 29.0 / 255.0, 0.98);
     } else {
-        cairo_set_source_rgba(cr, COLOR_BASE_R, COLOR_BASE_G, COLOR_BASE_B, COLOR_BASE_A);
+        cairo_set_source_rgba(cr, 21.0 / 255.0, 23.0 / 255.0, 39.0 / 255.0, 0.97);
     }
     cairo_fill_preserve(cr);
-
-    /* Border with subtle accent (Catppuccin Red for Critical Urgency, glowing #ff5555 for battery critical) */
-    if (item->is_battery_critical) {
-        /* Prominent red glowing border: 2.5px solid #ff5555 */
-        cairo_set_source_rgba(cr, 1.0, 0.333, 0.333, 1.0);
-        cairo_set_line_width(cr, 2.5);
-    } else if (item->urgency == 2) {
-        cairo_set_source_rgba(cr, COLOR_RED_R, COLOR_RED_G, COLOR_RED_B, 0.85);
-        cairo_set_line_width(cr, 1.8);
-    } else if (item->is_battery_alert) {
-        cairo_set_source_rgba(cr, COLOR_PEACH_R, COLOR_PEACH_G, COLOR_PEACH_B, 0.85);
-        cairo_set_line_width(cr, 1.5);
+    if (critical) {
+        cairo_set_source_rgba(cr, acc_r, acc_g, acc_b, item->is_battery_critical ? 0.90 : 0.55);
+        cairo_set_line_width(cr, item->is_battery_critical ? 1.6 : 1.2);
     } else {
-        cairo_set_source_rgba(cr, COLOR_SURFACE_R, COLOR_SURFACE_G, COLOR_SURFACE_B, 0.9);
-        cairo_set_line_width(cr, 1.2);
+        cairo_set_source_rgba(cr, 1.0, 1.0, 1.0, 0.08);
+        cairo_set_line_width(cr, 1.0);
     }
     cairo_stroke(cr);
 
-    /* Left accent vertical indicator strip (Red for Critical, Blue for Normal/Low) */
-    draw_rounded_rect(cr, 3.0, 10.0, 4.0, h - 20.0, 2.0);
-    if (item->is_battery_critical) {
-        cairo_set_source_rgb(cr, 1.0, 0.25, 0.25);
-    } else if (item->urgency == 2) {
-        cairo_set_source_rgb(cr, COLOR_RED_R, COLOR_RED_G, COLOR_RED_B);
-    } else if (item->is_battery_alert) {
-        cairo_set_source_rgb(cr, COLOR_PEACH_R, COLOR_PEACH_G, COLOR_PEACH_B);
-    } else {
-        cairo_set_source_rgb(cr, COLOR_BLUE_R, COLOR_BLUE_G, COLOR_BLUE_B);
-    }
-    cairo_fill(cr);
+    /* Icon / avatar / monogram tile */
+    int content_x = 68;
+    int icon_size = 42;
+    int icon_x = 14;
+    int icon_y = 14;
 
-    /* App Icon / PFP Rendering */
-    int content_x = 18;
-    int icon_size = 40;
-    int icon_x = 16;
-    int icon_y = 16;
-
-    if (item->is_battery_critical) {
-        /* Prominent large warning icon/glyph: 󰂃 or 󰁺 in red glowing container */
-        draw_rounded_rect(cr, icon_x, icon_y, icon_size, icon_size, 9.0);
-        cairo_set_source_rgba(cr, 1.0, 0.25, 0.25, 0.22);
+    if (item->is_battery_alert) {
+        draw_rounded_rect(cr, icon_x, icon_y, icon_size, icon_size, 11.0);
+        cairo_set_source_rgba(cr, acc_r, acc_g, acc_b, 0.18);
         cairo_fill_preserve(cr);
-        cairo_set_source_rgba(cr, 1.0, 0.333, 0.333, 0.9);
-        cairo_set_line_width(cr, 1.5);
-        cairo_stroke(cr);
-
-        PangoLayout *layout_bat = pango_cairo_create_layout(cr);
-        pango_layout_set_font_description(layout_bat, f_bat_icon);
-        pango_layout_set_text(layout_bat, (item->is_battery_emergency ? "󰁺" : "󰂃"), -1);
-        cairo_set_source_rgb(cr, 1.0, 0.333, 0.333); /* Bold warning red #ff5555 */
-        cairo_move_to(cr, icon_x + 8, icon_y + 4);
-        pango_cairo_show_layout(cr, layout_bat);
-        g_object_unref(layout_bat);
-        content_x = 68;
-    } else if (item->is_battery_alert) {
-        /* Mild 20% warning glyph in peach container */
-        draw_rounded_rect(cr, icon_x, icon_y, icon_size, icon_size, 9.0);
-        cairo_set_source_rgba(cr, COLOR_PEACH_R, COLOR_PEACH_G, COLOR_PEACH_B, 0.20);
-        cairo_fill_preserve(cr);
-        cairo_set_source_rgba(cr, COLOR_PEACH_R, COLOR_PEACH_G, COLOR_PEACH_B, 0.85);
+        cairo_set_source_rgba(cr, acc_r, acc_g, acc_b, 0.75);
         cairo_set_line_width(cr, 1.2);
         cairo_stroke(cr);
 
         PangoLayout *layout_bat = pango_cairo_create_layout(cr);
         pango_layout_set_font_description(layout_bat, f_bat_icon);
-        pango_layout_set_text(layout_bat, "󰂃", -1);
-        cairo_set_source_rgb(cr, COLOR_PEACH_R, COLOR_PEACH_G, COLOR_PEACH_B);
-        cairo_move_to(cr, icon_x + 8, icon_y + 4);
+        pango_layout_set_text(layout_bat, (item->is_battery_emergency || item->is_battery_critical) ? "󰁺" : "󰂃", -1);
+        int bw = 0, bh = 0;
+        pango_layout_get_pixel_size(layout_bat, &bw, &bh);
+        cairo_set_source_rgb(cr, acc_r, acc_g, acc_b);
+        cairo_move_to(cr, icon_x + (icon_size - bw) / 2.0, icon_y + (icon_size - bh) / 2.0);
         pango_cairo_show_layout(cr, layout_bat);
         g_object_unref(layout_bat);
-        content_x = 68;
-    } else if (item->icon_surf) {
+    } else if (item->icon_surf && (item->is_avatar || item->kind == NOTIF_KIND_NORMAL)) {
         cairo_surface_t *surf = item->icon_surf;
-        cairo_save(cr);
         if (item->is_avatar) {
-            /* Circular avatar */
             double r = icon_size / 2.0;
             double cx = icon_x + r;
             double cy = icon_y + r;
-
+            cairo_save(cr);
             cairo_arc(cr, cx, cy, r, 0, 2 * M_PI);
             cairo_clip(cr);
             cairo_set_source_surface(cr, surf, icon_x, icon_y);
             cairo_paint(cr);
             cairo_restore(cr);
 
-            /* Antialiased border ring */
             cairo_arc(cr, cx, cy, r, 0, 2 * M_PI);
-            cairo_set_source_rgba(cr, COLOR_BLUE_R, COLOR_BLUE_G, COLOR_BLUE_B, 0.5);
-            cairo_set_line_width(cr, 1.5);
+            cairo_set_source_rgba(cr, 1.0, 1.0, 1.0, 0.16);
+            cairo_set_line_width(cr, 1.2);
             cairo_stroke(cr);
 
-            /* Platform micro-badge in bottom-right corner */
-            if (item->app_name) {
-                double bx = cx + r * 0.58;
-                double by = cy + r * 0.58;
-                double br = 6.0;
-
-                /* Micro-badge base */
+            if (item->kind == NOTIF_KIND_DM && item->app_name) {
+                double bx = cx + r * 0.62;
+                double by = cy + r * 0.62;
+                double br = 5.5;
                 cairo_arc(cr, bx, by, br, 0, 2 * M_PI);
-                cairo_set_source_rgba(cr, COLOR_BASE_R, COLOR_BASE_G, COLOR_BASE_B, 1.0);
+                cairo_set_source_rgb(cr, 21.0 / 255.0, 23.0 / 255.0, 39.0 / 255.0);
                 cairo_fill(cr);
-
-                /* Color dot based on platform */
-                cairo_arc(cr, bx, by, br - 1.2, 0, 2 * M_PI);
-                if (strcasestr(item->app_name, "whatsapp")) {
-                    cairo_set_source_rgb(cr, COLOR_GREEN_R, COLOR_GREEN_G, COLOR_GREEN_B);
-                } else if (strcasestr(item->app_name, "instagram")) {
-                    cairo_set_source_rgb(cr, COLOR_PEACH_R, COLOR_PEACH_G, COLOR_PEACH_B);
-                } else if (strcasestr(item->app_name, "discord")) {
-                    cairo_set_source_rgb(cr, COLOR_BLUE_R, COLOR_BLUE_G, COLOR_BLUE_B);
-                } else if (strcasestr(item->app_name, "youtube")) {
-                    cairo_set_source_rgb(cr, COLOR_RED_R, COLOR_RED_G, COLOR_RED_B);
-                } else {
-                    cairo_set_source_rgb(cr, COLOR_BLUE_R, COLOR_BLUE_G, COLOR_BLUE_B);
-                }
+                cairo_arc(cr, bx, by, br - 1.4, 0, 2 * M_PI);
+                if (strcasestr(item->app_name, "whatsapp")) cairo_set_source_rgb(cr, COLOR_GREEN_R, COLOR_GREEN_G, COLOR_GREEN_B);
+                else if (strcasestr(item->app_name, "instagram")) cairo_set_source_rgb(cr, COLOR_PEACH_R, COLOR_PEACH_G, COLOR_PEACH_B);
+                else if (strcasestr(item->app_name, "discord")) cairo_set_source_rgb(cr, COLOR_BLUE_R, COLOR_BLUE_G, COLOR_BLUE_B);
+                else cairo_set_source_rgb(cr, COLOR_PEACH_R, COLOR_PEACH_G, COLOR_PEACH_B);
                 cairo_fill(cr);
             }
         } else {
-            /* App icon squircle */
-            draw_rounded_rect(cr, icon_x, icon_y, icon_size, icon_size, 8.0);
+            cairo_save(cr);
+            draw_rounded_rect(cr, icon_x, icon_y, icon_size, icon_size, 11.0);
             cairo_clip(cr);
             cairo_set_source_surface(cr, surf, icon_x, icon_y);
             cairo_paint(cr);
             cairo_restore(cr);
+            draw_rounded_rect(cr, icon_x + 0.5, icon_y + 0.5, icon_size - 1.0, icon_size - 1.0, 10.5);
+            cairo_set_source_rgba(cr, 1.0, 1.0, 1.0, 0.10);
+            cairo_set_line_width(cr, 1.0);
+            cairo_stroke(cr);
         }
-        content_x = 64;
+    } else if (item->kind == NOTIF_KIND_DM || item->kind == NOTIF_KIND_GROUP) {
+        draw_monogram(cr, icon_x, icon_y, icon_size, item->summary, TRUE);
     } else {
-        /* Elegant fallback badge glyph */
-        draw_rounded_rect(cr, icon_x, icon_y, icon_size, icon_size, 8.0);
-        cairo_set_source_rgba(cr, COLOR_SURFACE_R, COLOR_SURFACE_G, COLOR_SURFACE_B, 0.7);
-        cairo_fill(cr);
-
-        PangoLayout *layout_badge = pango_cairo_create_layout(cr);
-        pango_layout_set_font_description(layout_badge, f_badge);
-        pango_layout_set_text(layout_badge, "󰂚", -1);
-        cairo_set_source_rgb(cr, COLOR_BLUE_R, COLOR_BLUE_G, COLOR_BLUE_B);
-        cairo_move_to(cr, icon_x + 9, icon_y + 8);
-        pango_cairo_show_layout(cr, layout_badge);
-        g_object_unref(layout_badge);
-        content_x = 64;
+        draw_monogram(cr, icon_x, icon_y, icon_size, item->app_name, FALSE);
     }
 
-    int text_available_w = w - content_x - 18;
+    int text_available_w = w - content_x - 16;
 
-    /* Header: App Name */
     PangoLayout *layout = pango_cairo_create_layout(cr);
+
+    /* Close hint (subtle) */
+    pango_layout_set_font_description(layout, f_body);
+    pango_layout_set_text(layout, "✕", -1);
+    cairo_set_source_rgba(cr, COLOR_SUBTEXT_R, COLOR_SUBTEXT_G, COLOR_SUBTEXT_B, 0.55);
+    cairo_move_to(cr, w - 25, 11);
+    pango_cairo_show_layout(cr, layout);
+
+    /* Header: app name */
     pango_layout_set_font_description(layout, f_app);
     pango_layout_set_text(layout, item->app_name ? item->app_name : "Notification", -1);
-    cairo_set_source_rgb(cr, COLOR_SUBTEXT_R, COLOR_SUBTEXT_G, COLOR_SUBTEXT_B);
-    cairo_move_to(cr, content_x, 12);
+    cairo_set_source_rgba(cr, COLOR_SUBTEXT_R, COLOR_SUBTEXT_G, COLOR_SUBTEXT_B, 0.95);
+    cairo_move_to(cr, content_x, 13);
     pango_cairo_show_layout(cr, layout);
 
-    /* Pill Badges in top-right (Battery % pill, Messages pill and Reels pill) */
-    double cur_pill_right = (double)w - 30.0; /* to the left of the close button */
-
-    /* 0. Battery Percentage Pill Badge */
-    if (item->is_battery_alert && item->battery_pct >= 0) {
-        char bat_txt[32];
-        if (item->is_battery_emergency) {
-            snprintf(bat_txt, sizeof(bat_txt), "󰁺 %d%% IMMINENT", item->battery_pct);
-        } else if (item->is_battery_critical) {
-            snprintf(bat_txt, sizeof(bat_txt), "󰂃 %d%% CRITICAL", item->battery_pct);
-        } else {
-            snprintf(bat_txt, sizeof(bat_txt), "󰂃 %d%% LOW", item->battery_pct);
-        }
-
-        PangoLayout *layout_bat_pill = pango_cairo_create_layout(cr);
-        pango_layout_set_font_description(layout_bat_pill, f_bat_pill ? f_bat_pill : f_group);
-        pango_layout_set_text(layout_bat_pill, bat_txt, -1);
-
-        int text_w = 0, text_h = 0;
-        pango_layout_get_pixel_size(layout_bat_pill, &text_w, &text_h);
-
-        double pill_w = text_w + 14.0;
-        double pill_h = 17.0;
-        double pill_x = cur_pill_right - pill_w;
-        double pill_y = 10.0;
-
-        draw_rounded_rect(cr, pill_x, pill_y, pill_w, pill_h, 8.5);
-        if (item->is_battery_critical) {
-            cairo_set_source_rgba(cr, 1.0, 0.2, 0.2, 0.25);
-            cairo_fill_preserve(cr);
-            cairo_set_source_rgba(cr, 1.0, 0.333, 0.333, 0.9);
-            cairo_set_line_width(cr, 1.0);
-            cairo_stroke(cr);
-            cairo_set_source_rgb(cr, 1.0, 0.333, 0.333);
-        } else {
-            cairo_set_source_rgba(cr, COLOR_PEACH_R, COLOR_PEACH_G, COLOR_PEACH_B, 0.22);
-            cairo_fill_preserve(cr);
-            cairo_set_source_rgba(cr, COLOR_PEACH_R, COLOR_PEACH_G, COLOR_PEACH_B, 0.6);
-            cairo_set_line_width(cr, 1.0);
-            cairo_stroke(cr);
-            cairo_set_source_rgb(cr, COLOR_PEACH_R, COLOR_PEACH_G, COLOR_PEACH_B);
-        }
-        cairo_move_to(cr, pill_x + 7.0, pill_y + 1.5);
-        pango_cairo_show_layout(cr, layout_bat_pill);
-        g_object_unref(layout_bat_pill);
-
-        cur_pill_right = pill_x - 6.0;
-    }
-
-    /* 1. Reel Pill Badge (Catppuccin Pink/Mauve) */
+    /* Small chips on the right: count, group/DM badge */
+    double chip_right = (double)w - 38.0;
+    int display_msgs = (item->total_msgs > item->msg_count) ? item->total_msgs : item->msg_count;
     if (item->reel_count > 0) {
         char reel_txt[32];
-        if (item->reel_count == 1) {
-            snprintf(reel_txt, sizeof(reel_txt), "󰕧 1 reel");
-        } else {
-            snprintf(reel_txt, sizeof(reel_txt), "󰕧 %d reels", item->reel_count);
-        }
-
-        PangoLayout *layout_reel = pango_cairo_create_layout(cr);
-        pango_layout_set_font_description(layout_reel, f_group);
-        pango_layout_set_text(layout_reel, reel_txt, -1);
-
-        int text_w = 0, text_h = 0;
-        pango_layout_get_pixel_size(layout_reel, &text_w, &text_h);
-
-        double pill_w = text_w + 14.0;
-        double pill_h = 17.0;
-        double pill_x = cur_pill_right - pill_w;
-        double pill_y = 10.0;
-
-        /* Soft Catppuccin Pink/Mauve Pill background */
-        draw_rounded_rect(cr, pill_x, pill_y, pill_w, pill_h, 8.5);
-        cairo_set_source_rgba(cr, COLOR_RED_R, COLOR_RED_G, COLOR_RED_B, 0.22);
-        cairo_fill_preserve(cr);
-        cairo_set_source_rgba(cr, COLOR_RED_R, COLOR_RED_G, COLOR_RED_B, 0.65);
-        cairo_set_line_width(cr, 1.0);
-        cairo_stroke(cr);
-
-        /* Pill text */
-        cairo_set_source_rgb(cr, COLOR_RED_R, COLOR_RED_G, COLOR_RED_B);
-        cairo_move_to(cr, pill_x + 7.0, pill_y + 1.5);
-        pango_cairo_show_layout(cr, layout_reel);
-        g_object_unref(layout_reel);
-
-        cur_pill_right = pill_x - 6.0;
+        snprintf(reel_txt, sizeof(reel_txt), "%d reel%s", item->reel_count, item->reel_count == 1 ? "" : "s");
+        chip_right = draw_pill_right(cr, f_meta, reel_txt, COLOR_PEACH_R, COLOR_PEACH_G, COLOR_PEACH_B, chip_right, 11.0) - 5.0;
+    } else if (display_msgs > 1) {
+        char cnt_txt[32];
+        snprintf(cnt_txt, sizeof(cnt_txt), "%d msgs", display_msgs);
+        chip_right = draw_pill_right(cr, f_meta, cnt_txt, COLOR_PEACH_R, COLOR_PEACH_G, COLOR_PEACH_B, chip_right, 11.0) - 5.0;
     }
-
-    /* 2. Message Count Pill Badge (Catppuccin Peach) */
-    int display_msgs = (item->total_msgs > item->msg_count) ? item->total_msgs : item->msg_count;
-    if (display_msgs > 1) {
-        char grp_txt[32];
-        snprintf(grp_txt, sizeof(grp_txt), "%d msgs", display_msgs);
-
-        PangoLayout *layout_grp = pango_cairo_create_layout(cr);
-        pango_layout_set_font_description(layout_grp, f_group);
-        pango_layout_set_text(layout_grp, grp_txt, -1);
-
-        int text_w = 0, text_h = 0;
-        pango_layout_get_pixel_size(layout_grp, &text_w, &text_h);
-
-        double pill_w = text_w + 14.0;
-        double pill_h = 17.0;
-        double pill_x = cur_pill_right - pill_w;
-        double pill_y = 10.0;
-
-        /* Soft Catppuccin Peach Pill background */
-        draw_rounded_rect(cr, pill_x, pill_y, pill_w, pill_h, 8.5);
-        cairo_set_source_rgba(cr, COLOR_PEACH_R, COLOR_PEACH_G, COLOR_PEACH_B, 0.22);
-        cairo_fill_preserve(cr);
-        cairo_set_source_rgba(cr, COLOR_PEACH_R, COLOR_PEACH_G, COLOR_PEACH_B, 0.6);
-        cairo_set_line_width(cr, 1.0);
-        cairo_stroke(cr);
-
-        /* Pill text */
-        cairo_set_source_rgb(cr, COLOR_PEACH_R, COLOR_PEACH_G, COLOR_PEACH_B);
-        cairo_move_to(cr, pill_x + 7.0, pill_y + 1.5);
-        pango_cairo_show_layout(cr, layout_grp);
-        g_object_unref(layout_grp);
+    if (item->kind == NOTIF_KIND_GROUP) {
+        chip_right = draw_pill_right(cr, f_meta, "GROUP", COLOR_PEACH_R, COLOR_PEACH_G, COLOR_PEACH_B, chip_right, 11.0) - 5.0;
+    } else if (item->kind == NOTIF_KIND_DM) {
+        chip_right = draw_pill_right(cr, f_meta, "DM", COLOR_BLUE_R, COLOR_BLUE_G, COLOR_BLUE_B, chip_right, 11.0) - 5.0;
+    } else if (item->is_battery_alert && item->battery_pct >= 0) {
+        char bat_txt[32];
+        if (item->is_battery_emergency) snprintf(bat_txt, sizeof(bat_txt), "%d%% IMMINENT", item->battery_pct);
+        else if (item->is_battery_critical) snprintf(bat_txt, sizeof(bat_txt), "%d%% CRITICAL", item->battery_pct);
+        else snprintf(bat_txt, sizeof(bat_txt), "%d%% LOW", item->battery_pct);
+        chip_right = draw_pill_right(cr, f_meta, bat_txt, acc_r, acc_g, acc_b, chip_right, 11.0) - 5.0;
     }
+    (void)chip_right;
 
-    /* Close Button hint '✕' */
-    pango_layout_set_text(layout, "✕", -1);
-    cairo_move_to(cr, w - 24, 11);
-    pango_cairo_show_layout(cr, layout);
-
-    /* Title / Summary */
-    if (item->is_battery_critical) {
-        pango_layout_set_font_description(layout, f_bat_title ? f_bat_title : f_sum);
-    } else {
-        pango_layout_set_font_description(layout, f_sum);
-    }
+    /* Title / summary */
+    pango_layout_set_font_description(layout, (item->is_battery_critical && f_bat_title) ? f_bat_title : f_sum);
     pango_layout_set_width(layout, text_available_w * PANGO_SCALE);
     pango_layout_set_wrap(layout, PANGO_WRAP_WORD_CHAR);
     pango_layout_set_ellipsize(layout, PANGO_ELLIPSIZE_END);
     const char *display_title = item->summary ? item->summary : "";
     if (item->app_name && g_ascii_strcasecmp(display_title, item->app_name) == 0) {
-        display_title = "Direct Message";
+        display_title = (item->kind == NOTIF_KIND_GROUP) ? "Group chat" : ((item->kind == NOTIF_KIND_DM) ? "Direct message" : "Notification");
     }
     pango_layout_set_text(layout, display_title, -1);
     int sum_w = 0, sum_h = 0;
     pango_layout_get_pixel_size(layout, &sum_w, &sum_h);
 
     if (item->is_battery_critical) {
-        cairo_set_source_rgb(cr, 1.0, 0.333, 0.333); /* Bold warning red #ff5555 */
+        cairo_set_source_rgb(cr, 1.0, 0.333, 0.333);
     } else {
         cairo_set_source_rgb(cr, COLOR_TEXT_R, COLOR_TEXT_G, COLOR_TEXT_B);
     }
-    cairo_move_to(cr, content_x, 30);
+    cairo_move_to(cr, content_x, 29);
     pango_cairo_show_layout(cr, layout);
 
-    int body_y = 30 + sum_h + 6;
+    int body_y = 29 + sum_h + 5;
 
-    /* Message Body: Render stacked messages (up to 5 messages) */
+    /* Message body */
     if (item->msg_count > 0) {
         pango_layout_set_font_description(layout, f_body);
-        pango_layout_set_width(layout, text_available_w * PANGO_SCALE);
         pango_layout_set_wrap(layout, PANGO_WRAP_WORD_CHAR);
         pango_layout_set_ellipsize(layout, PANGO_ELLIPSIZE_NONE);
-
+        gboolean show_sender = (item->kind == NOTIF_KIND_GROUP);
         for (int m = 0; m < item->msg_count; m++) {
             const char *msg = item->messages[m] ? item->messages[m] : "";
-            char line_buf[600];
-
-            if (item->msg_count > 1) {
-                snprintf(line_buf, sizeof(line_buf), "• %s", msg);
-                if (m < item->msg_count - 1) {
-                    cairo_set_source_rgba(cr, COLOR_SUBTEXT_R, COLOR_SUBTEXT_G, COLOR_SUBTEXT_B, 0.75);
+            const char *sender = show_sender && item->message_senders[m] ? item->message_senders[m] : NULL;
+            double x_text = content_x;
+            if (show_sender) {
+                cairo_surface_t *surf = item->message_surfs[m];
+                double av = 18.0;
+                if (surf) {
+                    cairo_save(cr);
+                    cairo_arc(cr, content_x + av / 2.0, (double)body_y + av / 2.0, av / 2.0, 0, 2 * M_PI);
+                    cairo_clip(cr);
+                    cairo_set_source_surface(cr, surf, content_x, body_y);
+                    cairo_paint(cr);
+                    cairo_restore(cr);
                 } else {
-                    cairo_set_source_rgb(cr, COLOR_TEXT_R, COLOR_TEXT_G, COLOR_TEXT_B);
+                    draw_monogram(cr, content_x, body_y, av, sender ? sender : "?", TRUE);
                 }
-            } else {
-                snprintf(line_buf, sizeof(line_buf), "%s", msg);
-                cairo_set_source_rgb(cr, COLOR_TEXT_R, COLOR_TEXT_G, COLOR_TEXT_B);
+                x_text = content_x + av + 6.0;
             }
+            int line_w = w - (int)x_text - 16;
+            if (line_w < 80) line_w = 80;
+            pango_layout_set_width(layout, line_w * PANGO_SCALE);
 
-            char *valid_utf8 = g_utf8_make_valid(line_buf, -1);
-            if (!pango_parse_markup(valid_utf8, -1, 0, NULL, NULL, NULL, NULL)) {
-                pango_layout_set_text(layout, valid_utf8, -1);
+            char *safe_msg = g_markup_escape_text(msg, -1);
+            char *markup;
+            if (sender && *sender) {
+                char *safe_snd = g_markup_escape_text(sender, -1);
+                markup = g_strdup_printf("<span foreground=\"#f7b277\" weight=\"bold\">%s</span>  <span foreground=\"#e6dcdc\">%s</span>", safe_snd, safe_msg);
+                g_free(safe_snd);
             } else {
-                pango_layout_set_markup(layout, valid_utf8, -1);
+                markup = g_strdup_printf("<span foreground=\"#e6dcdc\">%s</span>", safe_msg);
             }
-            g_free(valid_utf8);
+            g_free(safe_msg);
+            pango_layout_set_markup(layout, markup, -1);
+            g_free(markup);
 
-            cairo_move_to(cr, content_x, body_y);
+            cairo_set_source_rgb(cr, COLOR_TEXT_R, COLOR_TEXT_G, COLOR_TEXT_B);
+            cairo_move_to(cr, x_text, body_y);
             pango_cairo_show_layout(cr, layout);
-
             int lw = 0, lh = 0;
             pango_layout_get_pixel_size(layout, &lw, &lh);
-            body_y += lh + 3;
+            int row_h = (show_sender && lh < 18) ? 18 : lh;
+            body_y += row_h + 5;
         }
 
-        /* Show subtle overflow indicator if more than 5 messages received in this thread */
         if (item->total_msgs > item->msg_count) {
             int older_count = item->total_msgs - item->msg_count;
             char overflow_txt[64];
             snprintf(overflow_txt, sizeof(overflow_txt), "+ %d older in Notification Center", older_count);
 
             PangoLayout *layout_over = pango_cairo_create_layout(cr);
-            pango_layout_set_font_description(layout_over, f_group);
+            pango_layout_set_font_description(layout_over, f_meta);
             pango_layout_set_text(layout_over, overflow_txt, -1);
 
             cairo_set_source_rgb(cr, COLOR_PEACH_R, COLOR_PEACH_G, COLOR_PEACH_B);
-            cairo_move_to(cr, content_x + 2, body_y + 1);
+            cairo_move_to(cr, content_x, body_y + 1);
             pango_cairo_show_layout(cr, layout_over);
             g_object_unref(layout_over);
         }
     } else if (item->reel_count > 0) {
-        /* Only reels received: show elegant reel indicator in body */
         pango_layout_set_font_description(layout, f_body);
         pango_layout_set_width(layout, text_available_w * PANGO_SCALE);
         char reel_body[128];
-        if (item->reel_count == 1) {
-            snprintf(reel_body, sizeof(reel_body), "<span foreground=\"#f3e6dc\">• Sent a reel</span>");
-        } else {
-            snprintf(reel_body, sizeof(reel_body), "<span foreground=\"#f3e6dc\">• Sent %d reels</span>", item->reel_count);
-        }
-        pango_layout_set_markup(layout, reel_body, -1);
+        if (item->reel_count == 1) snprintf(reel_body, sizeof(reel_body), "Sent a reel");
+        else snprintf(reel_body, sizeof(reel_body), "Sent %d reels", item->reel_count);
+        pango_layout_set_text(layout, reel_body, -1);
+        cairo_set_source_rgb(cr, COLOR_TEXT_R, COLOR_TEXT_G, COLOR_TEXT_B);
         cairo_move_to(cr, content_x, body_y);
         pango_cairo_show_layout(cr, layout);
     }
@@ -2815,6 +3001,7 @@ static void render_notification(NotificationItem *item) {
         }
     }
 
+blit_frame:
     /* Atomically blit the complete rendered frame to the window in a single operation */
     cairo_pop_group_to_source(cr);
     cairo_set_operator(cr, CAIRO_OPERATOR_SOURCE);
@@ -3094,6 +3281,15 @@ static void decode_basic_entities(char *s, size_t s_sz) {
             i += (s[i + 1] == '#') ? 5 : 6;
         } else if (strncmp(&s[i], "&quot;", 6) == 0) {
             out[oi++] = '"';
+            i += 6;
+        } else if (strncmp(&s[i], "&lt;", 4) == 0) {
+            out[oi++] = '<';
+            i += 4;
+        } else if (strncmp(&s[i], "&gt;", 4) == 0) {
+            out[oi++] = '>';
+            i += 4;
+        } else if (strncmp(&s[i], "&nbsp;", 6) == 0) {
+            out[oi++] = ' ';
             i += 6;
         } else {
             out[oi++] = s[i++];
@@ -3487,6 +3683,69 @@ static void normalize_notification_content(const char *app_name,
 }
 
 
+/* Detect Wi-Fi / Bluetooth connect events so they get their own small popup */
+static NotifKind detect_connect_kind(const char *app, const char *summary, const char *body) {
+    const char *a = app ? app : "";
+    const char *s = summary ? summary : "";
+    const char *b = body ? body : "";
+    gboolean is_wifi = (g_ascii_strcasecmp(a, "sys-wifi") == 0 || strcasestr(a, "wifi") || strcasestr(a, "wi-fi") ||
+                        strcasestr(s, "wi-fi") || strcasestr(s, "wifi"));
+    gboolean is_bt = (g_ascii_strcasecmp(a, "sys-bt") == 0 || strcasestr(a, "bluetooth") || strcasestr(s, "bluetooth"));
+    if (!is_wifi && !is_bt) return NOTIF_KIND_NORMAL;
+    if (strcasestr(s, "error") || strcasestr(s, "fail") || strcasestr(b, "error") ||
+        strcasestr(b, "failed") || strcasestr(s, "disconnect") || strcasestr(b, "disconnect")) {
+        return NOTIF_KIND_NORMAL;
+    }
+    gboolean connected = (strcasestr(s, "connected") || strcasestr(s, "paired") ||
+                          strcasestr(b, "connected:") || strcasestr(b, "connected to") ||
+                          strcasestr(b, "pairing complete") || strcasestr(b, "linked"));
+    if (!connected) return NOTIF_KIND_NORMAL;
+    return is_wifi ? NOTIF_KIND_WIFI : NOTIF_KIND_BLUETOOTH;
+}
+
+static void strip_prefix_ci(const char *src, const char *prefix, char *out, size_t out_sz) {
+    const char *s = src ? src : "";
+    while (*s == ' ') s++;
+    size_t plen = prefix ? strlen(prefix) : 0;
+    if (plen > 0 && g_ascii_strncasecmp(s, prefix, plen) == 0) s += plen;
+    while (*s == ' ' || *s == ':' || *s == '-' || *s == '>') s++;
+    size_t len = strlen(s);
+    while (len > 0 && (s[len - 1] == ' ' || s[len - 1] == '.')) len--;
+    if (len >= 2 && (s[0] == '"' || s[0] == '\'') && s[len - 1] == s[0]) { s++; len -= 2; }
+    if (len >= out_sz) len = out_sz - 1;
+    memcpy(out, s, len);
+    out[len] = '\0';
+}
+
+static void prepare_connect_popup(NotifKind kind, const char *raw_summary, const char *raw_body,
+                                  char *title, size_t title_sz, char *detail, size_t detail_sz) {
+    char tmp[256] = {0};
+    if (kind == NOTIF_KIND_WIFI) {
+        snprintf(title, title_sz, "Wi-Fi connected");
+        if (raw_body && *raw_body) {
+            strip_prefix_ci(raw_body, "connected to", tmp, sizeof(tmp));
+            if (!*tmp) strip_prefix_ci(raw_body, "connected", tmp, sizeof(tmp));
+        }
+        if (!*tmp && raw_summary && g_ascii_strcasecmp(raw_summary, "wi-fi") != 0 &&
+            g_ascii_strcasecmp(raw_summary, "wifi") != 0) {
+            strip_prefix_ci(raw_summary, "wi-fi", tmp, sizeof(tmp));
+        }
+        if (!*tmp) snprintf(tmp, sizeof(tmp), "Network is ready");
+        snprintf(detail, detail_sz, "%s", tmp);
+    } else {
+        snprintf(title, title_sz, "%s", (raw_summary && strcasestr(raw_summary, "paired")) ? "Bluetooth paired" : "Bluetooth connected");
+        if (raw_body && *raw_body) {
+            strip_prefix_ci(raw_body, "connected to", tmp, sizeof(tmp));
+            if (!*tmp) strip_prefix_ci(raw_body, "connected", tmp, sizeof(tmp));
+        }
+        if (!*tmp && raw_summary && strcasestr(raw_summary, "bluetooth") == NULL) {
+            g_strlcpy(tmp, raw_summary, sizeof(tmp));
+        }
+        if (!*tmp) snprintf(tmp, sizeof(tmp), "Device is ready");
+        snprintf(detail, detail_sz, "%s", tmp);
+    }
+}
+
 static guint show_notification(const char *app_name, const char *summary, const char *body,
                               const char *icon_name, GVariant *hints, GVariant *actions, int timeout_ms, guint replaces_id) {
     /* Drop Instagram "You have unread messages" / "unseen notifications" spam immediately */
@@ -3506,27 +3765,14 @@ static guint show_notification(const char *app_name, const char *summary, const 
         return next_id++;
     }
 
-    /* DEBUG: Log incoming notification parameters and hints */
-    {
-        FILE *df = fopen("/tmp/notif_hints.log", "a");
-        if (df) {
-            fprintf(df, "=== NOTIF: app='%s', sum='%s', bod='%s', icon='%s', rep=%u ===\n",
-                    app_name ? app_name : "", summary ? summary : "", body ? body : "", icon_name ? icon_name : "", replaces_id);
-            if (hints) {
-                GVariantIter iter;
-                g_variant_iter_init(&iter, hints);
-                char *k;
-                GVariant *v;
-                while (g_variant_iter_next(&iter, "{sv}", &k, &v)) {
-                    char *printed = g_variant_print(v, TRUE);
-                    fprintf(df, "  HINT: '%s' = %s\n", k, printed);
-                    g_free(printed);
-                    g_free(k);
-                    g_variant_unref(v);
-                }
-            }
-            fclose(df);
-        }
+    /* Wi-Fi / Bluetooth connect events get their own compact popup */
+    NotifKind connect_kind = detect_connect_kind(app_name, clean_summary, clean_body);
+    char popup_title[128] = {0}, popup_detail[256] = {0};
+    if (connect_kind != NOTIF_KIND_NORMAL) {
+        prepare_connect_popup(connect_kind, clean_summary, clean_body,
+                              popup_title, sizeof(popup_title), popup_detail, sizeof(popup_detail));
+        snprintf(clean_summary, sizeof(clean_summary), "%s", popup_title);
+        snprintf(clean_body, sizeof(clean_body), "%s", popup_detail);
     }
 
     /* Extract urgency, transient, and thread-id from hints */
@@ -3599,17 +3845,38 @@ static guint show_notification(const char *app_name, const char *summary, const 
     char *chat_grp = NULL, *chat_snd = NULL;
     parse_chat_conversation(app_name, clean_summary, clean_body, &chat_grp, &chat_snd);
 
-    gboolean is_group_chat = ((chat_grp && chat_snd && strlen(chat_grp) > 0 && strlen(chat_snd) > 0 &&
-                               g_ascii_strcasecmp(chat_grp, chat_snd) != 0) ||
-                              (chat_grp && is_group_indicator_string(chat_grp)) ||
-                              (strlen(clean_summary) > 0 && is_group_indicator_string(clean_summary)));
+    /* desktop-entry hint gives the real app icon name */
+    char desktop_entry[128] = {0};
+    if (hints) {
+        GVariant *de_v = g_variant_lookup_value(hints, "desktop-entry", G_VARIANT_TYPE_STRING);
+        if (de_v) {
+            g_strlcpy(desktop_entry, g_variant_get_string(de_v, NULL), sizeof(desktop_entry));
+            g_variant_unref(de_v);
+        }
+    }
+
+    gboolean is_chat = (connect_kind == NOTIF_KIND_NORMAL) && is_chat_app(app_name);
+    gboolean is_group_chat = is_chat &&
+        ((chat_grp && chat_snd && strlen(chat_grp) > 0 && strlen(chat_snd) > 0 &&
+          g_ascii_strcasecmp(chat_grp, chat_snd) != 0) ||
+         (chat_grp && is_group_indicator_string(chat_grp)) ||
+         (strlen(clean_summary) > 0 && is_group_indicator_string(clean_summary)));
+
+    NotifKind kind = NOTIF_KIND_NORMAL;
+    if (connect_kind != NOTIF_KIND_NORMAL) kind = connect_kind;
+    else if (is_chat) kind = is_group_chat ? NOTIF_KIND_GROUP : NOTIF_KIND_DM;
 
     /* Extract avatar / PFP or icon (with group & contact avatar cache support) */
     gboolean is_avatar = FALSE;
     char *cached_avatar_path = NULL;
     GdkPixbuf *pb = NULL;
+    GdkPixbuf *sender_pb_for_msg = NULL;
 
-    if (is_group_chat) {
+    if (connect_kind != NOTIF_KIND_NORMAL) {
+        const char *icon_key = (kind == NOTIF_KIND_WIFI) ? "network-wireless" : "bluetooth";
+        const char *fake_app = (kind == NOTIF_KIND_WIFI) ? "sys-wifi" : "sys-bt";
+        pb = load_app_icon(icon_key, fake_app, NULL, 28);
+    } else if (is_group_chat) {
         /* In a group chat, the card avatar MUST be the group icon */
         const char *target_group = (chat_grp && strlen(chat_grp) > 0) ? chat_grp : clean_summary;
         GdkPixbuf *grp_hint_pb = extract_group_avatar_from_hints(hints);
@@ -3619,29 +3886,23 @@ static guint show_notification(const char *app_name, const char *summary, const 
             is_avatar = TRUE;
         } else {
             pb = load_cached_group_avatar(app_name, target_group, &cached_avatar_path);
-            if (pb) {
-                is_avatar = TRUE;
-            } else {
-                /* Fallback to app icon, NEVER use an individual sender's face as the group's icon */
-                pb = load_app_icon(icon_name, app_name, 38);
-                cached_avatar_path = NULL;
-                is_avatar = FALSE;
-            }
+            if (pb) is_avatar = TRUE;
+            /* No group avatar: draw a group monogram, never a sender's face */
         }
 
         /* If hints contained the individual sender's profile picture, cache it under sender's name */
         gboolean snd_is_avatar = FALSE;
         GdkPixbuf *snd_pb = extract_pfp_from_hints(hints, icon_name, &snd_is_avatar);
-        if (snd_pb && snd_is_avatar) {
-            if (chat_snd && strlen(chat_snd) > 0 && !is_group_indicator_string(chat_snd)) {
+        if (snd_pb) {
+            if (snd_is_avatar && chat_snd && strlen(chat_snd) > 0 && !is_group_indicator_string(chat_snd)) {
                 cache_avatar_pixbuf(snd_pb, app_name, chat_snd);
+                sender_pb_for_msg = snd_pb;
+            } else {
+                g_object_unref(snd_pb);
             }
-            g_object_unref(snd_pb);
-        } else if (snd_pb) {
-            g_object_unref(snd_pb);
         }
-    } else {
-        /* Direct message (DM) or system notification */
+    } else if (kind == NOTIF_KIND_DM) {
+        /* Direct message: the person's photo is the card avatar */
         pb = extract_pfp_from_hints(hints, icon_name, &is_avatar);
         if (pb && is_avatar) {
             if (!is_group_indicator_string(clean_summary) &&
@@ -3649,22 +3910,28 @@ static guint show_notification(const char *app_name, const char *summary, const 
                 cached_avatar_path = cache_avatar_pixbuf(pb, app_name, clean_summary);
             }
         } else {
-            pb = (!is_generic_app_summary(app_name, clean_summary)) ?
-                 load_cached_contact_avatar(app_name, clean_summary, &cached_avatar_path) : NULL;
-            if (pb) {
-                is_avatar = TRUE;
-            } else {
-                pb = load_app_icon(icon_name, app_name, 38);
-                cached_avatar_path = NULL;
-                is_avatar = FALSE;
-            }
+            if (pb) { g_object_unref(pb); pb = NULL; }
+            pb = load_cached_contact_avatar(app_name, clean_summary, &cached_avatar_path);
+            if (pb) is_avatar = TRUE;
+            /* No cached photo: render a monogram circle with the person's initial */
         }
+    } else {
+        /* App or system notification: real app icon */
+        pb = load_app_icon(icon_name, app_name, desktop_entry, 42);
+        if (!pb) {
+            gboolean unused_av = FALSE;
+            pb = extract_pfp_from_hints(hints, icon_name, &unused_av);
+        }
+        is_avatar = FALSE;
+        cached_avatar_path = NULL;
     }
 
     gboolean is_reel = is_reel_notification(app_name, clean_summary, clean_body);
 
-    /* Check for existing notification in the same group/conversation (holds up to 5, rolls FIFO) */
-    NotificationItem *existing = find_group_match(app_name, clean_summary, thread_id, replaces_id);
+    /* Check for existing notification in the same group/conversation (holds up to 5, rolls FIFO).
+     * Wi-Fi / Bluetooth connect popups are always separate cards. */
+    gboolean is_connect = (kind == NOTIF_KIND_WIFI || kind == NOTIF_KIND_BLUETOOTH);
+    NotificationItem *existing = is_connect ? NULL : find_group_match(app_name, clean_summary, thread_id, replaces_id);
     if (existing) {
         if (is_reel) {
             existing->reel_count++;
@@ -3674,30 +3941,41 @@ static guint show_notification(const char *app_name, const char *summary, const 
             if (!is_single_system_alert(app_name, clean_summary)) {
                 existing->total_msgs++;
 
-                char formatted_msg[768];
-                if (chat_snd && strlen(chat_snd) > 0 && chat_grp && g_ascii_strcasecmp(chat_snd, chat_grp) != 0 &&
-                    g_ascii_strcasecmp(chat_snd, app_name) != 0 && !g_str_has_prefix(clean_body, chat_snd)) {
-                    snprintf(formatted_msg, sizeof(formatted_msg), "%s: %s", chat_snd, clean_body);
-                } else {
-                    snprintf(formatted_msg, sizeof(formatted_msg), "%s", clean_body);
+                char *sender_name = (existing->kind == NOTIF_KIND_GROUP && chat_snd && *chat_snd) ? strdup(chat_snd) : NULL;
+                cairo_surface_t *sender_surf = NULL;
+                if (existing->kind == NOTIF_KIND_GROUP) {
+                    sender_surf = sender_avatar_surface(app_name, chat_snd, sender_pb_for_msg, 18);
                 }
 
                 if (existing->msg_count < MAX_GROUP_MSGS) {
-                    existing->messages[existing->msg_count++] = strdup(formatted_msg);
+                    int slot = existing->msg_count++;
+                    existing->messages[slot] = strdup(clean_body);
+                    existing->message_senders[slot] = sender_name;
+                    existing->message_surfs[slot] = sender_surf;
                 } else {
                     /* Rolling window of 5: discard oldest, shift down, add newest */
                     free(existing->messages[0]);
+                    if (existing->message_senders[0]) free(existing->message_senders[0]);
+                    if (existing->message_surfs[0]) cairo_surface_destroy(existing->message_surfs[0]);
                     for (int m = 1; m < MAX_GROUP_MSGS; m++) {
                         existing->messages[m - 1] = existing->messages[m];
+                        existing->message_senders[m - 1] = existing->message_senders[m];
+                        existing->message_surfs[m - 1] = existing->message_surfs[m];
                     }
-                    existing->messages[MAX_GROUP_MSGS - 1] = strdup(formatted_msg);
+                    existing->messages[MAX_GROUP_MSGS - 1] = strdup(clean_body);
+                    existing->message_senders[MAX_GROUP_MSGS - 1] = sender_name;
+                    existing->message_surfs[MAX_GROUP_MSGS - 1] = sender_surf;
                 }
             } else {
                 /* Non-chat apps update in place */
                 existing->total_msgs = 1;
                 for (int m = 0; m < existing->msg_count; m++) {
                     if (existing->messages[m]) free(existing->messages[m]);
+                    if (existing->message_senders[m]) free(existing->message_senders[m]);
+                    if (existing->message_surfs[m]) cairo_surface_destroy(existing->message_surfs[m]);
                     existing->messages[m] = NULL;
+                    existing->message_senders[m] = NULL;
+                    existing->message_surfs[m] = NULL;
                 }
                 existing->messages[0] = strdup(clean_body);
                 existing->msg_count = 1;
@@ -3749,7 +4027,7 @@ static guint show_notification(const char *app_name, const char *summary, const 
         }
 
         /* Dynamic card height to fit stacked messages */
-        int needed_h = calculate_notification_height(existing->summary, existing->messages, existing->msg_count, existing->total_msgs, existing->latest_reel_text, existing->width);
+        int needed_h = calculate_notification_height(existing->kind, existing->summary, existing->messages, existing->message_senders, existing->msg_count, existing->total_msgs, existing->latest_reel_text, existing->width);
         if (existing->height != needed_h) {
             existing->height = needed_h;
             XResizeWindow(dpy, existing->win, existing->width, existing->height);
@@ -3795,13 +4073,16 @@ static guint show_notification(const char *app_name, const char *summary, const 
 
         if (is_bat) {
             play_battery_alert_audio(bat_pct);
+        } else if (existing->kind == NOTIF_KIND_WIFI || existing->kind == NOTIF_KIND_BLUETOOTH) {
+            /* Connect popups are quiet */
         } else if (existing->urgency == 2) {
             play_sound("dialog-warning");
         } else {
             play_sound("message");
         }
 
-        if (!is_transient && !should_skip_history(existing->app_name, existing->summary, clean_body)) {
+        if (!is_transient && existing->kind != NOTIF_KIND_WIFI && existing->kind != NOTIF_KIND_BLUETOOTH &&
+            !should_skip_history(existing->app_name, existing->summary, clean_body)) {
             const char *log_icon = cached_avatar_path ? cached_avatar_path : (existing->icon_name ? existing->icon_name : existing->app_name);
             char log_sum[512];
             if (chat_snd && strlen(chat_snd) > 0 && chat_grp && g_ascii_strcasecmp(chat_snd, chat_grp) != 0) {
@@ -3812,6 +4093,7 @@ static guint show_notification(const char *app_name, const char *summary, const 
             append_history(existing->app_name, log_sum, clean_body, log_icon);
         }
 
+        if (sender_pb_for_msg) g_object_unref(sender_pb_for_msg);
         free(chat_grp); free(chat_snd);
         return existing->id;
     }
@@ -3820,6 +4102,8 @@ static guint show_notification(const char *app_name, const char *summary, const 
     int init_msgs = 0;
     int init_total = 1;
     char *init_messages[MAX_GROUP_MSGS] = {0};
+    char *init_senders[MAX_GROUP_MSGS] = {0};
+    cairo_surface_t *init_surfs[MAX_GROUP_MSGS] = {0};
     char *init_reel_text = NULL;
     int init_reels = 0;
 
@@ -3828,28 +4112,32 @@ static guint show_notification(const char *app_name, const char *summary, const 
         init_reel_text = strdup(clean_body);
     } else {
         init_msgs = 1;
-        char formatted_msg[768];
-        if (chat_snd && strlen(chat_snd) > 0 && chat_grp && g_ascii_strcasecmp(chat_snd, chat_grp) != 0 &&
-            g_ascii_strcasecmp(chat_snd, app_name) != 0 && !g_str_has_prefix(clean_body, chat_snd)) {
-            snprintf(formatted_msg, sizeof(formatted_msg), "%s: %s", chat_snd, clean_body);
-        } else {
-            snprintf(formatted_msg, sizeof(formatted_msg), "%s", clean_body);
-        }
-        init_messages[0] = strdup(formatted_msg);
+        init_messages[0] = strdup(clean_body);
+        if (kind == NOTIF_KIND_GROUP && chat_snd && *chat_snd) init_senders[0] = strdup(chat_snd);
+        if (kind == NOTIF_KIND_GROUP) init_surfs[0] = sender_avatar_surface(app_name, chat_snd, sender_pb_for_msg, 18);
     }
 
-    const char *display_title = (chat_grp && strlen(chat_grp) > 0) ? chat_grp : clean_summary;
+    const char *display_title = is_connect ? popup_title :
+                                ((chat_grp && strlen(chat_grp) > 0) ? chat_grp : clean_summary);
     int mx = 0, my = 0, mw = 0, mh = 0;
     get_active_monitor_rect(&mx, &my, &mw, &mh);
-    int w = clamp_dim((int)(mw * 0.29), 250, 380);
-    if (w > mw - 20) w = mw - 20;
-    int h = calculate_notification_height(display_title, init_messages, init_msgs, init_total, init_reel_text, w);
-    if (h > mh - 64) h = mh - 64;
-    if (h < 72) h = 72;
-
     int edge_pad = clamp_dim((int)(mw * 0.015), 10, 16);
-    int x = is_bat ? (mx + (mw - w) / 2) : (mx + mw - w - edge_pad);
-    int y = my + ((mh < 540) ? 44 : 45);
+    int w, h, x, y;
+    if (is_connect) {
+        w = clamp_dim((int)(mw * 0.23), 230, 310);
+        if (w > mw - 20) w = mw - 20;
+        h = 56;
+        x = mx + mw - w - edge_pad;
+        y = my + ((mh < 540) ? 44 : 45);
+    } else {
+        w = clamp_dim((int)(mw * 0.29), 260, 380);
+        if (w > mw - 20) w = mw - 20;
+        h = calculate_notification_height(kind, display_title, init_messages, init_senders, init_msgs, init_total, init_reel_text, w);
+        if (h > mh - 64) h = mh - 64;
+        if (h < 80) h = 80;
+        x = is_bat ? (mx + (mw - w) / 2) : (mx + mw - w - edge_pad);
+        y = my + ((mh < 540) ? 44 : 45);
+    }
 
     /* Burst queue throttling: ensure at most MAX_VISIBLE_NOTIFS cards exist simultaneously */
     prune_oldest_notif_if_needed();
@@ -3885,10 +4173,13 @@ static guint show_notification(const char *app_name, const char *summary, const 
 
     NotificationItem *item = calloc(1, sizeof(NotificationItem));
     item->id = id;
-    item->app_name = strdup(app_name ? app_name : "System");
+    item->kind = kind;
+    item->app_name = strdup((kind == NOTIF_KIND_WIFI) ? "Wi-Fi" : ((kind == NOTIF_KIND_BLUETOOTH) ? "Bluetooth" : (app_name ? app_name : "System")));
     item->summary = strdup(display_title);
     for (int m = 0; m < init_msgs; m++) {
         item->messages[m] = init_messages[m];
+        item->message_senders[m] = init_senders[m];
+        item->message_surfs[m] = init_surfs[m];
     }
     item->msg_count = init_msgs;
     item->total_msgs = init_total;
@@ -3938,6 +4229,8 @@ static guint show_notification(const char *app_name, const char *summary, const 
     /* Play audio: dedicated PipeWire audio engine for battery alerts, or chime */
     if (is_bat) {
         play_battery_alert_audio(bat_pct);
+    } else if (is_connect) {
+        /* Connect popups are quiet */
     } else if (item->urgency == 2) {
         play_sound("dialog-warning");
     } else {
@@ -3945,7 +4238,7 @@ static guint show_notification(const char *app_name, const char *summary, const 
     }
 
     /* Log to persistent history if not marked transient or system status daemon */
-    if (!is_transient && !should_skip_history(item->app_name, item->summary, clean_body)) {
+    if (!is_transient && !is_connect && !should_skip_history(item->app_name, item->summary, clean_body)) {
         const char *log_icon = cached_avatar_path ? cached_avatar_path : (item->icon_name ? item->icon_name : item->app_name);
         char log_sum[512];
         if (chat_snd && strlen(chat_snd) > 0 && chat_grp && g_ascii_strcasecmp(chat_snd, chat_grp) != 0) {
@@ -3956,11 +4249,14 @@ static guint show_notification(const char *app_name, const char *summary, const 
         append_history(item->app_name, log_sum, clean_body, log_icon);
     }
 
+    if (sender_pb_for_msg) g_object_unref(sender_pb_for_msg);
     free(chat_grp);
     free(chat_snd);
 
     int to = timeout_ms > 0 ? timeout_ms : 5000;
-    if (item->is_battery_emergency && to < 20000) {
+    if (is_connect) {
+        to = 3200;
+    } else if (item->is_battery_emergency && to < 20000) {
         to = 20000;
     } else if (item->is_battery_critical && to < 15000) {
         to = 15000;
@@ -4191,6 +4487,9 @@ static void handle_method_call(GDBusConnection *conn,
                 } else if (g_str_has_prefix(tag, "cfnlock") || g_str_has_prefix(tag, "fnlock")) {
                     is_osd = TRUE;
                     osd_type = "fnlock";
+                } else if (g_str_has_prefix(tag, "ckbd") || g_str_has_prefix(tag, "kbdlock")) {
+                    is_osd = TRUE;
+                    osd_type = "kbdlock";
                 }
                 g_variant_unref(tag_v);
             }
@@ -4221,6 +4520,10 @@ static void handle_method_call(GDBusConnection *conn,
                        g_ascii_strncasecmp(summary, "fnlock", 6) == 0) {
                 is_osd = TRUE;
                 osd_type = "fnlock";
+            } else if ((app_name && g_ascii_strcasecmp(app_name, "kbdlock") == 0) ||
+                       g_ascii_strncasecmp(summary, "kbdlock", 7) == 0) {
+                is_osd = TRUE;
+                osd_type = "kbdlock";
             }
         }
 
@@ -4488,6 +4791,7 @@ int main(int argc, char *argv[]) {
             else if (strcmp(type, "touchpad") == 0) stack_tag = "ctouch";
             else if (strcmp(type, "gaming") == 0) stack_tag = "cgaming";
             else if (strcmp(type, "fnlock") == 0) stack_tag = "cfnlock";
+            else if (strcmp(type, "kbdlock") == 0) stack_tag = "ckbd";
             g_variant_builder_add(&hints_builder, "{sv}", "x-dunst-stack-tag", g_variant_new_string(stack_tag));
 
             char cap_type[32];

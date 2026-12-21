@@ -319,9 +319,82 @@ static void test_casue_fn_lock_and_shift_f1(void) {
     assert(h.kbd_len == 8 && h.kbd[2].code == KEY_END && h.kbd[2].value == 1);
 }
 
+static void test_laptop_kbd_eat_mode(void) {
+    TestHarness h;
+    SysInputState st;
+    reset_harness(&h);
+    sys_input_init(&st, test_ops(), &h);
+
+    /* Shift+Esc toggles eat mode ON; chord swallowed, Shift passes through */
+    send_ev(&st, DEV_KBD_LAPTOP, EV_KEY, KEY_LEFTSHIFT, 1);
+    send_ev(&st, DEV_KBD_LAPTOP, EV_KEY, KEY_ESC, 1);
+    assert(st.laptop_kbd_eat == true);
+    assert(h.notify_len == 1 && strcmp(h.last_toggle_kind, "kbdlock") == 0 && h.last_toggle_active == true);
+    send_ev(&st, DEV_KBD_LAPTOP, EV_KEY, KEY_ESC, 0);
+    send_ev(&st, DEV_KBD_LAPTOP, EV_KEY, KEY_LEFTSHIFT, 0);
+    assert(h.kbd_len == 4);
+    assert(h.kbd[0].code == KEY_LEFTSHIFT && h.kbd[0].value == 1);
+    assert(h.kbd[2].code == KEY_LEFTSHIFT && h.kbd[2].value == 0);
+
+    /* While eating: normal keys (incl. autorepeat), Shift+F1 and END swallowed */
+    reset_harness(&h);
+    send_ev(&st, DEV_KBD_LAPTOP, EV_KEY, KEY_A, 1);
+    send_ev(&st, DEV_KBD_LAPTOP, EV_KEY, KEY_A, 2);
+    send_ev(&st, DEV_KBD_LAPTOP, EV_KEY, KEY_A, 0);
+    send_ev(&st, DEV_KBD_LAPTOP, EV_KEY, KEY_LEFTSHIFT, 1);
+    send_ev(&st, DEV_KBD_LAPTOP, EV_KEY, KEY_F1, 1);
+    send_ev(&st, DEV_KBD_LAPTOP, EV_KEY, KEY_F1, 0);
+    send_ev(&st, DEV_KBD_LAPTOP, EV_KEY, KEY_LEFTSHIFT, 0);
+    send_ev(&st, DEV_KBD_LAPTOP, EV_KEY, KEY_END, 1);
+    send_ev(&st, DEV_KBD_LAPTOP, EV_KEY, KEY_END, 0);
+    assert(h.cmd_len == 0); /* no BacklightToggle, no study-panic */
+    assert(h.kbd_len == 4); /* only Shift down/up made it through */
+    assert(h.kbd[0].code == KEY_LEFTSHIFT && h.kbd[2].code == KEY_LEFTSHIFT);
+
+    /* External keyboards keep working while the laptop keyboard is eating */
+    send_ev(&st, DEV_GENERIC_KBD, EV_KEY, KEY_A, 1);
+    send_ev(&st, DEV_GENERIC_KBD, EV_KEY, KEY_A, 0);
+    assert(h.kbd_len == 8 && h.kbd[4].code == KEY_A && h.kbd[4].value == 1);
+
+    /* Held Shift+Esc autorepeat (value==2) toggles exactly once */
+    reset_harness(&h);
+    send_ev(&st, DEV_KBD_LAPTOP, EV_KEY, KEY_LEFTSHIFT, 1);
+    send_ev(&st, DEV_KBD_LAPTOP, EV_KEY, KEY_ESC, 1);
+    assert(st.laptop_kbd_eat == false);
+    send_ev(&st, DEV_KBD_LAPTOP, EV_KEY, KEY_ESC, 2);
+    send_ev(&st, DEV_KBD_LAPTOP, EV_KEY, KEY_ESC, 2);
+    assert(st.laptop_kbd_eat == false);
+    send_ev(&st, DEV_KBD_LAPTOP, EV_KEY, KEY_ESC, 0);
+    send_ev(&st, DEV_KBD_LAPTOP, EV_KEY, KEY_LEFTSHIFT, 0);
+
+    /* After restore, keys flow again; bare Esc is unaffected */
+    reset_harness(&h);
+    send_ev(&st, DEV_KBD_LAPTOP, EV_KEY, KEY_A, 1);
+    send_ev(&st, DEV_KBD_LAPTOP, EV_KEY, KEY_A, 0);
+    send_ev(&st, DEV_KBD_LAPTOP, EV_KEY, KEY_ESC, 1);
+    send_ev(&st, DEV_KBD_LAPTOP, EV_KEY, KEY_ESC, 0);
+    assert(h.kbd_len == 8 && h.kbd[0].code == KEY_A);
+    assert(h.kbd[4].code == KEY_ESC && h.kbd[4].value == 1);
+
+    /* Shift+Esc from an external keyboard also restores (escape hatch) */
+    reset_harness(&h);
+    send_ev(&st, DEV_KBD_LAPTOP, EV_KEY, KEY_LEFTSHIFT, 1);
+    send_ev(&st, DEV_KBD_LAPTOP, EV_KEY, KEY_ESC, 1);
+    send_ev(&st, DEV_KBD_LAPTOP, EV_KEY, KEY_ESC, 0);
+    send_ev(&st, DEV_KBD_LAPTOP, EV_KEY, KEY_LEFTSHIFT, 0);
+    assert(st.laptop_kbd_eat == true);
+    reset_harness(&h);
+    send_ev(&st, DEV_GENERIC_KBD, EV_KEY, KEY_LEFTSHIFT, 1);
+    send_ev(&st, DEV_GENERIC_KBD, EV_KEY, KEY_ESC, 1);
+    send_ev(&st, DEV_GENERIC_KBD, EV_KEY, KEY_ESC, 0);
+    send_ev(&st, DEV_GENERIC_KBD, EV_KEY, KEY_LEFTSHIFT, 0);
+    assert(st.laptop_kbd_eat == false);
+}
+
 int main(void) {
     test_gm320_desktop_and_gaming_mode();
     test_casue_fn_lock_and_shift_f1();
+    test_laptop_kbd_eat_mode();
     printf("All sys-input core tests passed!\n");
     return 0;
 }

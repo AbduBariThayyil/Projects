@@ -29,6 +29,7 @@ typedef struct {
     bool nfs_mode;
     bool auto_in_game;
     bool fn_lock;
+    bool laptop_kbd_eat;
     bool shift_l;
     bool shift_r;
     bool ctrl_held;
@@ -44,6 +45,7 @@ typedef struct {
     uint32_t swallowed_mouse_btns;
     bool swallowed_space;
     bool swallowed_f1;
+    bool swallowed_esc;
     bool swallowed_end;
     uint16_t swallowed_fn_mask;
     bool kbd_dirty;
