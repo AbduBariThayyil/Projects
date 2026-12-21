@@ -289,39 +289,6 @@ static bool handle_keyboard_key(SysInputState *st, DeviceKind kind, uint16_t cod
         return false;
     }
 
-    /* Shift + Esc toggles eat mode for the built-in keyboard. While active all
-     * remaining input from the laptop keyboard is swallowed before it reaches
-     * X11/sxhkd (modifiers already passed through above, so X keeps its modifier
-     * state in sync). The chord itself is always processed - edge-triggered on
-     * the initial press (value == 1), so kernel auto-repeat (value == 2) can
-     * never flip the state twice - making Shift + Esc the always-available way
-     * back, no external keyboard or reboot needed. */
-    if (code == KEY_ESC) {
-        if (value == 1 && (st->shift_l || st->shift_r)) {
-            if (!st->swallowed_esc) {
-                st->swallowed_esc = true;
-                st->laptop_kbd_eat = !st->laptop_kbd_eat;
-                if (st->ops.notify_toggle) {
-                    st->ops.notify_toggle(st->ctx, "kbdlock", st->laptop_kbd_eat);
-                }
-            }
-            return true;
-        }
-        if (st->swallowed_esc) {
-            if (value == 0) {
-                st->swallowed_esc = false;
-            }
-            return true;
-        }
-    }
-
-    /* Eat mode gate: swallow all remaining laptop keyboard input (keys, F-row,
-     * media and END chords). External keyboards, mouse chords, and Toshiba ACPI
-     * keys (touchpad toggle etc.) are unaffected. */
-    if (st->laptop_kbd_eat && kind == DEV_KBD_LAPTOP) {
-        return true;
-    }
-
     /* Global bare END key: instant study-panic hide + switch to desktop 5 */
     if (code == KEY_END) {
         bool any_mod = st->shift_l || st->shift_r || st->ctrl_held || st->alt_held || st->meta_held;
@@ -513,9 +480,5 @@ void sys_input_on_device_removed(SysInputState *st, DeviceKind kind) {
         st->ctrl_held = false;
         st->alt_held = false;
         st->meta_held = false;
-    }
-    if (kind == DEV_KBD_LAPTOP) {
-        st->swallowed_esc = false;
-        st->laptop_kbd_eat = false;
     }
 }
