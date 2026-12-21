@@ -17,6 +17,7 @@
 #include <sys/file.h>
 #include <sys/inotify.h>
 #include <sys/ioctl.h>
+#include <sys/signalfd.h>
 #include <sys/stat.h>
 #include <sys/timerfd.h>
 #include <time.h>
@@ -52,6 +53,7 @@ typedef struct {
     int inotify_fd;
     int tap_timer_fd;
     int x11_retry_timer_fd;
+    int sig_fd;
     int lock_fd;
     uint16_t pending_tap_code;
     InputDev devs[MAX_DEVICES];
@@ -68,6 +70,28 @@ static void on_stop_signal(int sig) {
     if (g_ctx) {
         g_ctx->stop_requested = 1;
     }
+}
+
+static void kbd_eat_state_path(char *buf, size_t len) {
+    const char *xdg = getenv("XDG_RUNTIME_DIR");
+    if (xdg && *xdg) {
+        snprintf(buf, len, "%s/sys-input-kbd-eat", xdg);
+    } else {
+        snprintf(buf, len, "/tmp/sys-input-kbd-eat-%u", (unsigned)getuid());
+    }
+}
+
+static void write_kbd_eat_state(bool active) {
+    char path[512];
+    kbd_eat_state_path(path, sizeof(path));
+    int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+    if (fd < 0) {
+        return;
+    }
+    const char *s = active ? "1\n" : "0\n";
+    ssize_t w = write(fd, s, 2);
+    (void)w;
+    close(fd);
 }
 
 static int acquire_lock(void) {
@@ -176,6 +200,9 @@ static void spawn_detached(const char *const argv[]) {
     sigaction(SIGCHLD, &sa, NULL);
     sigaction(SIGTERM, &sa, NULL);
     sigaction(SIGINT, &sa, NULL);
+    sigset_t empty_mask;
+    sigemptyset(&empty_mask);
+    sigprocmask(SIG_SETMASK, &empty_mask, NULL);
 
     int devnull = open("/dev/null", O_RDWR | O_CLOEXEC);
     if (devnull >= 0) {
@@ -218,6 +245,9 @@ static void cb_run_cmd(void *ctx, const char *cmd) {
 
 static void cb_notify_toggle(void *ctx, const char *kind, bool active) {
     (void)ctx;
+    if (kind && strcmp(kind, "kbdlock") == 0) {
+        write_kbd_eat_state(active);
+    }
     const char *argv[] = {
         "/home/vibecoder/.local/bin/sys-notif",
         "--osd",
@@ -577,6 +607,9 @@ static void handle_dev_events(DaemonCtx *d, size_t idx) {
 }
 
 static void cleanup_daemon(DaemonCtx *d) {
+    if (d->lock_fd >= 0) {
+        write_kbd_eat_state(false);
+    }
     while (d->dev_count > 0) {
         remove_device_idx(d, d->dev_count - 1);
     }
@@ -598,6 +631,7 @@ static void cleanup_daemon(DaemonCtx *d) {
     }
     if (d->tap_timer_fd >= 0) close(d->tap_timer_fd);
     if (d->x11_retry_timer_fd >= 0) close(d->x11_retry_timer_fd);
+    if (d->sig_fd >= 0) close(d->sig_fd);
     if (d->inotify_fd >= 0) close(d->inotify_fd);
     if (d->epoll_fd >= 0) close(d->epoll_fd);
     if (d->lock_fd >= 0) {
@@ -657,6 +691,7 @@ int main(int argc, char **argv) {
         .inotify_fd = -1,
         .tap_timer_fd = -1,
         .x11_retry_timer_fd = -1,
+        .sig_fd = -1,
         .lock_fd = lock_fd,
     };
     g_ctx = &d;
@@ -681,7 +716,14 @@ int main(int argc, char **argv) {
     d.tap_timer_fd = timerfd_create(CLOCK_MONOTONIC, TFD_NONBLOCK | TFD_CLOEXEC);
     d.x11_retry_timer_fd = timerfd_create(CLOCK_MONOTONIC, TFD_NONBLOCK | TFD_CLOEXEC);
 
-    if (d.epoll_fd < 0 || d.inotify_fd < 0 || d.tap_timer_fd < 0 || d.x11_retry_timer_fd < 0) {
+    sigset_t usr1_mask;
+    sigemptyset(&usr1_mask);
+    sigaddset(&usr1_mask, SIGUSR1);
+    sigprocmask(SIG_BLOCK, &usr1_mask, NULL);
+    d.sig_fd = signalfd(-1, &usr1_mask, SFD_NONBLOCK | SFD_CLOEXEC);
+
+    if (d.epoll_fd < 0 || d.inotify_fd < 0 || d.tap_timer_fd < 0 ||
+        d.x11_retry_timer_fd < 0 || d.sig_fd < 0) {
         perror("sys-input: fd init");
         cleanup_daemon(&d);
         return 1;
@@ -692,9 +734,11 @@ int main(int argc, char **argv) {
     struct epoll_event ev_in = { .events = EPOLLIN, .data = { .fd = d.inotify_fd } };
     struct epoll_event ev_tap = { .events = EPOLLIN, .data = { .fd = d.tap_timer_fd } };
     struct epoll_event ev_xretry = { .events = EPOLLIN, .data = { .fd = d.x11_retry_timer_fd } };
+    struct epoll_event ev_sig = { .events = EPOLLIN, .data = { .fd = d.sig_fd } };
     epoll_ctl(d.epoll_fd, EPOLL_CTL_ADD, d.inotify_fd, &ev_in);
     epoll_ctl(d.epoll_fd, EPOLL_CTL_ADD, d.tap_timer_fd, &ev_tap);
     epoll_ctl(d.epoll_fd, EPOLL_CTL_ADD, d.x11_retry_timer_fd, &ev_xretry);
+    epoll_ctl(d.epoll_fd, EPOLL_CTL_ADD, d.sig_fd, &ev_sig);
 
     SysInputOps ops = {
         .emit_kbd = cb_emit_kbd,
@@ -707,6 +751,7 @@ int main(int argc, char **argv) {
         .notify_toggle = cb_notify_toggle,
     };
     sys_input_init(&d.state, ops, &d);
+    write_kbd_eat_state(false);
 
     d.x11 = sys_input_x11_create(on_game_ctx_changed, &d);
     attach_x11_to_epoll(&d);
@@ -733,6 +778,14 @@ int main(int argc, char **argv) {
                 handle_inotify(&d);
             } else if (fd == d.tap_timer_fd) {
                 handle_tap_timer(&d);
+            } else if (fd == d.sig_fd) {
+                struct signalfd_siginfo si;
+                ssize_t r;
+                while ((r = read(d.sig_fd, &si, sizeof(si))) == (ssize_t)sizeof(si)) {
+                    if (si.ssi_signo == SIGUSR1) {
+                        sys_input_toggle_laptop_kbd_eat(&d.state);
+                    }
+                }
             } else if (fd == d.x11_retry_timer_fd) {
                 uint64_t exp = 0;
                 ssize_t r = read(d.x11_retry_timer_fd, &exp, sizeof(exp));

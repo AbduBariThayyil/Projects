@@ -212,7 +212,7 @@ typedef struct {
     gboolean visible;
     gint percent;
     gboolean is_muted;
-    char type[32];      /* "volume", "brightness", "touchpad", "gaming", "fnlock" */
+    char type[32];      /* "volume", "brightness", "touchpad", "gaming", "fnlock", "kbdlock" */
     char label[64];
     guint timer_id;
 } OSDState;
@@ -1731,7 +1731,8 @@ static gboolean is_toggle_osd_type(const char *type) {
     if (!type) return FALSE;
     return (strcmp(type, "touchpad") == 0 ||
             strcmp(type, "gaming") == 0 ||
-            strcmp(type, "fnlock") == 0);
+            strcmp(type, "fnlock") == 0 ||
+            strcmp(type, "kbdlock") == 0);
 }
 
 static void render_toggle_osd(cairo_t *cr, int w, int h) {
@@ -1749,6 +1750,11 @@ static void render_toggle_osd(cairo_t *cr, int w, int h) {
         icon_glyph = "󰌌";
         title = "Fn-Lock";
         off_r = COLOR_PEACH_R; off_g = COLOR_PEACH_G; off_b = COLOR_PEACH_B;
+    } else if (strcmp(osd.type, "kbdlock") == 0) {
+        icon_glyph = "󰌌";
+        title = "Kbd-Lock";
+        on_r = COLOR_RED_R; on_g = COLOR_RED_G; on_b = COLOR_RED_B;
+        off_r = COLOR_GREEN_R; off_g = COLOR_GREEN_G; off_b = COLOR_GREEN_B;
     }
 
     double acc_r = active ? on_r : off_r;
@@ -4481,6 +4487,9 @@ static void handle_method_call(GDBusConnection *conn,
                 } else if (g_str_has_prefix(tag, "cfnlock") || g_str_has_prefix(tag, "fnlock")) {
                     is_osd = TRUE;
                     osd_type = "fnlock";
+                } else if (g_str_has_prefix(tag, "ckbd") || g_str_has_prefix(tag, "kbdlock")) {
+                    is_osd = TRUE;
+                    osd_type = "kbdlock";
                 }
                 g_variant_unref(tag_v);
             }
@@ -4511,6 +4520,10 @@ static void handle_method_call(GDBusConnection *conn,
                        g_ascii_strncasecmp(summary, "fnlock", 6) == 0) {
                 is_osd = TRUE;
                 osd_type = "fnlock";
+            } else if ((app_name && g_ascii_strcasecmp(app_name, "kbdlock") == 0) ||
+                       g_ascii_strncasecmp(summary, "kbdlock", 7) == 0) {
+                is_osd = TRUE;
+                osd_type = "kbdlock";
             }
         }
 
@@ -4778,6 +4791,7 @@ int main(int argc, char *argv[]) {
             else if (strcmp(type, "touchpad") == 0) stack_tag = "ctouch";
             else if (strcmp(type, "gaming") == 0) stack_tag = "cgaming";
             else if (strcmp(type, "fnlock") == 0) stack_tag = "cfnlock";
+            else if (strcmp(type, "kbdlock") == 0) stack_tag = "ckbd";
             g_variant_builder_add(&hints_builder, "{sv}", "x-dunst-stack-tag", g_variant_new_string(stack_tag));
 
             char cap_type[32];

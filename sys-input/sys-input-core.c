@@ -82,6 +82,16 @@ static void trigger_cmd(SysInputState *st, const char *cmd) {
     }
 }
 
+/* Toggle eat mode for the built-in laptop keyboard only. The state is global
+ * so the chord works from any keyboard (or via KeyboardToggle -> SIGUSR1),
+ * but the swallow gate in handle_keyboard_key() checks DEV_KBD_LAPTOP. */
+void sys_input_toggle_laptop_kbd_eat(SysInputState *st) {
+    st->laptop_kbd_eat = !st->laptop_kbd_eat;
+    if (st->ops.notify_toggle) {
+        st->ops.notify_toggle(st->ctx, "kbdlock", st->laptop_kbd_eat);
+    }
+}
+
 static const KeyCmdRule *find_rule(const KeyCmdRule *rules, size_t count, uint16_t code) {
     for (size_t i = 0; i < count; i++) {
         if (rules[i].code == code) {
@@ -289,6 +299,37 @@ static bool handle_keyboard_key(SysInputState *st, DeviceKind kind, uint16_t cod
         return false;
     }
 
+    /* Shift + Esc toggles eat mode for the built-in laptop keyboard. It is
+     * recognized from ANY keyboard (state is global across devices), but the
+     * swallow gate below applies strictly to DEV_KBD_LAPTOP, so the device
+     * that triggered the chord never changes which keyboard is affected.
+     * Edge-triggered on the initial press (value == 1), so kernel auto-repeat
+     * (value == 2) cannot flip it twice; the chord is handled before the gate
+     * so Shift + Esc is always the way back. */
+    if (code == KEY_ESC) {
+        if (value == 1 && (st->shift_l || st->shift_r)) {
+            if (!st->swallowed_esc) {
+                st->swallowed_esc = true;
+                sys_input_toggle_laptop_kbd_eat(st);
+            }
+            return true;
+        }
+        if (st->swallowed_esc) {
+            if (value == 0) {
+                st->swallowed_esc = false;
+            }
+            return true;
+        }
+    }
+
+    /* Eat mode gate: swallow all remaining input from the built-in laptop
+     * keyboard only. External keyboards, mouse chords, touchpad and Toshiba
+     * ACPI keys are unaffected. Modifiers above have already passed through
+     * so X keeps its modifier state in sync. */
+    if (st->laptop_kbd_eat && kind == DEV_KBD_LAPTOP) {
+        return true;
+    }
+
     /* Global bare END key: instant study-panic hide + switch to desktop 5 */
     if (code == KEY_END) {
         bool any_mod = st->shift_l || st->shift_r || st->ctrl_held || st->alt_held || st->meta_held;
@@ -480,5 +521,9 @@ void sys_input_on_device_removed(SysInputState *st, DeviceKind kind) {
         st->ctrl_held = false;
         st->alt_held = false;
         st->meta_held = false;
+    }
+    if (kind == DEV_KBD_LAPTOP) {
+        st->swallowed_esc = false;
+        st->laptop_kbd_eat = false;
     }
 }

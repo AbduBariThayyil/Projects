@@ -29,6 +29,7 @@ typedef struct {
     bool nfs_mode;
     bool auto_in_game;
     bool fn_lock;
+    bool laptop_kbd_eat;
     bool shift_l;
     bool shift_r;
     bool ctrl_held;
@@ -44,6 +45,7 @@ typedef struct {
     uint32_t swallowed_mouse_btns;
     bool swallowed_space;
     bool swallowed_f1;
+    bool swallowed_esc;
     bool swallowed_end;
     uint16_t swallowed_fn_mask;
     bool kbd_dirty;
@@ -53,6 +55,7 @@ typedef struct {
 } SysInputState;
 
 void sys_input_init(SysInputState *st, SysInputOps ops, void *ctx);
+void sys_input_toggle_laptop_kbd_eat(SysInputState *st);
 void sys_input_handle_event(SysInputState *st, DeviceKind kind, uint16_t type, uint16_t code, int32_t value);
 void sys_input_set_game_context(SysInputState *st, bool in_game, bool in_nfs);
 void sys_input_on_device_removed(SysInputState *st, DeviceKind kind);
